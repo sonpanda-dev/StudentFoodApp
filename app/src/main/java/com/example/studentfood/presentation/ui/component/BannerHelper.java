@@ -28,6 +28,13 @@ public class BannerHelper {
     private Runnable sliderRunnable;
     private ImageView[] dots;
 
+    /**
+     * Khởi tạo BannerHelper với các UI components cần thiết.
+     * 
+     * @param context Context để tạo views và resources
+     * @param viewPager ViewPager2 để hiển thị banner slider
+     * @param layoutDots LinearLayout để hiển thị dots indicator
+     */
     public BannerHelper(Context context, ViewPager2 viewPager, LinearLayout layoutDots) {
         this.context = context;
         this.viewPager = viewPager;
@@ -35,8 +42,11 @@ public class BannerHelper {
     }
 
     /**
-     * Setup banner với danh sách URL ảnh.
-     * Nếu rỗng → ẩn viewPager.
+     * Thiết lập banner với danh sách URL ảnh.
+     * Tạo adapter, setup dots indicator, và bắt đầu auto-slide.
+     * ẩn viewPager nếu danh sách rỗng.
+     * 
+     * @param urls Danh sách URL ảnh để hiển thị trong banner
      */
     public void setup(List<String> urls) {
         if (urls == null || urls.isEmpty()) {
@@ -53,6 +63,12 @@ public class BannerHelper {
         startAutoSlide(urls.size());
     }
 
+    /**
+     * Tạo dots indicator tương ứng với số lượng banner.
+     * Setup page change callback để cập nhật active dot.
+     * 
+     * @param count Số lượng banner cần tạo dots
+     */
     private void setupDots(int count) {
         if (layoutDots == null) return;
         layoutDots.removeAllViews();
@@ -78,6 +94,13 @@ public class BannerHelper {
         });
     }
 
+    /**
+     * Bắt đầu auto-slide cho banner sau mỗi 4 giây.
+     * Chỉ auto-slide nếu có nhiều hơn 1 banner.
+     * Dừng auto-slide hiện tại trước khi bắt đầu mới.
+     * 
+     * @param size Số lượng banner trong slider
+     */
     private void startAutoSlide(int size) {
         if (size <= 1) return;
         stop();
@@ -89,6 +112,11 @@ public class BannerHelper {
         handler.postDelayed(sliderRunnable, 4000);
     }
 
+    /**
+     * Dừng auto-slide banner.
+     * Remove callbacks để tránh memory leaks.
+     * Nên được gọi khi activity/fragment bị destroy.
+     */
     public void stop() {
         handler.removeCallbacks(sliderRunnable != null ? sliderRunnable : () -> {});
     }

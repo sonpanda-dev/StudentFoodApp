@@ -5,14 +5,14 @@ import android.view.View;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.example.studentfood.domain.model.Restaurant;
+import com.example.studentfood.domain.model.Place;
 import com.example.studentfood.presentation.ui.adapter.PlaceAdapter;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Component chuyên biệt để quản lý hiển thị danh sách nhà hàng.
+ * Component chuyên biệt để quản lý hiển thị danh sách địa điểm (trước đây là nhà hàng).
  * Ưu điểm: Giúp Fragment sạch code hơn, hỗ trợ linh hoạt cả Layout Ngang (Nearby/Top) và Dọc (Tất cả).
  */
 public class RestaurantComponent {
@@ -21,7 +21,7 @@ public class RestaurantComponent {
     private final int recyclerViewId;
     private RecyclerView recyclerView;
     private PlaceAdapter adapter;
-    private final List<Restaurant> restaurantList = new ArrayList<>();
+    private final List<Place> placeList = new ArrayList<>();
 
     public RestaurantComponent(View rootView, int recyclerViewId) {
         this.rootView = rootView;
@@ -33,7 +33,7 @@ public class RestaurantComponent {
      * @param data Danh sách dữ liệu ban đầu.
      * @param viewType Kiểu hiển thị (TYPE_HORIZONTAL hoặc TYPE_VERTICAL).
      */
-    public void init(List<Restaurant> data, int viewType) {
+    public void init(List<Place> data, int viewType) {
         recyclerView = rootView.findViewById(recyclerViewId);
         if (recyclerView == null) return;
 
@@ -55,8 +55,8 @@ public class RestaurantComponent {
         recyclerView.setNestedScrollingEnabled(false);
 
         if (data != null) {
-            this.restaurantList.clear();
-            this.restaurantList.addAll(data);
+            this.placeList.clear();
+            this.placeList.addAll(data);
 
             if (adapter == null) {
                 // Lần đầu: Khởi tạo Adapter mới
@@ -73,14 +73,14 @@ public class RestaurantComponent {
 
     /**
      * Cập nhật dữ liệu mới cho danh sách mà không cần khởi tạo lại Component.
-     * @param newData Danh sách nhà hàng mới.
+     * @param newData Danh sách địa điểm mới.
      */
-    public void updateData(List<Restaurant> newData) {
+    public void updateData(List<Place> newData) {
         if (newData == null) return;
 
         // 1. Cập nhật dữ liệu vào danh sách của component
-        this.restaurantList.clear();
-        this.restaurantList.addAll(newData);
+        this.placeList.clear();
+        this.placeList.addAll(newData);
 
         // 2. Cập nhật dữ liệu vào Adapter thực sự
         if (adapter != null) {
@@ -98,10 +98,8 @@ public class RestaurantComponent {
     /**
      * Hàm cầu nối để truyền tọa độ người dùng vào Adapter phục vụ việc tính khoảng cách.
      */
-    // Trong file RestaurantComponent.java của Sơn
     public void setUserLocation(double lat, double lng) {
         if (adapter != null) {
-            // Gọi hàm setUserLocation mà mình và Sơn đã viết trong Adapter lúc nãy
             adapter.setUserLocation(lat, lng);
         }
     }

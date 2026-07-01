@@ -1,9 +1,9 @@
 package com.example.studentfood.domain.suggestion;
 
 import com.example.studentfood.domain.model.MenuItem;
-import com.example.studentfood.domain.model.Restaurant;
+import com.example.studentfood.domain.model.Place;
 import com.example.studentfood.utils.WeatherMapper;
-import com.example.studentfood.data.remote.repository.WeatherResponse;
+import com.example.studentfood.data.repository.WeatherResponse;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -16,19 +16,19 @@ import java.util.Random;
 import java.util.Set;
 
 /**
- * So khop thoi tiet (nhi t d, m m, mã tình trang) voi danh mc món trong DB.
+ * So khớp thời tiết (nhiệt độ, độ ẩm, mã tình trạng) với danh mục món trong DB.
  * Dùng WeatherMapper cho logic time period chính xác
  */
 public final class SuggestionEngine {
 
     public enum FoodProfile {
-        /** 5h-11h: an nhanh gon */
+        /** 5h-11h: ăn nhanh gọn */
         MORNING,
-        /** Lanh / mua / m cao: do nóng, nc dùng, nung */
+        /** Lạnh / mưa / ẩm cao: đồ nóng, nước dùng, nướng */
         COLD_OR_WET,
-        /** Nóng: giai nhi t, do uong, nh */
+        /** Nóng: giải nhiệt, đồ uống, nhẹ */
         HOT,
-        /** M c nh */
+        /** Mức nhẹ */
         NEUTRAL
     }
 
@@ -36,36 +36,36 @@ public final class SuggestionEngine {
 
     /**
      * NEW: Classify using WeatherMapper time period logic
-     * Dùng sunrise/sunset cho chính xác toàn c u
+     * Dùng sunrise/sunset cho chính xác toàn cầu
      */
     public static FoodProfile classify(float tempC, float humidityPercent, String weatherMain, WeatherResponse weatherResponse) {
-        // 1. u tiên bu i sáng - dùng WeatherMapper logic chính xác
+        // 1. Ưu tiên buổi sáng - dùng WeatherMapper logic chính xác
         String timePeriod = WeatherMapper.getCurrentTimePeriod(weatherResponse);
         if ("MORNING".equals(timePeriod)) {
             return FoodProfile.MORNING;
         }
 
         String w = weatherMain != null ? weatherMain.trim() : "";
-        // Ch tính là "u t" nu có mua th c s, bo Mist/Fog ra vì nó ch là sng/m
+        // Chỉ tính là "ướt" nếu có mưa thực sự, bỏ Mist/Fog ra vì nó chỉ là sương/mù
         boolean strictlyWet = w.equalsIgnoreCase("Rain")
             || w.equalsIgnoreCase("Drizzle")
             || w.equalsIgnoreCase("Thunderstorm")
             || w.equalsIgnoreCase("Snow");
 
-        // 2. Logic Lanh hoac Mua: 
-        // - Có mua/tuyt th c s
-        // - Hoac nhi t d xu du 17 d (m c th c s cn n d nóng)
-        // - Hoac se lanh (du 20 d) kèm m m c cao (>92%) - kiu tr i nm/m  wet khó ch
+        // 2. Logic Lạnh hoặc Mưa: 
+        // - Có mưa/tuyết thực sự
+        // - Hoặc nhiệt độ xuống dưới 17 độ (mức thực sự cần ăn đồ nóng)
+        // - Hoặc se lạnh (dưới 20 độ) kèm độ ẩm mức cao (>92%) - kiểu trời nồm/mưa wet khó chịu
         if (strictlyWet || tempC < 17f || (tempC < 20f && humidityPercent > 92)) {
             return FoodProfile.COLD_OR_WET;
         }
 
-        // 3. Trói nóng (Nhi t d cn nhng thng > 29-30 d)
+        // 3. Trời nóng (Nhiệt độ cảm nhận thường > 29-30 độ)
         if (tempC >= 29f) {
             return FoodProfile.HOT;
         }
 
-        // 4. M c nh: Trói mt mt, d ch (ba gàm ca ban m Hanoi mùa này 20-25 d)
+        // 4. Mức nhẹ: Trời mát mẻ, dễ chịu (bao gồm cả ban đêm Hà Nội mùa này 20-25 độ)
         return FoodProfile.NEUTRAL;
     }
     
@@ -75,32 +75,32 @@ public final class SuggestionEngine {
      */
     @Deprecated
     public static FoodProfile classify(float tempC, float humidityPercent, String weatherMain, int hourOfDay) {
-        // 1. u tiên bu i sáng (5h - 10h)
+        // 1. Ưu tiên buổi sáng (5h - 10h)
         if (hourOfDay >= 5 && hourOfDay < 10) {
             return FoodProfile.MORNING;
         }
 
         String w = weatherMain != null ? weatherMain.trim() : "";
-        // Ch tính là "u t" nu có mua th c s, bo Mist/Fog ra vì nó ch là sng/m
+        // Chỉ tính là "ướt" nếu có mưa thực sự, bỏ Mist/Fog ra vì nó chỉ là sương/mù
         boolean strictlyWet = w.equalsIgnoreCase("Rain")
             || w.equalsIgnoreCase("Drizzle")
             || w.equalsIgnoreCase("Thunderstorm")
             || w.equalsIgnoreCase("Snow");
 
-        // 2. Logic Lanh hoac Mua: 
-        // - Có mua/tuyt th c s
-        // - Hoac nhi t d xu du 17 d (m c th c s cn n d nóng)
-        // - Hoac se lanh (du 20 d) kèm m m c cao (>92%) - kiu tr i nm/m  wet khó ch
+        // 2. Logic Lạnh hoặc Mưa: 
+        // - Có mưa/tuyết thực sự
+        // - Hoặc nhiệt độ xuống dưới 17 độ (mức thực sự cần ăn đồ nóng)
+        // - Hoặc se lạnh (dưới 20 độ) kèm độ ẩm mức cao (>92%) - kiểu trời nồm/mưa wet khó chịu
         if (strictlyWet || tempC < 17f || (tempC < 20f && humidityPercent > 92)) {
             return FoodProfile.COLD_OR_WET;
         }
 
-        // 3. Trói nóng (Nhi t d cn nhng thng > 29-30 d)
+        // 3. Trời nóng (Nhiệt độ cảm nhận thường > 29-30 độ)
         if (tempC >= 29f) {
             return FoodProfile.HOT;
         }
 
-        // 4. M c nh: Trói mt mt, d ch (ba gàm ca ban m Hanoi mùa này 20-25 d)
+        // 4. Mức nhẹ: Trời mát mẻ, dễ chịu (bao gồm cả ban đêm Hà Nội mùa này 20-25 độ)
         return FoodProfile.NEUTRAL;
     }
 
@@ -125,28 +125,28 @@ public final class SuggestionEngine {
     }
 
     public static String moodMessage(FoodProfile profile, String cityLabel, Random random) {
-        String city = cityLabel != null ? cityLabel : "b n";
+        String city = cityLabel != null ? cityLabel : "bạn";
         List<String> pool = new ArrayList<>();
         switch (profile) {
             case MORNING:
-                pool.add("Sáng ròi " + city + " i - xôi bánh mì nhanh gon cho k p ti t!");
-                pool.add("Trói s trong veo, an sáng no b ng ròi cày ti p nhé!");
-                pool.add("M t bánh mì nóng giòn là du nng luong ti p trua!");
+                pool.add("Sáng rồi " + city + " ơi - xôi bánh mì nhanh gọn cho kịp tiết!");
+                pool.add("Trời sáng trong veo, ăn sáng no bụng rồi cày tiếp nhé!");
+                pool.add("Một bánh mì nóng giòn là đủ năng lượng tới trưa!");
                 break;
             case COLD_OR_WET:
-                pool.add("Trói mua lâm thâm - bát mì cay hay l u nóng là m cái b ng!");
-                pool.add("Se se lanh ròi: ph bún nóng h i hay do nung th m lng thu ch a?");
-                pool.add("M cao d n - do nóng, cay nh giúp d ch h n d y!");
+                pool.add("Trời mưa lâm thâm - bát mì cay hay lẩu nóng là ấm cái bụng!");
+                pool.add("Se se lạnh rồi: phở bún nóng hổi hay đồ nướng thơm lừng chưa?");
+                pool.add("Độ ẩm dâng cao - đồ nóng, cay nhẹ giúp dễ chịu hơn đấy!");
                 break;
             case HOT:
-                pool.add("Trói oi b c - chè, tra s a, do mát cho nóng nóng trong ng i!");
-                pool.add("Náng g rt th này: do uong mát, trai cây ho c bún nh là h p vibe!");
-                pool.add("Nóng qu ròi - kem, s a chua hay tra o gi i nhi t li n!");
+                pool.add("Trời oi bức - chè, trà sữa, đồ mát cho bớt nóng trong người!");
+                pool.add("Nắng gắt thế này: đồ uống mát, trái cây hoặc bún nhẹ là hợp vibe!");
+                pool.add("Nóng quá rồi - kem, sữa chua hay trà đá giải nhiệt liền!");
                 break;
             case NEUTRAL:
             default:
-                pool.add("An gi cng du - d app ch n giúp vài món h p gu sinh vi n nhé!");
-                pool.add("Trói d ch - th i món m i cho b a nay thôi!");
+                pool.add("Ăn gì cũng đủ - để app chọn giúp vài món hợp gu sinh viên nhé!");
+                pool.add("Trời dễ chịu - thử món mới cho bữa nay thôi!");
                 break;
         }
         return pool.get(random.nextInt(pool.size()));
@@ -154,19 +154,19 @@ public final class SuggestionEngine {
 
     public static String profileLabel(FoodProfile p) {
         switch (p) {
-            case MORNING: return "Bu i sáng";
-            case COLD_OR_WET: return "Trói lanh / mua";
-            case HOT: return "Trói nóng";
-            default: return "G i i chung";
+            case MORNING: return "Buổi sáng";
+            case COLD_OR_WET: return "Trời lạnh / mưa";
+            case HOT: return "Trời nóng";
+            default: return "Gợi ý chung";
         }
     }
 
     /**
-     * L c món theo profile, xáo tr n, gi i h n s ph n tu.
+     * Lọc món theo profile, xáo trộn, giới hạn số phần tử.
      */
     public static List<WeatherFoodSuggestionItem> pickSuggestions(
         List<MenuItem> allItems,
-        Map<String, Restaurant> restaurantById,
+        Map<String, Place> restaurantById,
         FoodProfile profile,
         Random random,
         int limit
@@ -197,8 +197,8 @@ public final class SuggestionEngine {
         List<WeatherFoodSuggestionItem> out = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             MenuItem item = pool.get(i);
-            Restaurant r = restaurantById.get(item.getPlaceId());
-            String resName = r != null ? r.getRestaurantName() : "Quán";
+            Place r = restaurantById.get(item.getPlaceId());
+            String resName = r != null ? r.getPlaceName() : "Quán";
             String dist = "--";
             if (r != null && r.getLocation() != null) {
                 dist = r.getLocation().getDistanceDisplay();
@@ -209,6 +209,6 @@ public final class SuggestionEngine {
     }
 
     public static String formatHumidity(float humidity) {
-        return String.format(Locale.getDefault(), "%d%% m", Math.round(humidity));
+        return String.format(Locale.getDefault(), "%d%% độ ẩm", Math.round(humidity));
     }
 }

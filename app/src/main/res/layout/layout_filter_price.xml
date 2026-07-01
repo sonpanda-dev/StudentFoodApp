@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text=" Khoảng giá"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:paddingHorizontal="17dp"
+        android:paddingVertical="3dp"
+        android:layout_marginBottom="8dp"
+        android:textColor="#fff"
+        android:background="@drawable/bg_tag_triangle"/>
+
+    <LinearLayout
+        android:orientation="horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="12dp">
+
+        <EditText
+            android:id="@+id/edtPriceMin"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/btn_height_chip"
+            android:layout_weight="1"
+            android:layout_marginEnd="8dp"
+            android:hint="Từ"
+            android:inputType="number"
+            android:padding="12dp"
+            android:background="@drawable/bg_edit_text"
+            android:textSize="@dimen/body_text_size" />
+
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginHorizontal="4dp"
+            android:src="@drawable/ic_arrow_right"
+            app:tint="@color/light_blue_400" />
+
+        <EditText
+            android:id="@+id/edtPriceMax"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/btn_height_chip"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:hint="Đến"
+            android:inputType="number"
+            android:padding="12dp"
+            android:background="@drawable/bg_edit_text"
+            android:textSize="@dimen/body_text_size"/>
+    </LinearLayout>
+
+    <GridLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="16dp"
+        android:columnCount="2"
+        android:rowOrderPreserved="false">
+
+        <TextView
+            android:id="@+id/btnPrice0_30"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/btn_height_chip"
+            android:layout_columnWeight="1"
+            android:layout_margin="4dp"
+            android:gravity="center"
+            android:text="0 - 30.000đ"
+            android:background="@drawable/bg_tag_rounded"
+            android:textSize="@dimen/chip_text_size"
+            android:textColor="@android:color/black"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"/>
+
+        <TextView
+            android:id="@+id/btnPrice30_50"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/btn_height_chip"
+            android:layout_columnWeight="1"
+            android:layout_margin="4dp"
+            android:gravity="center"
+            android:text="30.000 - 50.000đ"
+            android:background="@drawable/bg_tag_rounded"
+            android:textSize="@dimen/chip_text_size"
+            android:textColor="@android:color/black"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"/>
+
+        <TextView
+            android:id="@+id/btnPrice50_100"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/btn_height_chip"
+            android:layout_columnWeight="1"
+            android:layout_margin="4dp"
+            android:gravity="center"
+            android:text="50.000 - 100.000đ"
+            android:background="@drawable/bg_tag_rounded"
+            android:textSize="@dimen/chip_text_size"
+            android:textColor="@android:color/black"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"/>
+
+        <TextView
+            android:id="@+id/btnPrice100_plus"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/btn_height_chip"
+            android:layout_columnWeight="1"
+            android:layout_margin="4dp"
+            android:gravity="center"
+            android:text="Trên 100.000đ"
+            android:background="@drawable/bg_tag_rounded"
+            android:textSize="@dimen/chip_text_size"
+            android:textColor="@android:color/black"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"/>
+    </GridLayout>
+</LinearLayout>

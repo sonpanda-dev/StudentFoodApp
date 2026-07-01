@@ -12,9 +12,9 @@ import com.example.studentfood.presentation.ui.fragment.FavoriteFragment;
  */
 public class FavoritePagerAdapter extends FragmentStateAdapter {
 
-    private static final int NUM_TABS = 5;
-    private static final String[] TAB_TITLES = {"Nhà hàng", "Chợ & Siêu thị", "Quán nước", "Máy bán nước", "Đồ ăn nhanh"};
-    private static final String[] TAB_TYPES = {"restaurant", "market", "cafe", "vending", "fast_food"};
+    public static final int NUM_TABS = 7;
+    public static final String[] TAB_TITLES = {"Nhà hàng", "Chợ", "Siêu thị", "Cửa hàng tiện lợi", "Quán nước", "Máy bán nước", "Đồ ăn nhanh"};
+    public static final String[] TAB_TYPES = {"restaurant", "market", "supermarket", "convenience", "cafe", "vending", "fast_food"};
 
     private final FragmentActivity fragmentActivity;
 

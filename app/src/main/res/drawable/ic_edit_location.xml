@@ -12,9 +12,9 @@
           android:startY="0"
           android:endX="960"
           android:endY="960"
-          android:startColor="#5D00FF"
-          android:centerColor="#7FDFFF"
-          android:endColor="#5C00FF"
+          android:startColor="#008CFF"
+          android:centerColor="#00B0FF"
+          android:endColor="#00E1FF"
           android:type="linear"/>
     </aapt:attr>
   </path>

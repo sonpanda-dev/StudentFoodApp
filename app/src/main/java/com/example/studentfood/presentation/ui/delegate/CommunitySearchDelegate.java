@@ -35,11 +35,13 @@ public class CommunitySearchDelegate {
     public void setupSearch(View rootView) {
         // Nút open search
         rootView.findViewById(R.id.btnSearch).setOnClickListener(v -> {
+            viewModel.setSearchVisible(true);
             showSearchBar();
         });
 
         // Nút close search
         rootView.findViewById(R.id.btnCloseSearch).setOnClickListener(v -> {
+            viewModel.setSearchVisible(false);
             hideSearchBar();
         });
 

@@ -1,5 +1,12 @@
 <resources>
-    <string name="app_name">Student Food</string>
+    <string name="app_name">PandaFood</string>
+    <string name="action_home">Trang chủ</string>
+    <string name="action_nearby">Gần đây</string>
+    <string name="action_community">Cộng đồng</string>
+    <string name="action_user">Người dùng</string>
+    <string name="action_admin">Phê duyệt</string>
+    <string name="action_owner">Quản lý</string>
+
     <string name="navigation_drawer_open">Open navigation drawer</string>
     <string name="navigation_drawer_close">Close navigation drawer</string>
     <string name="nav_header_title">Android Studio</string>
@@ -12,4 +19,145 @@
     <string name="menu_slideshow">Slideshow</string>
     <string name="title_statistic">Thống kê cá nhân</string>
     <string name="msg_statistic_dev">Chức năng thống kê đang được phát triển</string>
+    <string name="share">Chia sẻ</string>
+    <string name="directions">Đường đi</string>
+    <string name="remove_favorite_confirm">Bạn có chắc muốn xóa \"%1$s\" khỏi danh sách yêu thích?</string>
+    <string name="remove">Xóa</string>
+    <string name="cancel">Hủy</string>
+    <string name="delete_favorite_title">Xóa Quán Yêu Thích</string>
+    <string name="set_budget">Thiết lập ngân sách</string>
+
+    <!-- Edit Restaurant Strings -->
+    <string name="title_edit_restaurant">Chỉnh sửa nhà hàng</string>
+    <string name="hint_no_banner">Chưa có ảnh bìa</string>
+    <string name="btn_manage_banner">Quản lý ảnh bìa</string>
+    <string name="title_basic_info">Thông tin cơ bản</string>
+    <string name="hint_restaurant_name">Tên nhà hàng</string>
+    <string name="hint_cuisine_type">Loại hình (VD: Món Việt, Cafe, Lẩu...)</string>
+    <string name="title_introduction">Giới thiệu nhà hàng</string>
+    <string name="btn_add_media">Thêm media</string>
+    <string name="hint_description">Mô tả quán</string>
+    <string name="media_count_template">%1$d/%2$d (Ảnh &amp; Video)</string>
+    <string name="title_contact_info">Thông tin liên hệ</string>
+    <string name="hint_phone">Số điện thoại</string>
+    <string name="hint_email">Email</string>
+    <string name="hint_website">Website</string>
+    <string name="title_operating_hours">Giờ hoạt động</string>
+    <string name="label_open_time">Mở cửa</string>
+    <string name="label_close_time">Đóng cửa</string>
+    <string name="title_amenities">Tiện ích &amp; Dịch vụ</string>
+    <string name="hint_price_range">Mức giá (VD: 20.000đ - 100.000đ)</string>
+    <string name="hint_wifi">Wifi (VD: Miễn phí, Không có)</string>
+    <string name="hint_delivery">Giao hàng (VD: Có, ShopeeFood...)</string>
+    <string name="hint_capacity">Sức chứa (VD: 50 người)</string>
+    <string name="hint_payment">Thanh toán (VD: Tiền mặt, Thẻ, MoMo)</string>
+    <string name="btn_save_restaurant">Lưu thay đổi</string>
+    <string name="view_reviews">Xem đánh giá khách hàng</string>
+    <string name="delete_restaurant">Xóa nhà hàng</string>
+
+    <!-- Login & Register -->
+    <string name="login_title">Đăng nhập</string>
+    <string name="register_title">Đăng ký</string>
+    <string name="welcome_register">Tham gia cùng cộng đồng P.Food!</string>
+    <string name="full_name_hint">Họ và tên</string>
+    <string name="username_hint">Tên đăng nhập</string>
+    <string name="email_hint">Email</string>
+    <string name="phone_hint">Số điện thoại</string>
+    <string name="password_hint">Mật khẩu</string>
+    <string name="confirm_password_hint">Xác nhận mật khẩu</string>
+    <string name="select_role">Chọn vai trò</string>
+    <string name="uni_hint">Tên trường đại học</string>
+    <string name="license_hint">Mã giấy phép</string>
+    <string name="forgot_password">Quên mật khẩu?</string>
+    <string name="login_button">ĐĂNG NHẬP</string>
+    <string name="register_button">ĐĂNG KÝ</string>
+    <string name="guest_mode">TƯ CÁCH KHÁCH</string>
+    <string name="register_prompt">Chưa có tài khoản? Đăng ký ngay</string>
+    <string name="login_redirect">Đã có tài khoản? Đăng nhập</string>
+
+    <!-- ===== BUTTON LABELS (chuẩn hóa toàn app) ===== -->
+    <string name="btn_confirm">Xác nhận</string>
+    <string name="btn_cancel">Hủy</string>
+    <string name="btn_reset">Đặt lại</string>
+    <string name="btn_save_changes">Lưu thay đổi</string>
+    <string name="btn_save">Lưu lại</string>
+    <string name="btn_save_dish">Lưu món</string>
+    <string name="btn_send">Gửi đi</string>
+    <string name="btn_submit_review">Gửi đánh giá</string>
+    <string name="btn_reject">Từ chối</string>
+    <string name="btn_approve">Phê duyệt</string>
+    <string name="btn_done">HOÀN TẤT</string>
+    <string name="btn_post">Đăng</string>
+    <string name="btn_confirm_location">Xác nhận vị trí</string>
+    <string name="btn_login_now">Đăng nhập ngay</string>
+    <string name="btn_download">Tải ảnh</string>
+
+    <!-- Settings & Profile -->
+    <string name="title_settings">Cài đặt</string>
+    <string name="section_account">Tài khoản</string>
+    <string name="section_preferences">Tùy chỉnh</string>
+    <string name="section_support">Hỗ trợ</string>
+    <string name="menu_change_password">Đổi mật khẩu</string>
+    <string name="menu_privacy_policy">Chính sách bảo mật</string>
+    <string name="menu_notifications">Thông báo đẩy</string>
+    <string name="menu_dark_mode">Chế độ tối (Dark Mode)</string>
+    <string name="menu_feedback">Gửi phản hồi</string>
+    <string name="menu_about">Về chúng tôi</string>
+    <string name="about_app_description">Student Food là ứng dụng kết nối cộng đồng sinh viên, giúp tìm kiếm các quán ăn ngon - bổ - rẻ, quản lý chi tiêu và chia sẻ kinh nghiệm ẩm thực quanh khu vực đại học.</string>
+    <string name="about_version">Phiên bản %1$s</string>
+    <string name="about_copyright">© 2024 Student Food Team</string>
+    <string name="title_website">Trang web của chúng tôi</string>
+    <string name="menu_activity_history">Lịch sử hoạt động</string>
+
+    <!-- Additional Screen Titles -->
+    <string name="title_faq">Câu hỏi thường gặp</string>
+    <string name="title_help_center">Trung tâm trợ giúp</string>
+    <string name="title_terms">Điều khoản sử dụng</string>
+    <string name="title_voucher_wallet">Ví Voucher</string>
+    <string name="title_student_verify">Xác minh sinh viên</string>
+    <string name="title_change_password">Đổi mật khẩu</string>
+
+    <!-- Feedback Strings -->
+    <string name="label_feedback_type">Loại phản hồi</string>
+    <string name="feedback_type_bug">Báo lỗi</string>
+    <string name="feedback_type_feature">Góp ý tính năng</string>
+    <string name="feedback_type_data">Dữ liệu quán ăn</string>
+    <string name="hint_feedback_content">Nội dung phản hồi</string>
+    <string name="btn_submit_feedback">Gửi phản hồi</string>
+    <string name="msg_feedback_intro">Chúng tôi luôn lắng nghe bạn!</string>
+    <string name="msg_feedback_sub">Hãy chia sẻ trải nghiệm hoặc báo cáo lỗi để chúng tôi hoàn thiện Student Food tốt hơn.</string>
+
+    <!-- Security & Password -->
+    <string name="hint_current_password">Mật khẩu hiện tại</string>
+    <string name="hint_new_password">Mật khẩu mới</string>
+    <string name="hint_confirm_new_password">Xác nhận mật khẩu mới</string>
+    <string name="btn_update_password">Cập nhật mật khẩu</string>
+    <string name="msg_password_security">Để bảo mật tài khoản, vui lòng không chia sẻ mật khẩu cho người khác.</string>
+
+    <!-- Food Roulette -->
+    <string name="roulette_title">Hôm nay ăn gì?</string>
+    <string name="roulette_hint_start">Hãy để Student Food chọn hộ bạn!</string>
+    <string name="roulette_hint_spinning">Đang chọn món ngon cho bạn...</string>
+    <string name="roulette_hint_result">Kết quả đây nè!</string>
+    <string name="roulette_btn_spin">QUAY NGAY</string>
+    <string name="roulette_btn_retry">QUAY LẠI</string>
+    <string name="roulette_btn_view_detail">Xem chi tiết địa điểm</string>
+    <string name="roulette_loading">Đang tải dữ liệu quán ăn...</string>
+    <string name="roulette_error">Không thể tải danh sách quán</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_skip">Bỏ qua</string>
+    <string name="onboarding_next">Tiếp theo</string>
+    <string name="onboarding_start">Bắt đầu ngay</string>
+    <string name="onboarding_title_1">Khám phá ẩm thực</string>
+    <string name="onboarding_desc_1">Tìm kiếm những món ăn ngon nhất quanh khu vực trường học của bạn.</string>
+    <string name="onboarding_title_2">Cộng đồng sinh viên</string>
+    <string name="onboarding_desc_2">Chia sẻ đánh giá và kinh nghiệm ăn uống cùng bạn bè.</string>
+    <string name="onboarding_title_3">Ưu đãi đặc quyền</string>
+    <string name="onboarding_desc_3">Nhận voucher và khuyến mãi dành riêng cho sinh viên.</string>
+
+
+    <!-- Item Image List  -->
+    <string name="item_selected_photo">Ảnh đã chọn</string>
+    <string name="category_icon">Icon danh mục</string>
 </resources>

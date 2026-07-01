@@ -4,31 +4,65 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F5F5F5">
+    android:background="@color/white"
+    android:nestedScrollingEnabled="true">
 
-    <!-- HEADER: Cố định ở trên đầu -->
-    <include
-        android:id="@+id/layoutHeader"
-        layout="@layout/layout_toolbar_home" />
-
-    <androidx.core.widget.NestedScrollView
-        android:id="@+id/scrollView"
+    <!-- APP BAR -->
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/appBarLayout"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        app:layout_behavior="@string/appbar_scrolling_view_behavior"
-        android:fillViewport="true">
+        android:layout_height="wrap_content"
+        android:background="@android:color/white"
+        app:elevation="0dp">
 
-        <LinearLayout
+        <com.google.android.material.appbar.CollapsingToolbarLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:fitsSystemWindows="true"
+            android:minHeight="48dp"
+            app:contentScrim="@android:color/white"
+            app:layout_scrollFlags="scroll|exitUntilCollapsed">
 
-            <androidx.viewpager2.widget.ViewPager2
-                android:id="@+id/pagerHomeContent"
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent" />
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@color/gray_200"
+                android:paddingBottom="48dp">
 
-        </LinearLayout>
-    </androidx.core.widget.NestedScrollView>
+                <include layout="@layout/layout_home_header" android:id="@+id/includeHeader"/>
+                <include layout="@layout/layout_home_banner" android:id="@+id/includeBanner"/>
+                <include layout="@layout/layout_home_category" android:id="@+id/includeCategory"/>
+                <include layout="@layout/layout_home_weather" android:id="@+id/includeWeather"/>
+                <include layout="@layout/layout_home_spending" android:id="@+id/includeSpending"/>
+            </LinearLayout>
+
+            <com.google.android.material.tabs.TabLayout
+                android:id="@+id/mainTabLayout"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_gravity="bottom"
+                android:background="@android:color/white"
+                app:tabGravity="fill"
+                app:tabIndicatorColor="@color/light_blue_400"
+                app:tabIndicatorHeight="3dp"
+                app:tabMode="scrollable"
+                app:tabSelectedTextColor="@color/light_blue_400"
+                app:tabTextColor="@color/gray_800"
+                app:layout_collapseMode="pin"/>
+
+        </com.google.android.material.appbar.CollapsingToolbarLayout>
+
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <!-- CONTENT -->
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/mainViewPager"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/gray_200"
+        android:nestedScrollingEnabled="true"
+        android:saveEnabled="false"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

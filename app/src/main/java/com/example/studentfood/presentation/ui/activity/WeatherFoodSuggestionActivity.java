@@ -1,7 +1,6 @@
 package com.example.studentfood.presentation.ui.activity;
 
 import android.animation.ObjectAnimator;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
@@ -14,10 +13,11 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import com.example.studentfood.databinding.ActivityWeatherFoodSuggestionBinding;
 import com.example.studentfood.domain.suggestion.SuggestionEngine;
 import com.example.studentfood.presentation.ui.adapter.WeatherFoodSuggestionAdapter;
-import com.example.studentfood.presentation.viewmodel.WeatherFoodSuggestionViewModel;
+import com.example.studentfood.presentation.viewmodel.WeatherSuggestionViewModel;
 import com.example.studentfood.presentation.viewmodel.LocationViewModel;
-import com.example.studentfood.data.remote.repository.WeatherProvider;
-import com.example.studentfood.data.remote.repository.WeatherResponse;
+import com.example.studentfood.data.repository.WeatherProvider;
+import com.example.studentfood.data.repository.WeatherResponse;
+import com.example.studentfood.utils.WeatherData;
 import com.example.studentfood.utils.WeatherMapper;
 import com.example.studentfood.data.manager.LocationManager;
 import android.location.Location;
@@ -32,7 +32,7 @@ public class WeatherFoodSuggestionActivity extends AppCompatActivity {
     public static final String EXTRA_WEATHER_DATA = "wfs_weather_data";
 
     private ActivityWeatherFoodSuggestionBinding binding;
-    private WeatherFoodSuggestionViewModel viewModel;
+    private WeatherSuggestionViewModel viewModel;
     private LocationViewModel locationViewModel;
     private WeatherProvider weatherProvider;
     private LocationManager locationManager;
@@ -66,7 +66,7 @@ public class WeatherFoodSuggestionActivity extends AppCompatActivity {
         // ViewModel + Provider
         weatherProvider = WeatherProvider.getInstance();
         locationViewModel = new ViewModelProvider(this).get(LocationViewModel.class);
-        viewModel = new ViewModelProvider(this).get(WeatherFoodSuggestionViewModel.class);
+        viewModel = new ViewModelProvider(this).get(WeatherSuggestionViewModel.class);
         viewModel.setLocationViewModel(locationViewModel);
 
         // Lấy location
@@ -143,13 +143,11 @@ public class WeatherFoodSuggestionActivity extends AppCompatActivity {
         viewModel.getHeader().observe(this, h -> {
             if (h == null) return;
 
-            binding.txtHeaderCity.setText(h.cityDisplayName);
-            binding.txtHeaderTemp.setText(h.tempLine);
-            binding.txtHeaderHumidity.setText(h.humidityLine);
-            binding.txtHeaderProfile.setText(h.profileLine);
+            binding.weatherHeader.txtHeaderCity.setText(h.cityDisplayName);
+            binding.weatherHeader.txtHeaderTemp.setText(h.tempLine);
+            binding.weatherHeader.txtHeaderHumidity.setText(h.humidityLine);
+            binding.weatherHeader.txtHeaderProfile.setText(h.profileLine);
 
-            // ❌ KHÔNG dùng h.isNight nữa
-            // ❌ KHÔNG truyền weatherMain nữa
 
             WeatherResponse currentWeather = weatherProvider.getCurrentValue();
 
@@ -171,12 +169,11 @@ public class WeatherFoodSuggestionActivity extends AppCompatActivity {
 
         // 1. Stop animation cũ
         WeatherMapper.stopAnimation(currentAnimator);
-        binding.imgWeatherBig.setRotation(0f);
-        binding.imgWeatherBig.setTranslationX(0f);
-        binding.imgWeatherBig.setTranslationY(0f);
+        currentAnimator = null;
+        WeatherMapper.resetWeatherIcon(binding.weatherHeader.imgWeatherBig);
 
         // 2. Mapper xử lý toàn bộ logic
-        WeatherMapper.WeatherData weatherData =
+        WeatherData weatherData =
                 WeatherMapper.mapWeatherResponse(
                         weatherResponse,
                         this,
@@ -184,27 +181,27 @@ public class WeatherFoodSuggestionActivity extends AppCompatActivity {
                 );
 
         // 3. UI CONTENT
-        binding.imgWeatherBig.setImageResource(weatherData.weatherIcon);
-        binding.cardHeader.setBackgroundResource(weatherData.backgroundResource);
-        binding.txtHeaderDesc.setText(weatherData.weatherDescription);
+        binding.weatherHeader.imgWeatherBig.setImageResource(weatherData.weatherIcon);
+        binding.weatherHeader.cardHeader.setBackgroundResource(weatherData.backgroundResource);
+        binding.weatherHeader.txtHeaderDesc.setText(weatherData.weatherDescription);
 
         // Mood
         binding.txtMood.setText(weatherData.foodSuggestion);
 
         // 4. COLOR (no hardcode)
-        binding.txtHeaderCity.setTextColor(weatherData.textColor);
-        binding.txtHeaderTemp.setTextColor(weatherData.textColor);
-        binding.txtHeaderHumidity.setTextColor(weatherData.subTextColor);
-        binding.txtHeaderDesc.setTextColor(weatherData.subTextColor);
-        binding.txtHeaderProfile.setTextColor(weatherData.subTextColor);
+        binding.weatherHeader.txtHeaderCity.setTextColor(weatherData.textColor);
+        binding.weatherHeader.txtHeaderTemp.setTextColor(weatherData.textColor);
+        binding.weatherHeader.txtHeaderHumidity.setTextColor(weatherData.subTextColor);
+        binding.weatherHeader.txtHeaderDesc.setTextColor(weatherData.subTextColor);
+        binding.weatherHeader.txtHeaderProfile.setTextColor(weatherData.subTextColor);
 
         // icon tint
-        binding.imgWeatherBig.setColorFilter(weatherData.iconTintColor);
+        binding.weatherHeader.imgWeatherBig.setColorFilter(weatherData.iconTintColor);
 
         // 5. Animation
         if (weatherData.shouldAnimate) {
             currentAnimator = WeatherMapper.applyAnimation(
-                    binding.imgWeatherBig,
+                    binding.weatherHeader.imgWeatherBig,
                     weatherData.animationType,
                     currentAnimator
             );
@@ -226,7 +223,7 @@ public class WeatherFoodSuggestionActivity extends AppCompatActivity {
                 weatherProvider.getWeatherByLocation(currentLat, currentLng);
             } else {
                 Log.w("WeatherFoodSuggestion", "Could not get GPS location, showing error");
-                Toast.makeText(this, "Không xác xác duted GPS location", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Không xác định duted GPS location", Toast.LENGTH_LONG).show();
             }
         });
     }

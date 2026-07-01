@@ -13,7 +13,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.studentfood.R;
-import com.example.studentfood.data.local.manager.UserManager;
+import com.example.studentfood.data.manager.UserManager;
 import com.example.studentfood.domain.model.Post;
 import com.example.studentfood.presentation.ui.adapter.community.PostAdapter;
 import com.example.studentfood.presentation.viewmodel.CommunityViewModel;
@@ -28,7 +28,7 @@ public class MyPostsFragment extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
-        return inflater.inflate(R.layout.fragment_post_feed, container, false);
+        return inflater.inflate(R.layout.fragment_community_post, container, false);
     }
 
     @Override

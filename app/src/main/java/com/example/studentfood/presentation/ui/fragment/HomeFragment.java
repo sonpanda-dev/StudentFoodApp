@@ -1,256 +1,246 @@
 package com.example.studentfood.presentation.ui.fragment;
 
+import android.content.Intent;
 import android.os.Bundle;
-import android.util.Log;
+import android.os.Handler;
 import android.view.View;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.widget.NestedScrollView;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.viewpager2.widget.ViewPager2;
 
-import android.os.Handler;
-
 import com.example.studentfood.R;
+import com.example.studentfood.data.manager.UserManager;
+import com.example.studentfood.databinding.FragmentHomeBinding;
+import com.example.studentfood.domain.model.Budget;
+import com.example.studentfood.domain.model.User;
+import com.example.studentfood.presentation.ui.activity.CategoryActivity;
+import com.example.studentfood.presentation.ui.activity.SpendingDetailActivity;
 import com.example.studentfood.presentation.ui.adapter.HomePagerAdapter;
+import com.example.studentfood.presentation.ui.component.CategoryComponent;
+import com.example.studentfood.presentation.ui.component.HomeBannerComponent;
 import com.example.studentfood.presentation.ui.component.HomeHeaderComponent;
-import com.example.studentfood.presentation.ui.component.ScrollComponent;
+import com.example.studentfood.presentation.ui.component.WeatherComponent;
+import com.example.studentfood.presentation.viewmodel.HomeViewModel;
 import com.example.studentfood.presentation.viewmodel.LocationViewModel;
 import com.example.studentfood.presentation.viewmodel.PlaceViewModel;
-import com.example.studentfood.utils.GeocodingHelper;
-import com.google.android.material.tabs.TabLayout;
+import com.example.studentfood.presentation.viewmodel.SpendingViewModel;
 import com.google.android.material.tabs.TabLayoutMediator;
+import com.example.studentfood.utils.ViewStateUtils;
 
-/**
- * HomeFragment chính - Chứa TabLayout + ViewPager2
- * Sử dụng chung ViewModel với các fragment con
- */
+import java.util.Locale;
+
 public class HomeFragment extends Fragment {
 
-    // Shared ViewModels - Dùng requireActivity() để chia sẻ với các fragment con
+    private FragmentHomeBinding binding;
+    private HomePagerAdapter pagerAdapter;
+
     private LocationViewModel locationViewModel;
     private PlaceViewModel placeViewModel;
-    private GeocodingHelper geocodingHelper;
-    
-    // UI Components
-    private HomeHeaderComponent headerComponent;
-    private ScrollComponent scrollController;
-    
-    // TabLayout + ViewPager2
-    private TabLayout tabHomeContent;
-    private ViewPager2 pagerHomeContent;
-    private HomePagerAdapter pagerAdapter;
-    
-    // Location tracking
-    private boolean hasFirstLoad = false;
-    private double currentLat = 0.0;
-    private double currentLng = 0.0;
-    private boolean needsRefresh = false;
+    private HomeViewModel homeViewModel;
+    private SpendingViewModel spendingViewModel;
 
-    // Tab titles
-    private static final String[] TAB_TITLES = {
-        "Nhà hàng", "Chợ & Siêu thị", "Máy bán hàng", "Quán nước", "Đồ ăn nhanh"
-    };
+    private HomeHeaderComponent headerComponent;
+    private HomeBannerComponent bannerComponent;
+    private CategoryComponent categoryComponent;
+    private WeatherComponent weatherComponent;
+
+    private final String[] TAB_TITLES = {"Nhà hàng", "Chợ & Siêu thị", "Máy bán hàng", "Quán nước", "Đồ ăn nhanh"};
+    private boolean hasFirstLoad = true;
+    private ViewPager2.OnPageChangeCallback mainPageChangeCallback;
+    private TabLayoutMediator homeTabLayoutMediator;
 
     public HomeFragment() {
         super(R.layout.fragment_home);
     }
 
     @Override
-    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
-        super.onViewCreated(view, savedInstanceState);
-
-        // Initialize shared ViewModels - Dùng requireActivity() để chia sẻ với fragment con
-        locationViewModel = new ViewModelProvider(requireActivity()).get(LocationViewModel.class);
-        placeViewModel = new ViewModelProvider(requireActivity()).get(PlaceViewModel.class);
-
-        headerComponent = new HomeHeaderComponent(this, view);
-        headerComponent.init();
-
-        // Initialize GeocodingHelper for location services
-        geocodingHelper = new GeocodingHelper(requireContext());
-
-        // Setup UI
-        initBaseUI(view);
-        initTabLayout(view);
-        
-        // Refactored Location Handling
-        observeUserLocation();
-        locationViewModel.startLocationUpdates();
-        
-        hasFirstLoad = true;
-        
-        // Timeout: Sau 10 giây không có GPS, load fallback data
-        new Handler().postDelayed(() -> {
-            if (hasFirstLoad) {
-                Log.w("HomeFragment", "GPS timeout sau 10 giây - load fallback data");
-                loadFallbackData();
-            }
-        }, 10000);
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        headerComponent = new HomeHeaderComponent(this);
     }
 
-    private void observeUserLocation() {
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        binding = FragmentHomeBinding.bind(view);
+        ViewStateUtils.disableViewStateSaving(binding.getRoot());
+
+        initViewModels();
+        setupComponents(view);
+        setupSpendingView(view);
+        setupViewPager();
+        observeLocation();
+
+        new Handler().postDelayed(() -> {
+            if (hasFirstLoad) loadFallbackData();
+        }, 15000);
+    }
+
+    private void initViewModels() {
+        locationViewModel = new ViewModelProvider(requireActivity()).get(LocationViewModel.class);
+        placeViewModel = new ViewModelProvider(requireActivity()).get(PlaceViewModel.class);
+        homeViewModel = new ViewModelProvider(requireActivity()).get(HomeViewModel.class);
+        spendingViewModel = new ViewModelProvider(requireActivity()).get(SpendingViewModel.class);
+    }
+
+    private void setupComponents(View view) {
+        headerComponent.bindView(view);
+
+        bannerComponent = new HomeBannerComponent(view);
+        bannerComponent.init();
+
+        categoryComponent = new CategoryComponent(view, getViewLifecycleOwner(), homeViewModel);
+        categoryComponent.init();
+        categoryComponent.setOnCategoryClickListener(category -> {
+            Intent intent = new Intent(requireContext(), CategoryActivity.class);
+            intent.putExtra("category_id", category.getCategoryId());
+            intent.putExtra("category_name", category.getCategoryName());
+            startActivity(intent);
+        });
+
+        weatherComponent = new WeatherComponent(requireContext(), view, getViewLifecycleOwner(), homeViewModel, this);
+    }
+
+    private void setupSpendingView(View view) {
+        User user = UserManager.getUser(requireContext());
+        if (user != null) {
+            spendingViewModel.loadSpendingData(user.getUserId());
+        }
+
+        View.OnClickListener openSpendingDetail =
+                v -> startActivity(new Intent(requireContext(), SpendingDetailActivity.class));
+
+        binding.includeSpending.btnViewSpendingDetail.setOnClickListener(openSpendingDetail);
+        binding.includeSpending.getRoot().setOnClickListener(openSpendingDetail);
+
+        spendingViewModel.getCurrentSpending().observe(getViewLifecycleOwner(), spending -> {
+            binding.includeSpending.tvSpentAmount.setText(formatMoney(spending != null ? spending : 0));
+            updateHomeSpendingSummary();
+        });
+        spendingViewModel.getCurrentBudget().observe(getViewLifecycleOwner(),
+                budget -> updateHomeSpendingSummary());
+        spendingViewModel.getBudgetProgress().observe(getViewLifecycleOwner(), progress -> {
+            binding.includeSpending.pbSpending.setProgress(progress != null ? progress : 0);
+            updateHomeSpendingSummary();
+        });
+    }
+
+    private void updateHomeSpendingSummary() {
+        if (binding == null) return;
+        Double spendingValue = spendingViewModel.getCurrentSpending().getValue();
+        Budget budget = spendingViewModel.getCurrentBudget().getValue();
+        double spending = spendingValue != null ? spendingValue : 0;
+
+        if (budget != null && budget.getLimitAmount() > 0) {
+            double remaining = budget.getLimitAmount() - spending;
+            binding.includeSpending.tvRemainingAmount.setText(formatMoney(Math.max(0, remaining)));
+            if (remaining < 0) {
+                binding.includeSpending.tvSpendingStatus.setText("Bạn đã vượt ngân sách " + formatMoney(Math.abs(remaining)));
+            } else {
+                Integer progress = spendingViewModel.getBudgetProgress().getValue();
+                binding.includeSpending.tvSpendingStatus.setText("Đã dùng " + (progress != null ? progress : 0) + "% ngân sách tháng này.");
+            }
+        } else {
+            binding.includeSpending.tvRemainingAmount.setText("0đ");
+            binding.includeSpending.tvSpendingStatus.setText("Hãy thiết lập ngân sách tháng này.");
+        }
+    }
+
+    private void setupViewPager() {
+        binding.mainViewPager.setSaveEnabled(false);
+        binding.mainViewPager.setOffscreenPageLimit(1);
+        binding.mainViewPager.setUserInputEnabled(true);
+
+        pagerAdapter = new HomePagerAdapter(this);
+        binding.mainViewPager.setAdapter(pagerAdapter);
+
+        View child = binding.mainViewPager.getChildAt(0);
+        if (child instanceof androidx.recyclerview.widget.RecyclerView) {
+            child.setNestedScrollingEnabled(true);
+        }
+
+        if (mainPageChangeCallback == null) {
+            mainPageChangeCallback = new ViewPager2.OnPageChangeCallback() {
+                @Override
+                public void onPageSelected(int position) {
+                    if (requireActivity() instanceof com.example.studentfood.presentation.ui.activity.MainActivity) {
+                        ((com.example.studentfood.presentation.ui.activity.MainActivity) requireActivity())
+                                .slideBottomNav(false);
+                    }
+                }
+            };
+        }
+        binding.mainViewPager.unregisterOnPageChangeCallback(mainPageChangeCallback);
+        binding.mainViewPager.registerOnPageChangeCallback(mainPageChangeCallback);
+
+        if (homeTabLayoutMediator != null) {
+            homeTabLayoutMediator.detach();
+        }
+        homeTabLayoutMediator = new TabLayoutMediator(
+                binding.mainTabLayout, binding.mainViewPager,
+                (tab, position) -> tab.setText(TAB_TITLES[position]));
+        homeTabLayoutMediator.attach();
+    }
+
+    private void observeLocation() {
         locationViewModel.getSelectedLatLng().observe(getViewLifecycleOwner(), latLng -> {
             if (latLng != null) {
-                currentLat = latLng.latitude;
-                currentLng = latLng.longitude;
-
-                Log.d("PANDA_GPS", "Nhận tọa độ mới: " + currentLat + ", " + currentLng);
-
-                // Chỉ load data khi có GPS lần đầu tiên
-                if (hasFirstLoad) {
-                    Log.d("PANDA_GPS", "GPS có sẵn - load data với tọa độ thực tế");
-                    hasFirstLoad = false;
-                }
-
-                // Kiểm tra xem sự thay đổi có đáng kể (>100m) không
-                Boolean significant = locationViewModel.getLocationChangedSignificantly().getValue();
-                
-                // Luôn cập nhật tọa độ cho các Adapter để tính khoảng cách hiển thị (không tốn tài nguyên API)
-                updateAdaptersLocation();
-
-                // CHỈ gọi API khi di chuyển đáng kể HOẶC lần đầu tiên
-                if (significant == null || significant || !hasFirstLoad) {
-                    Log.d("HomeFragment", "Di chuyển > 100m hoặc lần đầu: Cập nhật dữ liệu từ API");
-                    
-                    // Cập nhật các địa điểm khác (Chợ, Máy bán nước...)
-                    if (placeViewModel != null) {
-                        placeViewModel.loadPlaces(currentLat, currentLng);
-                    }
-                } else {
-                    Log.d("HomeFragment", "Di chuyển ít (<100m): Chỉ cập nhật khoảng cách trên UI, không gọi API");
-                }
+                hasFirstLoad = false;
+                homeViewModel.loadHomeDataWithLocation(latLng.latitude, latLng.longitude);
+                placeViewModel.loadPlaces(latLng.latitude, latLng.longitude);
             }
         });
     }
 
-    /**
-     * Khởi tạo TabLayout và ViewPager2 với TabLayoutMediator
-     * Sử dụng TabLayoutMediator để sync tab và viewPager một cách tự động
-     */
-    private void initTabLayout(View view) {
-        tabHomeContent = view.findViewById(R.id.tabHomeContent);
-        pagerHomeContent = view.findViewById(R.id.pagerHomeContent);
-
-        // Khởi tạo adapter cho ViewPager2
-        pagerAdapter = new HomePagerAdapter(requireActivity());
-        pagerHomeContent.setAdapter(pagerAdapter);
-
-        // Sử dụng TabLayoutMediator để sync TabLayout chính và ViewPager2
-        new TabLayoutMediator(tabHomeContent, pagerHomeContent, (tab, position) -> {
-            tab.setText(TAB_TITLES[position]);
-        }).attach();
-
-        // Cấu hình ViewPager2 để preload các fragment liền kề
-        pagerHomeContent.setOffscreenPageLimit(2);
+    private void loadFallbackData() {
+        if (!hasFirstLoad) return;
+        double lat = 21.0285;
+        double lng = 105.8542;
+        homeViewModel.loadHomeDataWithLocation(lat, lng);
+        placeViewModel.loadPlaces(lat, lng);
+        hasFirstLoad = false;
     }
 
-    /**
-     * Cập nhật location cho các fragment con thông qua shared ViewModel
-     * Các fragment con sẽ tự động observe location changes
-     */
-    private void updateAdaptersLocation() {
-        // Location đã được chia sẻ qua LocationViewModel
-        // Các fragment con sẽ tự động observe và cập nhật
-        Log.d("HomeFragment", "Location updated: " + currentLat + ", " + currentLng);
-    }
-
-    /**
-     * Khởi tạo UI cơ bản - ScrollComponent và Header
-     * Giữ lại ScrollComponent để xử lý scroll behavior
-     */
-    private void initBaseUI(View view) {
-        NestedScrollView scrollView = view.findViewById(R.id.scrollView);
-        View bottomNav = requireActivity().findViewById(R.id.bottomNavigation);
-        
-        // Header views
-        View headerLayout = view.findViewById(R.id.layoutHeader);
-        View locationBar = view.findViewById(R.id.location_bar);
-        View searchBox = view.findViewById(R.id.search_box);
-        
-        // Tabs for sticky behavior
-        View tabNormal = view.findViewById(R.id.tabHomeContent);
-
-        scrollController = new ScrollComponent(scrollView, locationBar, searchBox, bottomNav);
-        
-        // Thiết lập tabs và header cho ScrollComponent để xử lý sticky tab
-        scrollController.setTabs(tabNormal, null, headerLayout);
-
-        View container = requireActivity().findViewById(R.id.nav_host_fragment_content_main);
-        scrollController.setContainerView(container);
-        scrollController.init();
+    private String formatMoney(double amount) {
+        return String.format(Locale.getDefault(), "%,.0fđ", amount);
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        // Skip lần đầu (đã load trong onViewCreated)
-        // Chỉ reload khi quay lại từ Activity khác
-    }
-
-    @Override
-    public void onHiddenChanged(boolean hidden) {
-        super.onHiddenChanged(hidden);
-        if (!hidden && getView() != null) {
-            View locationBar = getView().findViewById(R.id.location_bar);
-            View searchBox = getView().findViewById(R.id.search_box);
-
-            if (locationBar != null) locationBar.setVisibility(View.VISIBLE);
-            if (searchBox != null) searchBox.setVisibility(View.VISIBLE);
-
-            NestedScrollView scrollView = getView().findViewById(R.id.scrollView);
-            if (scrollView != null) scrollView.scrollTo(0, 0);
-
-            if (scrollController != null) scrollController.init();
-
-            Log.d("PANDA_DEBUG", "Đã hiển thị lại Header bên Home");
+        if (bannerComponent != null) {
+            bannerComponent.resumeAutoSlide();
         }
-    }
-
-    /**
-     * Public method để refresh data từ bên ngoài
-     * Các fragment con sẽ tự động refresh thông qua shared ViewModel
-     */
-    public void refreshData() {
-        if (placeViewModel != null) {
-            placeViewModel.forceLoadPlaces(currentLat, currentLng);
-        }
-    }
-
-    /**
-     * Load fallback data khi GPS không có sau timeout
-     */
-    private void loadFallbackData() {
-        Log.w("HomeFragment", "GPS không có - load fallback data");
-        
-        // Dùng tọa độ Hà Nội làm fallback
-        currentLat = 21.0285;
-        currentLng = 105.8542;
-        
-        // Load data với tọa độ fallback
-        if (placeViewModel != null) {
-            placeViewModel.loadPlaces(currentLat, currentLng);
-        }
-        
-        // shimmer trong các fragment con
-        hasFirstLoad = false;
     }
 
     @Override
     public void onStop() {
         super.onStop();
-        if (locationViewModel != null) {
-            locationViewModel.stopLocationUpdates();
+        if (bannerComponent != null) {
+            bannerComponent.stop();
         }
     }
 
     @Override
     public void onDestroyView() {
+        if (homeTabLayoutMediator != null) {
+            homeTabLayoutMediator.detach();
+            homeTabLayoutMediator = null;
+        }
+        if (binding != null) {
+            if (mainPageChangeCallback != null) {
+                binding.mainViewPager.unregisterOnPageChangeCallback(mainPageChangeCallback);
+            }
+            binding.mainViewPager.setAdapter(null);
+        }
+        pagerAdapter = null;
+        if (headerComponent != null) {
+            headerComponent.release();
+        }
         super.onDestroyView();
-        // Release resources
-        if (scrollController != null) scrollController.release();
-        if (geocodingHelper != null) geocodingHelper.clear();
+        binding = null;
     }
 }

@@ -2,83 +2,93 @@ package com.example.studentfood.data.manager;
 
 import android.util.Log;
 
-import com.example.studentfood.domain.model.Restaurant;
+import com.example.studentfood.domain.model.Place;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Singleton manager to share OSM data between ViewModels
- * This solves the issue where RestaurantDetailViewModel can't find OSM restaurants
- * because they only exist in HybridRestaurantViewModel memory
+ * Store OSM Places in memory (not Restaurant anymore)
  */
 public class OsmDataManager {
-    
+
     private static final String TAG = "OsmDataManager";
     private static OsmDataManager instance;
-    
-    // Store all OSM restaurants in memory
-    private final List<Restaurant> osmRestaurants = new ArrayList<>();
-    
+
+    // Store all OSM places in memory
+    private final List<Place> osmPlaces = new ArrayList<>();
+
     private OsmDataManager() {
         // Private constructor for singleton
     }
-    
+
     public static synchronized OsmDataManager getInstance() {
         if (instance == null) {
             instance = new OsmDataManager();
         }
         return instance;
     }
-    
+
     /**
-     * Update OSM restaurants list - called by HybridRestaurantViewModel
+     * Update OSM places list - called by HybridRestaurantViewModel
      */
-    public void updateOsmRestaurants(List<Restaurant> restaurants) {
-        if (restaurants == null) return;
-        
-        synchronized (osmRestaurants) {
-            osmRestaurants.clear();
-            osmRestaurants.addAll(restaurants);
-            Log.d(TAG, "Updated OSM restaurants list: " + restaurants.size() + " restaurants");
+    public void updateOsmPlaces(List<Place> places) {
+        if (places == null) return;
+
+        synchronized (osmPlaces) {
+            osmPlaces.clear();
+
+            for (Place p : places) {
+                // chỉ giữ OSM data
+                if (p.getSource() == Place.Source.OSM) {
+                    osmPlaces.add(p);
+                }
+            }
+
+            Log.d(TAG, "Updated OSM places list: " + osmPlaces.size());
         }
     }
-    
+
+    public void updateOsmRestaurants(List<Place> places) {
+        updateOsmPlaces(places);
+    }
+
     /**
-     * Find restaurant by ID - called by RestaurantDetailViewModel
+     * Find OSM place by ID
      */
-    public Restaurant findRestaurantById(String restaurantId) {
-        if (restaurantId == null || restaurantId.isEmpty()) return null;
-        
-        synchronized (osmRestaurants) {
-            for (Restaurant restaurant : osmRestaurants) {
-                if (restaurantId.equals(restaurant.getRestaurantId())) {
-                    Log.d(TAG, "Found OSM restaurant: " + restaurantId + " - " + restaurant.getRestaurantName());
-                    return restaurant;
+    public Place findPlaceById(String placeId) {
+        if (placeId == null || placeId.isEmpty()) return null;
+
+        synchronized (osmPlaces) {
+            for (Place place : osmPlaces) {
+                if (placeId.equals(place.getPlaceId())) {
+                    Log.d(TAG, "Found OSM place: " + placeId + " - " + place.getPlaceName());
+                    return place;
                 }
             }
         }
-        
-        Log.d(TAG, "OSM restaurant not found: " + restaurantId);
+
+        Log.d(TAG, "OSM place not found: " + placeId);
         return null;
     }
-    
+
     /**
-     * Get all OSM restaurants (for debugging)
+     * Get all OSM places
      */
-    public List<Restaurant> getAllOsmRestaurants() {
-        synchronized (osmRestaurants) {
-            return new ArrayList<>(osmRestaurants);
+    public List<Place> getAllOsmPlaces() {
+        synchronized (osmPlaces) {
+            return new ArrayList<>(osmPlaces);
         }
     }
-    
+
     /**
-     * Clear all OSM data
+     * Clear memory
      */
     public void clear() {
-        synchronized (osmRestaurants) {
-            osmRestaurants.clear();
-            Log.d(TAG, "Cleared all OSM restaurants");
+        synchronized (osmPlaces) {
+            osmPlaces.clear();
+            Log.d(TAG, "Cleared all OSM places");
         }
     }
 }

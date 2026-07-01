@@ -2,7 +2,6 @@ package com.example.studentfood.data.remote;
 
 import android.util.Log;
 import com.example.studentfood.BuildConfig;
-import com.example.studentfood.data.remote.api.OverpassApi;
 import com.example.studentfood.data.remote.api.WeatherApi;
 
 import java.util.concurrent.TimeUnit;
@@ -18,8 +17,6 @@ import retrofit2.converter.gson.GsonConverterFactory;
 public final class ApiClients {
 
     private static volatile Retrofit weatherRetrofit;
-    private static volatile Retrofit overpassRetrofit;
-
     private ApiClients() {}
 
     private static OkHttpClient getClient() {
@@ -46,21 +43,6 @@ public final class ApiClients {
             }
         }
         return weatherRetrofit.create(WeatherApi.class);
-    }
-
-    public static OverpassApi overpassApi() {
-        if (overpassRetrofit == null) {
-            synchronized (ApiClients.class) {
-                if (overpassRetrofit == null) {
-                    overpassRetrofit = new Retrofit.Builder()
-                        .baseUrl("https://overpass-api.de/")
-                        .client(getClient())
-                        .addConverterFactory(GsonConverterFactory.create())
-                        .build();
-                }
-            }
-        }
-        return overpassRetrofit.create(OverpassApi.class);
     }
 
     /** OpenWeatherMap key từ BuildConfig (local.properties → gradle), có fallback dev. */

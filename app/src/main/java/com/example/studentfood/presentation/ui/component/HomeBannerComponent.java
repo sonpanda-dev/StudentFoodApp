@@ -36,6 +36,8 @@ public class HomeBannerComponent {
 
         if (viewPager == null || layoutDots == null) return;
 
+        viewPager.setSaveEnabled(false);
+
         // data banner
         List<Integer> bannerList = new ArrayList<>();
         bannerList.add(R.drawable.img_banner1);
@@ -110,6 +112,14 @@ public class HomeBannerComponent {
     public void stop() {
         if (handler != null && runnable != null) {
             handler.removeCallbacks(runnable);
+        }
+    }
+
+    /** Tiếp tục auto-slide sau khi fragment onResume (không gắn lại adapter). */
+    public void resumeAutoSlide() {
+        if (viewPager != null && adapter != null && runnable != null) {
+            handler.removeCallbacks(runnable);
+            handler.postDelayed(runnable, 3000);
         }
     }
 }

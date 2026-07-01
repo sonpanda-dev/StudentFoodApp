@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Patterns;
+import android.view.View;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -22,16 +23,20 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
+import androidx.lifecycle.ViewModelProvider;
 
 import com.bumptech.glide.Glide;
 import com.example.studentfood.R;
+import com.example.studentfood.data.manager.UserManager;
+import com.example.studentfood.domain.model.Location;
 import com.example.studentfood.domain.model.User;
+import com.example.studentfood.domain.usecase.UpdateProfileUseCase;
+import com.example.studentfood.presentation.viewmodel.EditProfileViewModel;
 
 import java.io.File;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
-import java.util.Date;
 import java.util.Locale;
 
 public class EditProfileActivity extends AppCompatActivity {
@@ -42,12 +47,19 @@ public class EditProfileActivity extends AppCompatActivity {
         OPEN_GALLERY
     }
 
-    private ImageView imgAvatar, btnBack;
-    private EditText edtName, edtEmail, edtPhone, edtBirth, edtAddress;
+    private ImageView imgAvatar;
+    private ImageView btnBack;
+    private EditText edtName;
+    private EditText edtEmail;
+    private EditText edtPhone;
+    private EditText edtBirth;
+    private EditText edtAddress;
     private TextView btnSave;
 
+    private EditProfileViewModel viewModel;
     private User user;
     private Uri cameraImageUri;
+    private String selectedAvatarUri;
     private long selectedBirthTimestamp;
     private final SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
 
@@ -61,29 +73,57 @@ public class EditProfileActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_edit_profile);
 
+        viewModel = new ViewModelProvider(this).get(EditProfileViewModel.class);
+
         initView();
         initLaunchers();
-        initDataFromIntent();
+        initData();
+        observeViewModel();
         setClick();
     }
 
     private void initView() {
         imgAvatar = findViewById(R.id.imgAvatar);
         btnBack = findViewById(R.id.btnBack);
-        edtName = findViewById(R.id.edtName);
-        edtEmail = findViewById(R.id.edtEmail);
-        edtPhone = findViewById(R.id.edtPhone);
-        edtBirth = findViewById(R.id.edtBirth);
-        edtAddress = findViewById(R.id.edtAddress);
-        btnSave = findViewById(R.id.btnSave);
 
+        View layoutName = findViewById(R.id.layoutName);
+        edtName = layoutName.findViewById(R.id.edtInput);
+        ((ImageView) layoutName.findViewById(R.id.imgIcon)).setImageResource(R.drawable.ic_user);
+        edtName.setHint("Ho va ten");
+
+        View layoutEmail = findViewById(R.id.layoutEmail);
+        edtEmail = layoutEmail.findViewById(R.id.edtInput);
+        ((ImageView) layoutEmail.findViewById(R.id.imgIcon)).setImageResource(R.drawable.ic_email);
+        edtEmail.setHint("Email");
+
+        View layoutPhone = findViewById(R.id.layoutPhone);
+        edtPhone = layoutPhone.findViewById(R.id.edtInput);
+        ((ImageView) layoutPhone.findViewById(R.id.imgIcon)).setImageResource(R.drawable.ic_phone);
+        edtPhone.setHint("So dien thoai");
+
+        View layoutBirth = findViewById(R.id.layoutBirth);
+        edtBirth = layoutBirth.findViewById(R.id.edtInput);
+        ((ImageView) layoutBirth.findViewById(R.id.imgIcon)).setImageResource(R.drawable.ic_calendar);
+        edtBirth.setHint("Ngay sinh");
         edtBirth.setFocusable(false);
         edtBirth.setClickable(true);
+
+        View layoutAddress = findViewById(R.id.layoutAddress);
+        edtAddress = layoutAddress.findViewById(R.id.edtInput);
+        ((ImageView) layoutAddress.findViewById(R.id.imgIcon)).setImageResource(R.drawable.ic_location);
+        edtAddress.setHint("Dia chi");
+
+        btnSave = findViewById(R.id.btnConfirm);
     }
 
-    private void initDataFromIntent() {
+    private void initData() {
         user = (User) getIntent().getSerializableExtra("user");
         if (user == null) {
+            user = UserManager.getUser(this);
+        }
+
+        if (user == null) {
+            Toast.makeText(this, "Ban can dang nhap de cap nhat ho so", Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
@@ -91,26 +131,35 @@ public class EditProfileActivity extends AppCompatActivity {
         edtName.setText(user.getFullName());
         edtEmail.setText(user.getEmail());
         edtPhone.setText(user.getPhoneNumber());
-        edtAddress.setText(user.getAddress());
-        selectedBirthTimestamp = user.getBirth();
 
-        if (selectedBirthTimestamp > 0) {
-            edtBirth.setText(dateFormat.format(new Date(selectedBirthTimestamp)));
+        Location location = user.getLocation();
+        if (location != null) {
+            edtAddress.setText(location.getAddress());
         }
 
+        selectedAvatarUri = user.getAvatarUrl();
         Glide.with(this)
-                .load(user.getAvatarUrl())
-                .placeholder(R.drawable.ic_person)
-                .error(R.drawable.ic_person)
+                .load(selectedAvatarUri)
+                .placeholder(R.drawable.ic_user)
+                .error(R.drawable.ic_user)
                 .circleCrop()
                 .into(imgAvatar);
+    }
+
+    private void observeViewModel() {
+        viewModel.getLoading().observe(this, isLoading -> {
+            if (btnSave != null) {
+                btnSave.setEnabled(!Boolean.TRUE.equals(isLoading));
+            }
+        });
+
+        viewModel.getUpdateResult().observe(this, this::handleUpdateResult);
     }
 
     private void initLaunchers() {
         galleryLauncher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
             if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
-                Uri selectedImageUri = result.getData().getData();
-                updateAvatarUI(selectedImageUri);
+                updateAvatarUI(result.getData().getData());
             }
         });
 
@@ -134,19 +183,10 @@ public class EditProfileActivity extends AppCompatActivity {
                     return;
                 }
             } else {
-                Toast.makeText(this, "Bạn cần cấp quyền  thực hiện tính năng này", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Ban can cap quyen de thuc hien tinh nang nay", Toast.LENGTH_SHORT).show();
             }
             pendingImageAction = PendingImageAction.NONE;
         });
-    }
-
-    private void updateAvatarUI(Uri uri) {
-        if (uri == null) {
-            return;
-        }
-
-        user.setAvatarUrl(uri.toString());
-        Glide.with(this).load(uri).circleCrop().into(imgAvatar);
     }
 
     private void setClick() {
@@ -156,10 +196,17 @@ public class EditProfileActivity extends AppCompatActivity {
         btnSave.setOnClickListener(v -> validateAndSave());
     }
 
+    private void updateAvatarUI(Uri uri) {
+        if (uri == null) return;
+
+        selectedAvatarUri = uri.toString();
+        Glide.with(this).load(uri).circleCrop().into(imgAvatar);
+    }
+
     private void showImageSourceDialog() {
-        String[] options = {"Ch?p ?nh m?i", "Ch?n t? th� vi?n"};
+        String[] options = {"Chup anh moi", "Chon tu thu vien"};
         new AlertDialog.Builder(this)
-                .setTitle("Thay �?i ?nh �?i di?n")
+                .setTitle("Thay doi anh dai dien")
                 .setItems(options, (dialog, which) -> {
                     if (which == 0) {
                         openCamera();
@@ -184,21 +231,23 @@ public class EditProfileActivity extends AppCompatActivity {
             intent.putExtra(MediaStore.EXTRA_OUTPUT, cameraImageUri);
             cameraLauncher.launch(intent);
         } catch (IOException e) {
-            Toast.makeText(this, "Kh�ng th? m? camera", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Khong the mo camera", Toast.LENGTH_SHORT).show();
         }
     }
 
     private void openGallery() {
         String permission = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-                ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE;
+                ? Manifest.permission.READ_MEDIA_IMAGES
+                : Manifest.permission.READ_EXTERNAL_STORAGE;
 
         if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) {
             pendingImageAction = PendingImageAction.OPEN_GALLERY;
             permissionLauncher.launch(permission);
-        } else {
-            Intent intent = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
-            galleryLauncher.launch(intent);
+            return;
         }
+
+        Intent intent = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+        galleryLauncher.launch(intent);
     }
 
     private void showDatePicker() {
@@ -219,40 +268,54 @@ public class EditProfileActivity extends AppCompatActivity {
     }
 
     private void validateAndSave() {
-        String name = edtName.getText().toString().trim();
-        String email = edtEmail.getText().toString().trim();
-        String phone = edtPhone.getText().toString().trim();
+        String name = getText(edtName);
+        String email = getText(edtEmail);
+        String phone = getText(edtPhone);
 
         if (name.isEmpty()) {
-            edtName.setError("Vui l?ng nh?p h? t�n");
+            edtName.setError("Vui long nhap ho ten");
             return;
         }
 
         if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-            edtEmail.setError("Email kh�ng h?p l?");
+            edtEmail.setError("Email khong hop le");
             return;
         }
 
         if (phone.length() < 10) {
-            edtPhone.setError("S? �i?n tho?i kh�ng h?p l?");
+            edtPhone.setError("So dien thoai khong hop le");
             return;
         }
 
-        saveProfile();
+        viewModel.updateProfile(
+                user,
+                name,
+                email,
+                phone,
+                getText(edtAddress),
+                selectedAvatarUri
+        );
     }
 
-    private void saveProfile() {
-        user.setFullName(edtName.getText().toString().trim());
-        user.setEmail(edtEmail.getText().toString().trim());
-        user.setPhoneNumber(edtPhone.getText().toString().trim());
-        user.setAddress(edtAddress.getText().toString().trim());
-        user.setBirth(selectedBirthTimestamp);
+    private void handleUpdateResult(UpdateProfileUseCase.Result result) {
+        if (result == null) return;
+
+        Toast.makeText(this, result.getMessage(), Toast.LENGTH_SHORT).show();
+
+        if (!result.isSuccess()) return;
+
+        User updatedUser = result.getUser();
+        UserManager.setUser(this, updatedUser);
 
         Intent resultIntent = new Intent();
-        resultIntent.putExtra("updated_user", user);
+        resultIntent.putExtra("updated_user", (android.os.Parcelable) updatedUser);
         setResult(RESULT_OK, resultIntent);
-
-        Toast.makeText(this, "C?p nh?t th�nh c�ng!", Toast.LENGTH_SHORT).show();
         finish();
+    }
+
+    private String getText(EditText editText) {
+        return editText != null && editText.getText() != null
+                ? editText.getText().toString().trim()
+                : "";
     }
 }

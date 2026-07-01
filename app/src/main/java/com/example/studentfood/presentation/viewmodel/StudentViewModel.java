@@ -6,7 +6,7 @@ import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
-import com.example.studentfood.data.local.repository.StudentRepository;
+import com.example.studentfood.data.repository.StudentRepository;
 import com.example.studentfood.domain.model.Student;
 
 import java.util.List;
@@ -65,7 +65,7 @@ public class StudentViewModel extends AndroidViewModel {
      * Cộng điểm thưởng khi sinh viên tương tác với app
      */
     public void plusPoints(String userId, float points) {
-        studentRepository.updatePoints(userId, points);
+        studentRepository.updatePoints(userId, (int) points);
         // Sau khi cộng thì load lại profile để UI cập nhật số mới
         loadStudentProfile(userId);
     }

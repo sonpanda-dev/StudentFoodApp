@@ -1,117 +1,294 @@
 package com.example.studentfood.data.repository;
 
-import android.os.Handler;
-import android.os.Looper;
-import com.example.studentfood.data.local.datasource.LocalDataSource;
-import com.example.studentfood.data.remote.datasource.RemoteDataSource;
-import com.example.studentfood.data.remote.dto.OverpassElement;
-import com.example.studentfood.data.remote.dto.OverpassResponse;
-import com.example.studentfood.data.remote.mapper.OverpassMapper;
+import com.example.studentfood.data.local.dao.PlaceDao;
+import com.example.studentfood.data.local.entity.PlaceEntity;
+import com.example.studentfood.data.local.mapper.PlaceMapper;
 import com.example.studentfood.domain.model.Place;
+
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import retrofit2.Call;
-import retrofit2.Callback;
-import retrofit2.Response;
 
-/**
- * PlaceRepository: Unified repository for Places (OSM + Local + Cache).
- * Refactored for Thread-safety and Locale-safety.
- */
-public class PlaceRepository {
-    private static volatile PlaceRepository instance;
+import io.reactivex.rxjava3.core.Completable;
+import io.reactivex.rxjava3.core.Single;
 
-    private final LocalDataSource localDataSource;
-    private final RemoteDataSource remoteDataSource;
-    private final ExecutorService executorService;
-    private final Handler mainHandler;
+public class PlaceRepository implements com.example.studentfood.domain.repository.PlaceRepository {
 
-    private List<Place> memoryCache = new ArrayList<>();
-    private long lastCacheTime = 0;
-    private static final long CACHE_TTL = 5 * 60 * 1000;
+    private static volatile PlaceRepository INSTANCE;
+    private final PlaceDao dao;
 
-    private PlaceRepository(LocalDataSource local, RemoteDataSource remote) {
-        this.localDataSource = local;
-        this.remoteDataSource = remote;
-        this.executorService = Executors.newFixedThreadPool(4);
-        this.mainHandler = new Handler(Looper.getMainLooper());
+    public PlaceRepository(PlaceDao dao) {
+        this.dao = dao;
     }
 
-    public static PlaceRepository getInstance(LocalDataSource local, RemoteDataSource remote) {
-        if (instance == null) {
+    public static PlaceRepository getInstance(android.content.Context context) {
+        if (INSTANCE == null) {
             synchronized (PlaceRepository.class) {
-                if (instance == null) instance = new PlaceRepository(local, remote);
-            }
-        }
-        return instance;
-    }
-
-    public interface PlacesCallback {
-        void onSuccess(List<Place> places);
-        void onError(String message);
-    }
-
-    public void getUnifiedPois(double lat, double lng, int radius, PlacesCallback callback) {
-        // 1. Memory Cache
-        if (!memoryCache.isEmpty() && (System.currentTimeMillis() - lastCacheTime < CACHE_TTL)) {
-            callback.onSuccess(new ArrayList<>(memoryCache));
-            return;
-        }
-
-        // 2. Local Fallback & Remote Fetch
-        executorService.execute(() -> {
-            // Tối ưu: Chỉ lấy các địa điểm trong phạm vi ~10km (0.1 degree) từ DB
-            List<Place> local = localDataSource.getPlacesNear(lat, lng, 0.1);
-            if (!local.isEmpty()) {
-                mainHandler.post(() -> callback.onSuccess(local));
-            }
-            fetchFromRemote(lat, lng, radius, callback);
-        });
-    }
-
-    private void fetchFromRemote(double lat, double lng, int radius, PlacesCallback callback) {
-        String query = String.format(Locale.US, 
-            "[out:json][timeout:60];(" +
-            "node[\"amenity\"~\"restaurant|cafe|fast_food|marketplace|supermarket|vending_machine\"](around:%d,%f,%f);" +
-            "node[\"shop\"~\"supermarket|convenience|grocery\"](around:%d,%f,%f);" +
-            "way[\"amenity\"~\"restaurant|cafe|fast_food|marketplace|supermarket\"](around:%d,%f,%f);" +
-            ");out body center;", 
-            radius, lat, lng, radius, lat, lng, radius, lat, lng);
-
-        remoteDataSource.fetchPois(query, new Callback<OverpassResponse>() {
-            @Override
-            public void onResponse(Call<OverpassResponse> call, Response<OverpassResponse> response) {
-                if (response.isSuccessful() && response.body() != null) {
-                    executorService.execute(() -> {
-                        List<Place> list = convert(response.body().getElements(), lat, lng);
-                        memoryCache = new ArrayList<>(list);
-                        lastCacheTime = System.currentTimeMillis();
-                        localDataSource.savePlaces(list);
-                        mainHandler.post(() -> callback.onSuccess(list));
-                    });
-                } else {
-                    mainHandler.post(() -> callback.onError("Overpass error: " + response.code()));
+                if (INSTANCE == null) {
+                    com.example.studentfood.data.local.db.AppDatabase db = 
+                        com.example.studentfood.data.local.db.AppDatabase.getInstance(context);
+                    INSTANCE = new PlaceRepository(db.placeDao());
                 }
             }
+        }
+        return INSTANCE;
+    }
 
-            @Override
-            public void onFailure(Call<OverpassResponse> call, Throwable t) {
-                mainHandler.post(() -> callback.onError(t.getMessage()));
+    // =====================================================
+    // INSERT
+    // =====================================================
+
+    @Override
+    public Completable savePlace(Place place) {
+        if (place == null) return Completable.error(new IllegalArgumentException("Place is null"));
+        return dao.insert(PlaceMapper.toEntity(place));
+    }
+
+    @Override
+    public Completable deletePlace(String id) {
+        return dao.deleteById(id);
+    }
+
+    public Completable insertAll(List<Place> places) {
+        if (places == null) return Completable.complete();
+
+        List<PlaceEntity> entities = new ArrayList<>();
+        for (Place p : places) {
+            entities.add(PlaceMapper.toEntity(p));
+        }
+
+        return dao.insertAll(entities);
+    }
+
+    // =====================================================
+    // READ
+    // =====================================================
+
+    public List<Place> getAllPlaces(double lat, double lng) {
+        List<PlaceEntity> entities = dao.getAll().blockingGet();
+        List<Place> result = new ArrayList<>();
+        for (PlaceEntity e : entities) {
+            Place p = PlaceMapper.toDomain(e);
+            if (lat != 0 && lng != 0) {
+                p.calculateDistance(lat, lng);
             }
+            result.add(p);
+        }
+        return result;
+    }
+
+    @Override
+    public Single<List<Place>> getAll() {
+        return dao.getAll().map(entities -> {
+            List<Place> result = new ArrayList<>();
+            for (PlaceEntity e : entities) {
+                result.add(PlaceMapper.toDomain(e));
+            }
+            return result;
         });
     }
 
-    private List<Place> convert(List<OverpassElement> elements, double lat, double lng) {
-        List<Place> list = new ArrayList<>();
-        if (elements == null) return list;
-        for (OverpassElement e : elements) {
-            Place p = OverpassMapper.fromOverpassElement(e);
-            if (p != null) { p.calculateDistance(lat, lng); list.add(p); }
-        }
-        list.sort((a, b) -> Double.compare(a.getDistance(), b.getDistance()));
-        return list;
+    @Override
+    public Single<Place> getById(String placeId) {
+        return dao.getById(placeId).map(PlaceMapper::toDomain);
+    }
+
+    @Override
+    public Single<List<Place>> getActive() {
+        return dao.getActive().map(entities -> {
+            List<Place> result = new ArrayList<>();
+            for (PlaceEntity e : entities) {
+                result.add(PlaceMapper.toDomain(e));
+            }
+            return result;
+        });
+    }
+
+    public Single<List<Place>> getByOwner(String ownerId) {
+        return dao.getByOwner(ownerId).map(entities -> {
+            List<Place> result = new ArrayList<>();
+            for (PlaceEntity e : entities) {
+                result.add(PlaceMapper.toDomain(e));
+            }
+            return result;
+        });
+    }
+
+    public Single<List<Place>> getByLocation(String locationId) {
+        return dao.getByLocation(locationId).map(entities -> {
+            List<Place> result = new ArrayList<>();
+            for (PlaceEntity e : entities) {
+                result.add(PlaceMapper.toDomain(e));
+            }
+            return result;
+        });
+    }
+
+    public Single<List<Place>> getByType(String placeType) {
+        return dao.getByType(placeType).map(entities -> {
+            List<Place> result = new ArrayList<>();
+            for (PlaceEntity e : entities) {
+                result.add(PlaceMapper.toDomain(e));
+            }
+            return result;
+        });
+    }
+
+    public Single<List<Place>> getByCuisine(String cuisine) {
+        return dao.getByCuisine(cuisine).map(entities -> {
+            List<Place> result = new ArrayList<>();
+            for (PlaceEntity e : entities) {
+                result.add(PlaceMapper.toDomain(e));
+            }
+            return result;
+        });
+    }
+
+    // =====================================================
+    // SEARCH
+    // =====================================================
+
+    public Single<List<Place>> search(String keyword) {
+        return dao.search(keyword).map(entities -> {
+            List<Place> result = new ArrayList<>();
+            for (PlaceEntity e : entities) {
+                result.add(PlaceMapper.toDomain(e));
+            }
+            return result;
+        });
+    }
+
+    public Single<List<Place>> searchByName(String keyword) {
+        return dao.searchByName(keyword).map(entities -> {
+            List<Place> result = new ArrayList<>();
+            for (PlaceEntity e : entities) {
+                result.add(PlaceMapper.toDomain(e));
+            }
+            return result;
+        });
+    }
+
+    // =====================================================
+    // SORT
+    // =====================================================
+
+    public Single<List<Place>> getTopRated() {
+        return dao.getTopRated().map(entities -> {
+            List<Place> result = new ArrayList<>();
+            for (PlaceEntity e : entities) {
+                result.add(PlaceMapper.toDomain(e));
+            }
+            return result;
+        });
+    }
+
+    public Single<List<Place>> getMostReviewed() {
+        return dao.getMostReviewed().map(entities -> {
+            List<Place> result = new ArrayList<>();
+            for (PlaceEntity e : entities) {
+                result.add(PlaceMapper.toDomain(e));
+            }
+            return result;
+        });
+    }
+
+    public Single<List<Place>> getTopRatedActive() {
+        return dao.getTopRatedActive().map(entities -> {
+            List<Place> result = new ArrayList<>();
+            for (PlaceEntity e : entities) {
+                result.add(PlaceMapper.toDomain(e));
+            }
+            return result;
+        });
+    }
+
+    public Single<List<Place>> getTopRatedByLocation(String locationId, int limit) {
+        return dao.getTopRatedByLocation(locationId, limit).map(entities -> {
+            List<Place> result = new ArrayList<>();
+            for (PlaceEntity e : entities) {
+                result.add(PlaceMapper.toDomain(e));
+            }
+            return result;
+        });
+    }
+
+    public Single<List<Place>> getTrendingPlaces(int limit) {
+        return dao.getTrendingPlaces(limit).map(entities -> {
+            List<Place> result = new ArrayList<>();
+            for (PlaceEntity e : entities) {
+                result.add(PlaceMapper.toDomain(e));
+            }
+            return result;
+        });
+    }
+
+    // =====================================================
+    // FILTER
+    // =====================================================
+
+    public Single<List<Place>> getByLocationAndType(String locationId, String placeType) {
+        return dao.getByLocationAndType(locationId, placeType).map(entities -> {
+            List<Place> result = new ArrayList<>();
+            for (PlaceEntity e : entities) {
+                result.add(PlaceMapper.toDomain(e));
+            }
+            return result;
+        });
+    }
+
+    @Override
+    public Single<List<Place>> getActiveByType(String placeType) {
+        return dao.getActiveByType(placeType).map(entities -> {
+            List<Place> result = new ArrayList<>();
+            for (PlaceEntity e : entities) {
+                result.add(PlaceMapper.toDomain(e));
+            }
+            return result;
+        });
+    }
+
+    // =====================================================
+    // COUNT
+    // =====================================================
+
+    public Single<Integer> countAll() {
+        return dao.countAll();
+    }
+
+    public Single<Integer> countActive() {
+        return dao.countActive();
+    }
+
+    // =====================================================
+    // UPDATE
+    // =====================================================
+
+    public Completable update(Place place) {
+        if (place == null) return Completable.error(new IllegalArgumentException("Place is null"));
+        return dao.update(PlaceMapper.toEntity(place));
+    }
+
+    public Completable updateRating(String placeId, float rating, int totalReviews) {
+        return dao.updateRating(placeId, rating, totalReviews);
+    }
+
+    public Completable updateActive(String placeId, boolean active) {
+        return dao.updateActive(placeId, active);
+    }
+
+    // =====================================================
+    // DELETE
+    // =====================================================
+
+    public Completable delete(Place place) {
+        if (place == null) return Completable.error(new IllegalArgumentException("Place is null"));
+        return dao.delete(PlaceMapper.toEntity(place));
+    }
+
+    public Completable deleteById(String placeId) {
+        return dao.deleteById(placeId);
+    }
+
+    public Completable deleteAll() {
+        return dao.deleteAll();
     }
 }

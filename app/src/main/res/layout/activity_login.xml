@@ -1,176 +1,200 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:gravity="center"
-    android:background="@drawable/bg_toolbar_gradient"
-    android:padding="16dp">
+    android:background="@drawable/img_bg_login"
+    android:orientation="vertical">
 
-    <androidx.cardview.widget.CardView
+    <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        app:cardCornerRadius="16dp"
-        app:cardElevation="8dp"
-        android:layout_margin="16dp">
+        android:layout_height="match_parent"
+        android:fillViewport="true">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
             android:orientation="vertical"
-            android:gravity="center_horizontal"
-            android:padding="24dp">
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="8dp">
 
-
-            <!-- TITLE -->
-            <TextView
-                android:id="@+id/tvLoginTitle"
-                android:layout_width="wrap_content"
+            <androidx.cardview.widget.CardView
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Đăng nhập"
-                android:textSize="28sp"
-                android:textStyle="bold"
-                android:textColor="@color/gray_600"
-                android:layout_marginBottom="28dp"/>
+                android:layout_marginHorizontal="8dp"
+                app:cardCornerRadius="28dp"
+                app:cardElevation="4dp"
+                app:cardUseCompatPadding="true">
 
-            <!-- USERNAME -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:orientation="horizontal"
-                android:background="@drawable/bg_edit_text"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:gravity="center_vertical"
-                android:layout_marginBottom="14dp">
-
-                <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:src="@drawable/ic_person"
-                    app:tint="@color/light_blue_400"/>
-
-                <EditText
-                    android:id="@+id/edtUsername"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:hint="Tên đăng nhập"
-                    android:inputType="text"
-                    android:background="@android:color/transparent"
-                    android:paddingStart="10dp"
-                    android:textSize="14sp"
-                    android:textColor="#212121"
-                    android:textColorHint="#9E9E9E"
-                    android:importantForAutofill="no"/>
-            </LinearLayout>
-
-            <!-- PASSWORD -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:orientation="horizontal"
-                android:background="@drawable/bg_edit_text"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:gravity="center_vertical"
-                android:layout_marginBottom="10dp">
-
-                <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:src="@drawable/ic_lock"
-                    app:tint="@color/light_blue_400"/>
-
-                <EditText
-                    android:id="@+id/edtPassword"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:hint="Mật khẩu"
-                    android:inputType="textPassword"
-                    android:background="@android:color/transparent"
-                    android:paddingStart="10dp"
-                    android:textSize="14sp"
-                    android:textColor="#212121"
-                    android:textColorHint="#9E9E9E"
-                    android:importantForAutofill="no"/>
-
-            </LinearLayout>
-            <!-- FORGOT PASSWORD -->
-            <TextView
-                android:id="@+id/tvForgotPassword"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Quên mật khẩu?"
-                android:layout_gravity="start"
-                android:textColor="@color/light_blue_800"
-                android:layout_marginBottom="20dp"
-                android:textSize="13sp"
-                android:clickable="true"
-                android:focusable="true"/>
-
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:layout_marginTop="10dp"
-                android:layout_marginBottom="10dp">
-
-                <ImageView
-                    android:id="@+id/btnGuest"
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:src="@drawable/bg_category"
-                    android:scaleType="centerCrop"
-                    android:clickable="true"
-                    android:focusable="true"/>
-
-                <TextView
-                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Chế độ khách"
-                    android:textColor="#8E9A9D"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    android:layout_gravity="center"/>
-            </FrameLayout>
-            <!-- BUTTON LOGIN -->
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:layout_marginBottom="16dp">
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="23dp"
+                    android:paddingVertical="26dp">
 
-                <ImageView
-                    android:id="@+id/btnLogin"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:src="@drawable/bg_shadow_blue"
-                    android:scaleType="centerCrop"
-                    android:clickable="true"
-                    android:focusable="true"/>
+                    <!-- TITLE -->
+                    <TextView
+                        android:id="@+id/tvLoginTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="32dp"
+                        android:fontFamily="@font/font_cute"
+                        android:text="@string/login_title"
+                        android:textColor="@color/light_blue_400"
+                        android:textSize="35sp"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Đăng nhập"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    android:layout_gravity="center"/>
-            </FrameLayout>
+                    <!-- USERNAME -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="50dp"
+                        android:layout_marginBottom="16dp"
+                        android:background="@drawable/bg_input_box"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="16dp">
 
-            <!-- REGISTER TEXT -->
-            <TextView
-                android:id="@+id/tvRegister"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Chưa có tài khoản? Đăng ký"
-                android:textColor="@color/light_blue_800"
-                android:textSize="13sp"
-                android:clickable="true"
-                android:focusable="true"/>
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:src="@drawable/ic_user"
+                            app:tint="@color/light_blue_400" />
+
+                        <EditText
+                            android:id="@+id/edtUsername"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="@android:color/transparent"
+                            android:hint="@string/username_hint"
+                            android:importantForAutofill="no"
+                            android:inputType="text"
+                            android:paddingStart="12dp"
+                            android:textColor="@color/black"
+                            android:textColorHint="@color/gray_500"
+                            android:textSize="16sp" />
+                    </LinearLayout>
+
+                    <!-- PASSWORD -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="50dp"
+                        android:layout_marginBottom="12dp"
+                        android:background="@drawable/bg_input_box"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="16dp">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:src="@drawable/ic_lock"
+                            app:tint="@color/light_blue_400" />
+
+                        <EditText
+                            android:id="@+id/edtPassword"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="@android:color/transparent"
+                            android:hint="@string/password_hint"
+                            android:importantForAutofill="no"
+                            android:inputType="textPassword"
+                            android:paddingStart="12dp"
+                            android:textColor="@color/black"
+                            android:textColorHint="@color/gray_500"
+                            android:textSize="16sp" />
+                    </LinearLayout>
+
+                    <!-- FORGOT PASSWORD -->
+                    <TextView
+                        android:id="@+id/tvForgotPassword"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="end"
+                        android:layout_marginBottom="32dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:text="@string/forgot_password"
+                        android:textColor="@color/light_blue_800"
+                        android:textSize="12sp"
+                        android:textStyle="italic" />
+
+                    <!-- BUTTON LOGIN -->
+                    <FrameLayout
+                        android:id="@+id/btnLogin"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/btn_height_primary"
+                        android:background="@drawable/bg_btn_confirm"
+                        android:clickable="true"
+                        android:focusable="true">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:text="@string/login_button"
+                            android:textColor="@color/white"
+                            android:textSize="@dimen/btn_text_size"
+                            android:textStyle="bold" />
+                    </FrameLayout>
+
+                    <!-- BUTTON GUEST -->
+                    <FrameLayout
+                        android:id="@+id/btnGuest"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/btn_height_primary"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_btn_deny"
+                        android:clickable="true"
+                        android:focusable="true">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:text="@string/guest_mode"
+                            android:textColor="@color/gray_500"
+                            android:textSize="@dimen/btn_text_size"
+                            android:textStyle="bold" />
+                    </FrameLayout>
+
+                    <!-- REGISTER TEXT -->
+                    <TextView
+                        android:id="@+id/tvRegister"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:text="@string/register_prompt"
+                        android:textColor="@color/light_blue_800"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </androidx.cardview.widget.CardView>
         </LinearLayout>
-    </androidx.cardview.widget.CardView>
-</LinearLayout>
+
+    </ScrollView>
+
+    <!-- FOOTER -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginBottom="16dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center|bottom"
+            android:alpha="0.6"
+            android:text="© 2024 Student Food Team"
+            android:textColor="@color/white"
+            android:textSize="12sp" />
+    </FrameLayout>
+</FrameLayout>

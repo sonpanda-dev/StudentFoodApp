@@ -1,120 +1,122 @@
 package com.example.studentfood.domain.model;
 
+import android.os.Parcel;
+import android.os.Parcelable;
 import java.io.Serializable;
 import java.text.NumberFormat;
 import java.util.Locale;
 import java.util.Objects;
 
 /**
- * MenuItem: Model thống nhất cho tất cả mặt hàng (Món ăn, Sản phẩm Chợ/Siêu thị).
- * Đã hợp nhất logic từ Food và PlaceMenuItem.
+ * MenuItem: Model đồng bộ với TABLE_MENU_ITEM trong DBHelper.
  */
-public class MenuItem implements Serializable {
+public class MenuItem implements Parcelable, Serializable {
 
-    // --- Định danh ---
+    // ================== PERSISTENCE PROPERTIES (DB) ==================
     private String itemId;
-    private String menuCategoryId; // ID danh mục
-    private String placeId;        // ID Quán ăn hoặc Địa điểm (Place)
-
-    // --- Thông tin cơ bản ---
-    private String name;
+    private String placeId;
+    private String menuCategoryId; 
+    private String itemName;
     private String description;
-    private Image image;           // Sử dụng Object Image chuyên sâu
-    
-    // --- Giá cả ---
     private double price;
     private double originalPrice; 
-    
-    // --- Chỉ số xã hội & Kinh doanh ---
     private int soldCount;
+    private boolean isAvailable;   
+    private boolean isActive;      
+    private int sortOrder;         
+    private long createdAt;
+    private long updatedAt;
+    
+    // ================== RUNTIME / CACHE FIELDS ==================
+    private Image image;           
     private int likes;             
     private boolean isLiked;       
-    
-    // --- Trạng thái ---
-    private boolean isAvailable;
-    private long updatedAt;        // Timestamp để quản lý đồng bộ dữ liệu
-    
-    // --- Đánh giá ---
     private float rating;
     private int reviewCount;
 
     public MenuItem() {
+        long now = System.currentTimeMillis();
+        this.createdAt = now;
+        this.updatedAt = now;
         this.isAvailable = true;
-        this.updatedAt = System.currentTimeMillis();
+        this.isActive = true;
     }
 
-    // ================== GETTERS & SETTERS (Fluent Style) ==================
+    // ================== GETTERS & SETTERS ==================
 
     public String getItemId() { return itemId; }
-    public MenuItem setItemId(String itemId) { this.itemId = itemId; return this; }
-
-    public String getMenuCategoryId() { return menuCategoryId; }
-    public MenuItem setMenuCategoryId(String menuCategoryId) { this.menuCategoryId = menuCategoryId; return this; }
+    public void setItemId(String itemId) { this.itemId = itemId; }
 
     public String getPlaceId() { return placeId; }
-    public MenuItem setPlaceId(String placeId) { this.placeId = placeId; return this; }
+    public void setPlaceId(String placeId) { this.placeId = placeId; }
 
-    public String getName() { return name; }
-    public MenuItem setName(String name) { this.name = name; return this; }
+    public String getMenuCategoryId() { return menuCategoryId; }
+    public void setMenuCategoryId(String menuCategoryId) { this.menuCategoryId = menuCategoryId; }
+
+    public String getItemName() { return itemName; }
+    public void setItemName(String itemName) { this.itemName = itemName; }
+
+    public String getName() { return getItemName(); }
+    public void setName(String name) { setItemName(name); }
 
     public String getDescription() { return description; }
-    public MenuItem setDescription(String description) { this.description = description; return this; }
-
-    public Image getImage() { return image; }
-    public MenuItem setImage(Image image) { this.image = image; return this; }
+    public void setDescription(String description) { this.description = description; }
 
     public double getPrice() { return price; }
-    public MenuItem setPrice(double price) { this.price = price; return this; }
+    public void setPrice(double price) { this.price = price; }
 
     public double getOriginalPrice() { return originalPrice; }
-    public MenuItem setOriginalPrice(double originalPrice) { this.originalPrice = originalPrice; return this; }
+    public void setOriginalPrice(double originalPrice) { this.originalPrice = originalPrice; }
 
     public int getSoldCount() { return soldCount; }
-    public MenuItem setSoldCount(int soldCount) { this.soldCount = soldCount; return this; }
-
-    public int getLikes() { return likes; }
-    public MenuItem setLikes(int likes) { this.likes = likes; return this; }
-
-    public boolean isLiked() { return isLiked; }
-    public MenuItem setLiked(boolean liked) { isLiked = liked; return this; }
+    public void setSoldCount(int soldCount) { this.soldCount = soldCount; }
 
     public boolean isAvailable() { return isAvailable; }
-    public MenuItem setAvailable(boolean available) { isAvailable = available; return this; }
+    public void setAvailable(boolean available) { isAvailable = available; }
 
-    public float getRating() { return rating; }
-    public MenuItem setRating(float rating) { this.rating = rating; return this; }
+    public boolean isActive() { return isActive; }
+    public void setActive(boolean active) { isActive = active; }
 
-    public int getReviewCount() { return reviewCount; }
-    public MenuItem setReviewCount(int reviewCount) { this.reviewCount = reviewCount; return this; }
+    public int getSortOrder() { return sortOrder; }
+    public void setSortOrder(int sortOrder) { this.sortOrder = sortOrder; }
+
+    public long getCreatedAt() { return createdAt; }
+    public void setCreatedAt(long createdAt) { this.createdAt = createdAt; }
 
     public long getUpdatedAt() { return updatedAt; }
-    public MenuItem setUpdatedAt(long updatedAt) { this.updatedAt = updatedAt; return this; }
+    public void setUpdatedAt(long updatedAt) { this.updatedAt = updatedAt; }
 
-    // ================== HELPER METHODS (Business Logic) ==================
+    public Image getImage() { return image; }
+    public void setImage(Image image) { this.image = image; }
 
-    /**
-     * Định dạng giá tiền: 20000 -> "20.000đ"
-     */
+    public int getLikes() { return likes; }
+    public void setLikes(int likes) { this.likes = likes; }
+
+    public boolean isLiked() { return isLiked; }
+    public void setLiked(boolean liked) { isLiked = liked; }
+
+    public float getRating() { return rating; }
+    public void setRating(float rating) { this.rating = rating; }
+
+    public int getReviewCount() { return reviewCount; }
+    public void setReviewCount(int reviewCount) { this.reviewCount = reviewCount; }
+
+    // ================== HELPER METHODS ==================
+
     public String getFormattedPrice() {
         if (price <= 0) return "Liên hệ";
         try {
             NumberFormat nf = NumberFormat.getInstance(new Locale("vi", "VN"));
             return nf.format(price) + "đ";
         } catch (Exception e) {
-            return (int)price + "đ";
+            return (int) price + "đ";
         }
     }
 
-    /**
-     * Định dạng rating: 4.5 ⭐ (120)
-     */
     public String getFormattedRating() {
         return String.format(Locale.getDefault(), "%.1f ⭐ (%d)", rating, reviewCount);
     }
 
-    /**
-     * Định dạng số lượt thích (ví dụ: 1.2k)
-     */
     public String getFormattedLikes() {
         if (likes >= 1000) {
             return String.format(Locale.getDefault(), "%.1fk", likes / 1000.0);
@@ -122,33 +124,29 @@ public class MenuItem implements Serializable {
         return String.valueOf(likes);
     }
 
-    /**
-     * Trạng thái bán hàng
-     */
     public String getFormattedSold() {
         return isAvailable ? "Đang bán" : "Tạm hết";
     }
 
-    /**
-     * Lấy giá sau giảm (Helper cũ của Food)
-     */
     public String getPriceAfterDiscount(int discountPercent) {
         double discountedPrice = price * (1 - discountPercent / 100.0);
         NumberFormat nf = NumberFormat.getInstance(new Locale("vi", "VN"));
         return nf.format(discountedPrice) + "đ";
     }
 
-    /**
-     * Lấy URL ảnh an toàn
-     */
     public String getImageUrl() {
         return (image != null && image.getImageValue() != null) ? image.getImageValue() : "";
     }
 
-    public MenuItem setImageUrl(String url) {
-        if (this.image == null) this.image = new Image();
+    public void setImageUrl(String url) {
+        if (url == null || url.isEmpty()) {
+            this.image = null;
+            return;
+        }
+        if (this.image == null) {
+            this.image = new Image();
+        }
         this.image.setImageValue(url);
-        return this;
     }
 
     public void toggleLike() {
@@ -160,9 +158,6 @@ public class MenuItem implements Serializable {
         }
     }
 
-    /**
-     * Kiểm tra xem món ăn có đang giảm giá không
-     */
     public boolean hasDiscount() {
         return originalPrice > price;
     }
@@ -182,8 +177,58 @@ public class MenuItem implements Serializable {
         return Objects.hash(itemId);
     }
 
-    @Override
-    public String toString() {
-        return "MenuItem{" + "id='" + itemId + '\'' + ", name='" + name + '\'' + '}';
+    // ================== PARCELABLE ==================
+
+    protected MenuItem(Parcel in) {
+        itemId = in.readString();
+        placeId = in.readString();
+        menuCategoryId = in.readString();
+        itemName = in.readString();
+        description = in.readString();
+        price = in.readDouble();
+        originalPrice = in.readDouble();
+        soldCount = in.readInt();
+        isAvailable = in.readByte() != 0;
+        isActive = in.readByte() != 0;
+        sortOrder = in.readInt();
+        createdAt = in.readLong();
+        updatedAt = in.readLong();
+        image = in.readParcelable(Image.class.getClassLoader());
+        likes = in.readInt();
+        isLiked = in.readByte() != 0;
+        rating = in.readFloat();
+        reviewCount = in.readInt();
     }
+
+    @Override
+    public void writeToParcel(Parcel dest, int flags) {
+        dest.writeString(itemId);
+        dest.writeString(placeId);
+        dest.writeString(menuCategoryId);
+        dest.writeString(itemName);
+        dest.writeString(description);
+        dest.writeDouble(price);
+        dest.writeDouble(originalPrice);
+        dest.writeInt(soldCount);
+        dest.writeByte((byte) (isAvailable ? 1 : 0));
+        dest.writeByte((byte) (isActive ? 1 : 0));
+        dest.writeInt(sortOrder);
+        dest.writeLong(createdAt);
+        dest.writeLong(updatedAt);
+        dest.writeParcelable(image, flags);
+        dest.writeInt(likes);
+        dest.writeByte((byte) (isLiked ? 1 : 0));
+        dest.writeFloat(rating);
+        dest.writeInt(reviewCount);
+    }
+
+    @Override
+    public int describeContents() { return 0; }
+
+    public static final Creator<MenuItem> CREATOR = new Creator<MenuItem>() {
+        @Override
+        public MenuItem createFromParcel(Parcel in) { return new MenuItem(in); }
+        @Override
+        public MenuItem[] newArray(int size) { return new MenuItem[size]; }
+    };
 }

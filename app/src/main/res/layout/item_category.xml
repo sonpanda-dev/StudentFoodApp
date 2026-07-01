@@ -6,30 +6,33 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:gravity="center"
-    android:layout_marginEnd="10dp"
-    android:layout_marginBottom="6dp">
+    android:layout_marginEnd="16dp"
+    android:layout_marginBottom="12dp">
 
     <!-- ICON -->
     <ImageView
         android:id="@+id/imgCategory"
-        android:layout_width="45dp"
-        android:layout_height="45dp"
-        android:padding="10dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:padding="12dp"
         android:src="@drawable/ic_fastfood"
-        android:background="@drawable/bg_shadow_blue"
+        android:contentDescription="@string/category_icon"
+        android:background="@drawable/bg_btn_shadow"
         android:scaleType="centerInside"
-        app:tint="@android:color/white"/>
+        app:tint="@android:color/white" />
 
     <!-- TEXT -->
     <TextView
         android:id="@+id/txtCategory"
-        android:layout_width="60dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="1dp"
+        android:layout_marginTop="4dp"
         android:gravity="center"
         android:text="Sample Category"
-        android:textSize="12sp"
-        android:maxLines="2"
-        android:ellipsize="end"
-        android:scrollHorizontally="false"/>
+        android:textSize="11.5sp"
+        android:textStyle="normal"
+        android:textColor="@color/black"
+        android:maxLines="1"
+        android:ellipsize="end" />
+
 </LinearLayout>

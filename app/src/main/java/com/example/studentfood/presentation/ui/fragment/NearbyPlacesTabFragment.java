@@ -1,6 +1,7 @@
 package com.example.studentfood.presentation.ui.fragment;
 
 import android.os.Bundle;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -20,11 +21,12 @@ import com.example.studentfood.R;
 import com.example.studentfood.domain.model.Place;
 import com.example.studentfood.presentation.ui.adapter.PlaceAdapter;
 import com.example.studentfood.presentation.viewmodel.PlaceViewModel;
+import com.example.studentfood.utils.LoadingStateManager;
 
 public class NearbyPlacesTabFragment extends Fragment {
 
-    public static final int TYPE_MARKET  = 0; // Chợ & Siêu thị
-    public static final int TYPE_VENDING = 1; // Máy bán nước
+    public static final int TYPE_MARKET  = 0; // Ch? & Siêu thi?
+    public static final int TYPE_VENDING = 1; // Máy bán n??c
     public static final int TYPE_CAFE    = 2; // Cafe
     public static final int TYPE_FASTFOOD = 3; // Fast Food
     public static final int TYPE_RESTAURANT = 4; // Restaurant
@@ -35,6 +37,7 @@ public class NearbyPlacesTabFragment extends Fragment {
     private PlaceViewModel placeViewModel;
     private PlaceAdapter adapter;
     private double userLat = 0, userLng = 0;
+    private LoadingStateManager loadingStateManager;
 
     public interface OnPlaceSelectedListener {
         void onPlaceSelected(Place place);
@@ -74,9 +77,11 @@ public class NearbyPlacesTabFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         placeViewModel = new ViewModelProvider(requireActivity()).get(PlaceViewModel.class);
+        loadingStateManager = new ViewModelProvider(requireActivity()).get(LoadingStateManager.class);
 
         TextView txtTitle = view.findViewById(R.id.txtPlaceTitle);
         ProgressBar progress = view.findViewById(R.id.progressPlaces);
+        View layoutEmpty = view.findViewById(R.id.layoutEmpty);
         TextView txtEmpty = view.findViewById(R.id.txtEmptyPlaces);
         RecyclerView rv = view.findViewById(R.id.rvPlaces);
 
@@ -99,64 +104,152 @@ public class NearbyPlacesTabFragment extends Fragment {
         });
         rv.setLayoutManager(new LinearLayoutManager(requireContext()));
         rv.setAdapter(adapter);
+        rv.setHasFixedSize(false);
 
-        // Kích hoạt tải dữ liệu nếu chưa có
+        // Kết nối với MainActivity để ẩn/hiện BottomNav khi cuộn
+        if (requireActivity() instanceof com.example.studentfood.presentation.ui.activity.MainActivity) {
+            ((com.example.studentfood.presentation.ui.activity.MainActivity) requireActivity())
+                    .attachBottomNavToRecyclerView(rv);
+        }
+
+        com.facebook.shimmer.ShimmerFrameLayout shimmerNearby = view.findViewById(R.id.shimmerNearby);
+        
+        // Register shimmer với LoadingStateManager
+        String loadingType = getLoadingTypeForTab(tabType);
+        if (shimmerNearby != null) {
+            loadingStateManager.registerShimmer(loadingType, shimmerNearby);
+            Log.d("NearbyTab" + tabType, "Shimmer registered successfully for type: " + loadingType);
+        } else {
+            Log.e("NearbyTab" + tabType, "ShimmerNearby is NULL! Check layout ID: shimmerNearby");
+        }
+        if (rv != null) {
+            loadingStateManager.registerContentView(loadingType, rv);
+            Log.d("NearbyTab" + tabType, "RecyclerView registered successfully for type: " + loadingType);
+        } else {
+            Log.e("NearbyTab" + tabType, "RecyclerView is NULL! Check layout ID: rvPlaces");
+        }
+
+        // Chỉ load dữ liệu nếu chưa có data nào
+        // Không refresh khi chuyển tab - giữ nguyên state
         if (userLat != 0 && userLng != 0) {
-            placeViewModel.loadPlaces(userLat, userLng);
+            if (!placeViewModel.hasAnyData()) {
+                placeViewModel.loadPlaces(userLat, userLng);
+            }
         }
 
         if (tabType == TYPE_VENDING) {
             placeViewModel.getIsLoading().observe(getViewLifecycleOwner(), loading -> {
-                progress.setVisibility(Boolean.TRUE.equals(loading) ? View.VISIBLE : View.GONE);
-                updateEmptyState(loading, placeViewModel.getVendingLiveData().getValue(), txtEmpty);
+                if (loading) {
+                    loadingStateManager.startLoading(loadingType);
+                } else {
+                    loadingStateManager.stopLoading(loadingType);
+                }
             });
             placeViewModel.getVendingLiveData().observe(getViewLifecycleOwner(), places -> {
-                adapter.updateData(places);
-                updateEmptyState(placeViewModel.getIsLoading().getValue(), places, txtEmpty);
+                if (adapter != null) adapter.updateData(places);
+                updateEmptyState(placeViewModel.getIsLoading().getValue(), places, layoutEmpty, rv);
             });
         } else if (tabType == TYPE_CAFE) {
             placeViewModel.getIsLoading().observe(getViewLifecycleOwner(), loading -> {
-                progress.setVisibility(Boolean.TRUE.equals(loading) ? View.VISIBLE : View.GONE);
-                updateEmptyState(loading, placeViewModel.getCafeLiveData().getValue(), txtEmpty);
+                if (loading) {
+                    loadingStateManager.startLoading(loadingType);
+                } else {
+                    loadingStateManager.stopLoading(loadingType);
+                }
             });
             placeViewModel.getCafeLiveData().observe(getViewLifecycleOwner(), places -> {
-                adapter.updateData(places);
-                updateEmptyState(placeViewModel.getIsLoading().getValue(), places, txtEmpty);
+                if (adapter != null) adapter.updateData(places);
+                updateEmptyState(placeViewModel.getIsLoading().getValue(), places, layoutEmpty, rv);
             });
         } else if (tabType == TYPE_FASTFOOD) {
             placeViewModel.getIsLoading().observe(getViewLifecycleOwner(), loading -> {
-                progress.setVisibility(Boolean.TRUE.equals(loading) ? View.VISIBLE : View.GONE);
-                updateEmptyState(loading, placeViewModel.getFastFoodLiveData().getValue(), txtEmpty);
+                if (loading) {
+                    loadingStateManager.startLoading(loadingType);
+                } else {
+                    loadingStateManager.stopLoading(loadingType);
+                }
             });
             placeViewModel.getFastFoodLiveData().observe(getViewLifecycleOwner(), places -> {
-                adapter.updateData(places);
-                updateEmptyState(placeViewModel.getIsLoading().getValue(), places, txtEmpty);
+                if (adapter != null) adapter.updateData(places);
+                updateEmptyState(placeViewModel.getIsLoading().getValue(), places, layoutEmpty, rv);
             });
         } else if (tabType == TYPE_RESTAURANT) {
             placeViewModel.getIsLoading().observe(getViewLifecycleOwner(), loading -> {
-                progress.setVisibility(Boolean.TRUE.equals(loading) ? View.VISIBLE : View.GONE);
-                updateEmptyState(loading, placeViewModel.getRestaurantLiveData().getValue(), txtEmpty);
+                if (loading) {
+                    loadingStateManager.startLoading(loadingType);
+                } else {
+                    loadingStateManager.stopLoading(loadingType);
+                }
             });
             placeViewModel.getRestaurantLiveData().observe(getViewLifecycleOwner(), places -> {
-                adapter.updateData(places);
-                updateEmptyState(placeViewModel.getIsLoading().getValue(), places, txtEmpty);
+                if (adapter != null) adapter.updateData(places);
+                updateEmptyState(placeViewModel.getIsLoading().getValue(), places, layoutEmpty, rv);
             });
         } else {
             placeViewModel.getIsLoading().observe(getViewLifecycleOwner(), loading -> {
-                progress.setVisibility(Boolean.TRUE.equals(loading) ? View.VISIBLE : View.GONE);
-                updateEmptyState(loading, placeViewModel.getMarketsLiveData().getValue(), txtEmpty);
+                if (loading) {
+                    loadingStateManager.startLoading(loadingType);
+                } else {
+                    loadingStateManager.stopLoading(loadingType);
+                }
             });
             placeViewModel.getMarketsLiveData().observe(getViewLifecycleOwner(), places -> {
-                adapter.updateData(places);
-                updateEmptyState(placeViewModel.getIsLoading().getValue(), places, txtEmpty);
+                if (adapter != null) adapter.updateData(places);
+                updateEmptyState(placeViewModel.getIsLoading().getValue(), places, layoutEmpty, rv);
             });
         }
     }
 
-    private void updateEmptyState(Boolean isLoading, List<Place> places, TextView txtEmpty) {
+    private void updateLoadingState(Boolean isLoading, com.facebook.shimmer.ShimmerFrameLayout shimmer, ProgressBar progress, TextView txtEmpty, RecyclerView rv) {
+        boolean loading = Boolean.TRUE.equals(isLoading);
+        if (loading) {
+            if (shimmer != null) {
+                shimmer.setVisibility(View.VISIBLE);
+                shimmer.startShimmer();
+            }
+            if (progress != null) progress.setVisibility(View.GONE); // Dùng Shimmer thay ProgressBar
+            if (rv != null) rv.setVisibility(View.GONE);
+            if (txtEmpty != null) txtEmpty.setVisibility(View.GONE);
+        } else {
+            if (shimmer != null) {
+                shimmer.stopShimmer();
+                shimmer.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    private void updateEmptyState(Boolean isLoading, List<Place> places, View layoutEmpty, RecyclerView rv) {
         boolean loading = Boolean.TRUE.equals(isLoading);
         boolean empty = (places == null || places.isEmpty());
-        // Chỉ hiển thị "Không tìm thấy" khi đã load xong và thực sự không có data
-        txtEmpty.setVisibility(!loading && empty ? View.VISIBLE : View.GONE);
+        
+        // Fix: Add RecyclerView visibility management
+        if (!loading) {
+            if (rv != null) {
+                rv.setVisibility(empty ? View.GONE : View.VISIBLE);
+            }
+            if (layoutEmpty != null) {
+                layoutEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
+            }
+        } else {
+            if (rv != null) {
+                rv.setVisibility(View.GONE);
+            }
+            if (layoutEmpty != null) {
+                layoutEmpty.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    /**
+     * Map tab type với loading type cho LoadingStateManager
+     */
+    private String getLoadingTypeForTab(int tabType) {
+        switch (tabType) {
+            case TYPE_VENDING: return LoadingStateManager.LOADING_VENDING;
+            case TYPE_CAFE: return LoadingStateManager.LOADING_CAFE;
+            case TYPE_FASTFOOD: return LoadingStateManager.LOADING_FASTFOOD;
+            case TYPE_RESTAURANT: return LoadingStateManager.LOADING_RESTAURANTS;
+            default: return LoadingStateManager.LOADING_MARKET;
+        }
     }
 }

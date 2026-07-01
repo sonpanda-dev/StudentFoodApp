@@ -8,7 +8,7 @@ import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
-import com.example.studentfood.data.local.repository.UserRepository;
+import com.example.studentfood.data.repository.UserRepository;
 import com.example.studentfood.domain.model.User;
 
 import java.util.concurrent.ExecutorService;
@@ -40,6 +40,21 @@ public class UserViewModel extends AndroidViewModel {
 
     public LiveData<String> getErrorMessage() {
         return errorMessage;
+    }
+
+    private final MutableLiveData<User> resetUser = new MutableLiveData<>();
+    public LiveData<User> getResetUser() { return resetUser; }
+
+    public void findUserByEmail(String email) {
+        executorService.execute(() -> {
+            User user = userRepository.getUserByEmail(email);
+            if (user != null) {
+                resetUser.postValue(user);
+            } else {
+                resetUser.postValue(null);
+                errorMessage.postValue("Email không tồn tại trong hệ thống!");
+            }
+        });
     }
 
     /**

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/backgroundApp"
+    android:orientation="vertical">
+
+    <!-- Toolbar -->
+    <include
+        android:id="@+id/layout_toolbar"
+        layout="@layout/layout_toolbar" />
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <!-- Restaurant media section -->
+            <include
+                android:id="@+id/layoutRestaurantMediaSection"
+                layout="@layout/layout_restaurant_media_section"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <!-- Basic information section -->
+            <include
+                android:id="@+id/layoutRestaurantBasicInfoSection"
+                layout="@layout/layout_restaurant_basic_info_section"
+                android:layout_marginTop="20dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <!-- Introduction section -->
+            <include
+                android:id="@+id/layoutRestaurantIntroSection"
+                layout="@layout/layout_restaurant_intro_section"
+                android:layout_marginTop="20dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <!-- Contact section -->
+            <include
+                android:id="@+id/layoutRestaurantContactSection"
+                layout="@layout/layout_restaurant_contact_section"
+                android:layout_marginTop="20dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <!-- Operating time section -->
+            <include
+                android:id="@+id/layoutRestaurantTimeSection"
+                layout="@layout/layout_restaurant_time_section"
+                android:layout_marginTop="20dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <!-- Service section -->
+            <include
+                android:id="@+id/layoutRestaurantServiceSection"
+                layout="@layout/layout_restaurant_service_section"
+                android:layout_marginTop="20dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <!-- Save action -->
+            <include
+                android:id="@+id/layoutSave"
+                layout="@layout/layout_btn_confirm"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="32dp"
+                android:layout_marginBottom="32dp" />
+
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+</LinearLayout>

@@ -5,12 +5,13 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.core.view.GravityCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.Fragment;
 
 import com.bumptech.glide.Glide;
 import com.example.studentfood.R;
-import com.example.studentfood.data.local.manager.UserManager;
+import com.example.studentfood.data.manager.UserManager;
 import com.example.studentfood.domain.model.User;
 import com.example.studentfood.presentation.ui.fragment.MyPostsFragment;
 import com.example.studentfood.presentation.ui.fragment.SavedPostsFragment;
@@ -43,7 +44,7 @@ public class CommunityDrawerDelegate {
         
         // Menu button click
         rootView.findViewById(R.id.btnMenu).setOnClickListener(v -> {
-            drawerLayout.openDrawer(android.view.Gravity.START);
+            drawerLayout.openDrawer(GravityCompat.START);
         });
 
         // Navigation item clicks
@@ -68,7 +69,7 @@ public class CommunityDrawerDelegate {
                 if (ivAvatar != null && user.getAvatar() != null) {
                     Glide.with(fragment)
                         .load(user.getAvatarUrl())
-                        .placeholder(R.drawable.ic_person)
+                        .placeholder(R.drawable.ic_user)
                         .circleCrop()
                         .into(ivAvatar);
                 }

@@ -13,10 +13,12 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
 
     <application
-        android:allowBackup="true"
+        android:name=".StudentFoodApplication"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
@@ -29,7 +31,7 @@
 
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="AIzaSyB2NXjWIQaxzQfjsrASQQ8fYQ_Exp83HYc"/>
+            android:value="${GOOGLE_MAPS_API_KEY}"/>
 
         <!-- Disable SemanticLocationHistory API to prevent errors -->
         <meta-data
@@ -50,8 +52,11 @@
 
         <activity
             android:name=".presentation.ui.activity.LoginActivity"
-            android:exported="true">
-        </activity>
+            android:exported="false" />
+
+        <activity
+            android:name=".presentation.ui.activity.OnboardingActivity"
+            android:exported="false" />
 
         <activity
             android:name=".presentation.ui.activity.MainActivity"
@@ -63,22 +68,43 @@
         <activity android:name=".presentation.ui.activity.MapActivity" android:exported="false"/>
         <activity android:name=".presentation.ui.activity.LocationActivity" android:exported="false"/>
         <activity android:name=".presentation.ui.activity.CategoryActivity" android:exported="false"/>
-        <activity android:name=".presentation.ui.activity.RestaurantDetailActivity" android:exported="false"/>
-        <activity android:name=".presentation.ui.activity.PlaceDetailActivity" android:exported="false"/>
+                <activity android:name=".presentation.ui.activity.PlaceDetailActivity" android:exported="false"/>
         <activity android:name=".presentation.ui.activity.FilterCategoryActivity" android:exported="false"/>
         <activity android:name=".presentation.ui.activity.ImageFullActivity" android:exported="false"/>
         <activity android:name=".presentation.ui.activity.NotificationActivity" android:exported="false"/>
         <activity android:name=".presentation.ui.activity.ReviewActivity" android:exported="false"/>
-        <activity android:name=".presentation.ui.activity.MyReviewActivity" android:exported="false"/>
+
         <activity android:name=".presentation.ui.activity.SearchActivity" android:exported="false"/>
         <activity android:name=".presentation.ui.activity.DetailNotificationActivity" android:exported="false"/>
         <activity android:name=".presentation.ui.activity.EditProfileActivity" android:exported="false"/>
         <activity android:name=".presentation.ui.activity.RegisterActivity" android:exported="false"/>
-        <activity android:name=".presentation.ui.activity.StatisticActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.MealReceiptActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.EditPlaceActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.ManageMenuActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.CreateVoucherActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.ChangePasswordActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.LinkRestaurantActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.PlaceClaimActivity" android:exported="false"/>
         <activity
             android:name=".presentation.ui.activity.WeatherFoodSuggestionActivity"
             android:exported="false"
             android:label="Gợi ý theo thời tiết"/>
+        <activity android:name=".presentation.ui.activity.SpendingDetailActivity"
+            android:exported="false"
+            android:label="Chi tiết chi tiêu"/>
+        <activity android:name=".presentation.ui.activity.SettingsActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.FeedbackActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.AboutActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.TermsPolicyActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.FAQActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.HelpCenterActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.VoucherWalletActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.StudentVerifyActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.ActivityHistoryActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.ChatListActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.ChatDetailActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.FoodRouletteActivity" android:exported="false"/>
+        <activity android:name=".presentation.ui.activity.AllCategoriesActivity" android:exported="false"/>
 
 
         <provider

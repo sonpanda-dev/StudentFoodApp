@@ -1,37 +1,40 @@
 package com.example.studentfood.domain.model;
 
 import java.io.Serializable;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
- * MenuCategory: Nhóm món ăn trong một nhà hàng/địa điểm (VD: Món khai vị, Đồ uống...)
+ * Model MenuCategory: Danh mục thực đơn của quán (VD: Khai vị, Món chính, Đồ uống).
  */
 public class MenuCategory implements Serializable {
-    private String categoryId;
-    private String placeId;    // Thuộc về quán nào
-    private String name;       // Tên nhóm: "Món khai vị", "Combo 1 người"...
+
+    // ================== PERSISTENCE PROPERTIES (DB) ==================
+    private String menuCategoryId;
+    private String placeId;
+    private String menuCategoryName;
     private String description;
-    private int sortOrder;     // Sắp xếp thứ tự hiển thị nhóm
+    private int sortOrder;
+    private boolean isActive;
+    private String icon;
+    private long createdAt;
+    private long updatedAt;
 
-    private List<MenuItem> items = new ArrayList<>();
-
-    public MenuCategory() {}
-
-    public MenuCategory(String categoryId, String placeId, String name) {
-        this.categoryId = categoryId;
-        this.placeId = placeId;
-        this.name = name;
+    public MenuCategory() {
+        long now = System.currentTimeMillis();
+        this.createdAt = now;
+        this.updatedAt = now;
+        this.isActive = true;
     }
 
-    public String getCategoryId() { return categoryId; }
-    public void setCategoryId(String categoryId) { this.categoryId = categoryId; }
+    // ================== GETTERS & SETTERS ==================
+
+    public String getMenuCategoryId() { return menuCategoryId; }
+    public void setMenuCategoryId(String menuCategoryId) { this.menuCategoryId = menuCategoryId; }
 
     public String getPlaceId() { return placeId; }
     public void setPlaceId(String placeId) { this.placeId = placeId; }
 
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
+    public String getMenuCategoryName() { return menuCategoryName; }
+    public void setMenuCategoryName(String menuCategoryName) { this.menuCategoryName = menuCategoryName; }
 
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
@@ -39,11 +42,15 @@ public class MenuCategory implements Serializable {
     public int getSortOrder() { return sortOrder; }
     public void setSortOrder(int sortOrder) { this.sortOrder = sortOrder; }
 
-    public List<MenuItem> getItems() { return items; }
-    public void setItems(List<MenuItem> items) { this.items = items; }
-    
-    public void addItem(MenuItem item) {
-        if (this.items == null) this.items = new ArrayList<>();
-        this.items.add(item);
-    }
+    public boolean isActive() { return isActive; }
+    public void setActive(boolean active) { isActive = active; }
+
+    public String getIcon() { return icon; }
+    public void setIcon(String icon) { this.icon = icon; }
+
+    public long getCreatedAt() { return createdAt; }
+    public void setCreatedAt(long createdAt) { this.createdAt = createdAt; }
+
+    public long getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(long updatedAt) { this.updatedAt = updatedAt; }
 }

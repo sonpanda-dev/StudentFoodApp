@@ -12,7 +12,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.example.studentfood.R;
-import com.example.studentfood.domain.model.Image; // Dùng Model Image của Sơn
+import com.example.studentfood.domain.model.Image;
 import com.example.studentfood.presentation.ui.activity.ImageFullActivity;
 
 import java.util.ArrayList;
@@ -20,11 +20,16 @@ import java.util.List;
 
 public class ImageUrlAdapter extends RecyclerView.Adapter<ImageUrlAdapter.ImageViewHolder> {
 
-    // Đổi từ String sang Image để khớp với Review.getImages()
     private List<Image> images;
+    private boolean isClickable = true; // Flag để kiểm soát việc click xem ảnh to
 
     public ImageUrlAdapter(List<Image> images) {
         this.images = images != null ? images : new ArrayList<>();
+    }
+
+    public ImageUrlAdapter(List<Image> images, boolean isClickable) {
+        this.images = images != null ? images : new ArrayList<>();
+        this.isClickable = isClickable;
     }
 
     public void setData(List<Image> newList) {
@@ -35,34 +40,38 @@ public class ImageUrlAdapter extends RecyclerView.Adapter<ImageUrlAdapter.ImageV
     @NonNull
     @Override
     public ImageViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        // Sơn kiểm tra lại file R.layout.item_restaurant_discription xem có cái ImageView id là img không nhé
         View view = LayoutInflater.from(parent.getContext())
-                .inflate(R.layout.item_restaurant_discription, parent, false);
+                .inflate(R.layout.item_image, parent, false);
         return new ImageViewHolder(view);
     }
 
     @Override
     public void onBindViewHolder(@NonNull ImageViewHolder holder, int position) {
-        // Lấy link ảnh từ Object Image
         String url = images.get(position).getImageValue();
 
         Glide.with(holder.itemView.getContext())
                 .load(url)
                 .centerCrop()
-                .placeholder(R.drawable.ic_placeholder) // Đảm bảo Sơn có file này
+                .placeholder(R.drawable.ic_placeholder)
                 .error(R.drawable.ic_placeholder)
                 .into(holder.img);
 
-        holder.img.setOnClickListener(v -> {
-            int pos = holder.getBindingAdapterPosition();
-            if (pos == RecyclerView.NO_POSITION) return;
+        // Chỉ set click listener nếu isClickable = true
+        if (isClickable) {
+            holder.img.setOnClickListener(v -> {
+                int pos = holder.getBindingAdapterPosition();
+                if (pos == RecyclerView.NO_POSITION) return;
 
-            Context context = v.getContext();
-            Intent intent = new Intent(context, ImageFullActivity.class);
-            // Truyền link ảnh sang màn hình phóng to
-            intent.putExtra("image_url", images.get(pos).getImageValue());
-            context.startActivity(intent);
-        });
+                Context context = v.getContext();
+                Intent intent = new Intent(context, ImageFullActivity.class);
+                intent.putExtra("image_url", images.get(pos).getImageValue());
+                context.startActivity(intent);
+            });
+        } else {
+            // Nếu không cho click xem ảnh riêng, hãy để click trôi lên view cha (CardView)
+            holder.img.setOnClickListener(null);
+            holder.img.setClickable(false);
+        }
     }
 
     @Override
@@ -75,7 +84,7 @@ public class ImageUrlAdapter extends RecyclerView.Adapter<ImageUrlAdapter.ImageV
 
         public ImageViewHolder(@NonNull View itemView) {
             super(itemView);
-            img = itemView.findViewById(R.id.img);
+            img = itemView.findViewById(R.id.imgReview);
         }
     }
 }

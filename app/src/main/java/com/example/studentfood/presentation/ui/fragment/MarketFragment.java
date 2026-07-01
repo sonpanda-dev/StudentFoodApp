@@ -1,10 +1,7 @@
 package com.example.studentfood.presentation.ui.fragment;
 
 import android.os.Bundle;
-import android.util.Log;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -15,206 +12,156 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.example.studentfood.R;
+import com.example.studentfood.databinding.FragmentHomePlaceBinding;
 import com.example.studentfood.domain.model.Place;
-import com.example.studentfood.presentation.ui.adapter.PlaceAdapter;
+import com.example.studentfood.presentation.ui.adapter.market.MarketItem;
+import com.example.studentfood.presentation.ui.adapter.restaurant.RestaurantItem;
+import com.example.studentfood.presentation.ui.adapter.restaurant.RestaurantMultiAdapter;
+import com.example.studentfood.presentation.viewmodel.LocationViewModel;
 import com.example.studentfood.presentation.viewmodel.PlaceViewModel;
-import com.facebook.shimmer.ShimmerFrameLayout;
+import com.example.studentfood.utils.ViewStateUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
-/**
- * Fragment hiển thị danh sách chợ và siêu thị
- */
 public class MarketFragment extends Fragment {
 
     private PlaceViewModel placeViewModel;
-    private PlaceAdapter adapter;
-    private SwipeRefreshLayout swipeRefresh;
-    private ShimmerFrameLayout shimmerViewContainer;
-    private View txtEmptyMarkets;
-    private RecyclerView rvMarkets;
+    private LocationViewModel locationViewModel;
+    private FragmentHomePlaceBinding binding;
+    private RestaurantMultiAdapter adapter;
 
-    // Filter Views
-    private View btnFilterMarket, btnFilterConvenience, btnFilterSupermarket;
-    private TextView tvCountMarket, tvCountConvenience, tvCountSupermarket;
-
-    // Data lists
     private List<Place> fullList = new ArrayList<>();
-    private List<Place> displayList = new ArrayList<>();
-
-    // Current active filter
     private Place.PlaceType activeFilterType = null;
+    
+    private double currentLat = 0.0;
+    private double currentLng = 0.0;
+
+    public MarketFragment() {
+        super(R.layout.fragment_home_place);
+    }
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // Dùng shared ViewModel scope
         placeViewModel = new ViewModelProvider(requireActivity()).get(PlaceViewModel.class);
+        locationViewModel = new ViewModelProvider(requireActivity()).get(LocationViewModel.class);
     }
 
     @Nullable
     @Override
-    public View onCreateView(@NonNull android.view.LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
-        return inflater.inflate(R.layout.fragment_market, container, false);
+    public View onCreateView(@NonNull android.view.LayoutInflater inflater, @Nullable android.view.ViewGroup container, @Nullable Bundle savedInstanceState) {
+        binding = FragmentHomePlaceBinding.inflate(inflater, container, false);
+        return binding.getRoot();
     }
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-
-        initViews(view);
+        ViewStateUtils.disableViewStateSaving(binding.getRoot());
         setupRecyclerView();
         setupListeners();
-        observeData();
-
-        Log.d("MarketFragment", "MarketFragment created and observing data");
+        observeViewModels();
     }
 
-    private void initViews(View view) {
-        swipeRefresh = view.findViewById(R.id.swipeRefresh);
-        shimmerViewContainer = view.findViewById(R.id.shimmerViewContainer);
-        txtEmptyMarkets = view.findViewById(R.id.txtEmptyMarkets);
-        rvMarkets = view.findViewById(R.id.rvMarkets);
-
-        btnFilterMarket = view.findViewById(R.id.btnFilterMarket);
-        btnFilterConvenience = view.findViewById(R.id.btnFilterConvenience);
-        btnFilterSupermarket = view.findViewById(R.id.btnFilterSupermarket);
-
-        tvCountMarket = view.findViewById(R.id.tvCountMarket);
-        tvCountConvenience = view.findViewById(R.id.tvCountConvenience);
-        tvCountSupermarket = view.findViewById(R.id.tvCountSupermarket);
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        binding = null;
     }
 
     private void setupRecyclerView() {
-        adapter = new PlaceAdapter(requireContext(), PlaceAdapter.TYPE_VERTICAL);
-        adapter.setOnItemClickListener(place -> {
-            // Use the adapter's built-in navigation to PlaceDetailActivity
-            adapter.navigateToDetail(place);
+        adapter = new RestaurantMultiAdapter(requireContext());
+        adapter.setOnFilterClickListener(type -> {
+            if (activeFilterType == type) {
+                activeFilterType = null;
+            } else {
+                activeFilterType = type;
+            }
+            updateUI();
         });
-        rvMarkets.setLayoutManager(new LinearLayoutManager(requireContext()));
-        rvMarkets.setAdapter(adapter);
+        binding.rvPlace.setLayoutManager(new LinearLayoutManager(requireContext()));
+        binding.rvPlace.setAdapter(adapter);
+        binding.rvPlace.setHasFixedSize(false);
+
+        // Kết nối với MainActivity để ẩn/hiện BottomNav khi cuộn
+        if (requireActivity() instanceof com.example.studentfood.presentation.ui.activity.MainActivity) {
+            ((com.example.studentfood.presentation.ui.activity.MainActivity) requireActivity())
+                    .attachBottomNavToRecyclerView(binding.rvPlace);
+        }
     }
 
     private void setupListeners() {
-        btnFilterMarket.setOnClickListener(v -> toggleFilter(Place.PlaceType.MARKET));
-        btnFilterConvenience.setOnClickListener(v -> toggleFilter(Place.PlaceType.CONVENIENCE));
-        btnFilterSupermarket.setOnClickListener(v -> toggleFilter(Place.PlaceType.SUPERMARKET));
+        binding.swipeRefresh.setOnRefreshListener(() -> {
+            placeViewModel.forceLoadPlaces(currentLat, currentLng);
+        });
     }
 
-    private void observeData() {
-        // Observe loading state
-        placeViewModel.getIsLoading().observe(getViewLifecycleOwner(), isLoading -> {
-            if (Boolean.TRUE.equals(isLoading)) {
-                shimmerViewContainer.setVisibility(View.VISIBLE);
-                shimmerViewContainer.startShimmer();
-                rvMarkets.setVisibility(View.GONE);
-            } else {
-                shimmerViewContainer.stopShimmer();
-                shimmerViewContainer.setVisibility(View.GONE);
-                if (swipeRefresh != null) swipeRefresh.setRefreshing(false);
+    private void observeViewModels() {
+        locationViewModel.getSelectedLatLng().observe(getViewLifecycleOwner(), latLng -> {
+            if (latLng != null) {
+                currentLat = latLng.latitude;
+                currentLng = latLng.longitude;
+                adapter.setUserLocation(currentLat, currentLng);
             }
-            updateEmptyState(Boolean.TRUE.equals(isLoading), displayList);
         });
 
-        // Observe markets data (Contains Market + Supermarket + Convenience)
         placeViewModel.getMarketsLiveData().observe(getViewLifecycleOwner(), places -> {
-            if (places == null) return;
-            
-            this.fullList = places;
-            
-            // Cập nhật số lượng cho các nút filter
-            updateFilterCounts(fullList);
-            
-            // Áp dụng filter hiện tại lên dữ liệu mới
-            applyCurrentFilter();
+            this.fullList = (places != null) ? places : new ArrayList<>();
+            updateUI();
+        });
+
+        placeViewModel.getIsLoading().observe(getViewLifecycleOwner(), isLoading -> {
+            updateUI();
+            if (binding != null && Boolean.FALSE.equals(isLoading)) {
+                binding.swipeRefresh.setRefreshing(false);
+            }
         });
     }
 
-    private void updateFilterCounts(List<Place> places) {
-        long marketCount = 0;
-        long convenienceCount = 0;
-        long supermarketCount = 0;
-
-        for (Place p : places) {
+    private void updateUI() {
+        List<RestaurantItem> items = new ArrayList<>();
+        Boolean isLoading = placeViewModel.getIsLoading().getValue();
+        
+        // 1. Stats header
+        int marketCount = 0, convenienceCount = 0, supermarketCount = 0;
+        for (Place p : fullList) {
             if (p.getType() == Place.PlaceType.MARKET) marketCount++;
             else if (p.getType() == Place.PlaceType.CONVENIENCE) convenienceCount++;
             else if (p.getType() == Place.PlaceType.SUPERMARKET) supermarketCount++;
         }
+        items.add(new RestaurantItem(RestaurantItem.Type.STATS, new MarketItem.MarketStats(marketCount, convenienceCount, supermarketCount)));
+        
+        // 2. Title
+        items.add(RestaurantItem.title("Địa điểm gần bạn"));
 
-        tvCountMarket.setText(String.valueOf(marketCount));
-        tvCountConvenience.setText(String.valueOf(convenienceCount));
-        tvCountSupermarket.setText(String.valueOf(supermarketCount));
-    }
-
-    private void toggleFilter(Place.PlaceType type) {
-        if (activeFilterType == type) {
-            clearFilter();
+        if (Boolean.TRUE.equals(isLoading)) {
+            // 3. Shimmer
+            for (int i = 0; i < 5; i++) {
+                items.add(RestaurantItem.shimmer());
+            }
         } else {
-            applyFilter(type);
-        }
-    }
+            // Apply filtering
+            List<Place> filteredList = new ArrayList<>();
+            if (activeFilterType == null) {
+                filteredList.addAll(fullList);
+            } else {
+                for (Place p : fullList) {
+                    if (p.getType() == activeFilterType) filteredList.add(p);
+                }
+            }
 
-    private void applyFilter(Place.PlaceType type) {
-        activeFilterType = type;
-        applyCurrentFilter();
-    }
-
-    private void clearFilter() {
-        activeFilterType = null;
-        applyCurrentFilter();
-    }
-
-    private void applyCurrentFilter() {
-        if (activeFilterType == null) {
-            displayList = new ArrayList<>(fullList);
-        } else {
-            displayList = new ArrayList<>();
-            for (Place p : fullList) {
-                if (p.getType() == activeFilterType) {
-                    displayList.add(p);
+            if (filteredList.isEmpty()) {
+                // 4. Empty
+                items.add(RestaurantItem.empty("Không tìm thấy địa điểm nào"));
+            } else {
+                // 5. Items
+                for (Place place : filteredList) {
+                    items.add(RestaurantItem.place(place));
                 }
             }
         }
         
-        updateUIState();
-        updateList();
-    }
-
-    private void updateUIState() {
-        // Reset backgrounds
-        btnFilterMarket.setBackgroundResource(R.drawable.bg_gradient_tag);
-        btnFilterConvenience.setBackgroundResource(R.drawable.bg_gradient_tag);
-        btnFilterSupermarket.setBackgroundResource(R.drawable.bg_gradient_tag);
-
-        // Highlight active
-        if (activeFilterType == Place.PlaceType.MARKET) {
-            btnFilterMarket.setBackgroundResource(R.drawable.bg_shadow_blue);
-        } else if (activeFilterType == Place.PlaceType.CONVENIENCE) {
-            btnFilterConvenience.setBackgroundResource(R.drawable.bg_shadow_blue);
-        } else if (activeFilterType == Place.PlaceType.SUPERMARKET) {
-            btnFilterSupermarket.setBackgroundResource(R.drawable.bg_shadow_blue);
-        }
-    }
-
-    private void updateList() {
-        if (adapter != null) {
-            adapter.updateData(displayList);
-        }
-        updateEmptyState(placeViewModel.getIsLoading().getValue(), displayList);
-    }
-
-    private void updateEmptyState(Boolean isLoading, List<Place> places) {
-        boolean loading = Boolean.TRUE.equals(isLoading);
-        boolean empty = (places == null || places.isEmpty());
-        
-        if (!loading) {
-            rvMarkets.setVisibility(empty ? View.GONE : View.VISIBLE);
-            txtEmptyMarkets.setVisibility(empty ? View.VISIBLE : View.GONE);
-        } else {
-            rvMarkets.setVisibility(View.GONE);
-            txtEmptyMarkets.setVisibility(View.GONE);
-        }
+        adapter.setItems(items);
     }
 }

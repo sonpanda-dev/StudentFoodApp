@@ -1,7 +1,7 @@
 package com.example.studentfood.data.remote.api;
 
 // Import class chứa cấu trúc dữ liệu JSON trả về từ API
-import com.example.studentfood.data.remote.repository.WeatherResponse;
+import com.example.studentfood.data.repository.WeatherResponse;
 
 import retrofit2.Call;
 import retrofit2.http.GET;

@@ -25,20 +25,33 @@
                 android:id="@+id/logo_shadow"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:padding="8dp"
                 android:layout_marginStart="5dp"
                 android:layout_marginTop="5dp"
                 android:alpha="0.25"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_frog2"
-                app:tint="#000000" />
+                android:src="@drawable/ic_p"
+                app:tint="#fff" />
 
             <!-- Logo chính -->
-            <ImageView
-                android:id="@+id/logo"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_frog2" />
+            <com.facebook.shimmer.ShimmerFrameLayout
+                android:id="@+id/shimmerLogo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:shimmer_auto_start="true"
+                app:shimmer_base_alpha="1.0"
+                app:shimmer_highlight_alpha="0.7"
+                app:shimmer_duration="1200">
+
+                <ImageView
+                    android:id="@+id/logo"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:padding="8dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_p" />
+
+            </com.facebook.shimmer.ShimmerFrameLayout>
         </FrameLayout>
 
         <!-- 2. Tên ứng dụng (SF REVIEW) -->
@@ -47,14 +60,16 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:letterSpacing="0.05"
-            android:shadowColor="#40000000"
-            android:shadowDx="0"
-            android:shadowDy="4"
-            android:shadowRadius="8"
-            android:text="SF REVIEW"
+            android:text="P.Food Reviews"
             android:textColor="@color/light_blue_600"
-            android:textSize="32sp"
-            android:textStyle="bold" />
+            android:textSize="35sp"
+            android:fontFamily="@font/font_logo"
+            android:textStyle="bold"
+
+            android:shadowColor="@color/bg_fastfood"
+            android:shadowDx="3"
+            android:shadowDy="5"
+            android:shadowRadius="4" />
 
         <!-- 3. Slogan -->
         <TextView

@@ -48,6 +48,11 @@ public class RecyclerScrollComponent {
                     return;
                 }
 
+                // Reset accumulated về 0 khi đổi chiều scroll
+                // → đảm bảo ngưỡng 300 xuống / 80 lên được tính độc lập
+                if (dy > 0 && accumulated < 0) accumulated = 0;
+                if (dy < 0 && accumulated > 0) accumulated = 0;
+
                 accumulated += dy;
 
                 if (accumulated > THRESHOLD_HIDE && !isCollapsed) {

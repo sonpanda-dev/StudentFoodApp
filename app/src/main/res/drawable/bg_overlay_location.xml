@@ -1,0 +1,5 @@
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#0D000000"/>
+    <!-- 4D = ~30% alpha for better contrast against bright images -->
+    <corners android:radius="20dp"/>
+</shape>

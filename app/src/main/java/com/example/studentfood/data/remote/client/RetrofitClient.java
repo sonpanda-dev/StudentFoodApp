@@ -1,11 +1,13 @@
 package com.example.studentfood.data.remote.client;
-
+//nơi tạo ra công cụ để gọi API.
 import android.util.Log;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.OkHttpClient;
 import okhttp3.logging.HttpLoggingInterceptor;
-
+//Tạo Retrofit instance
+//Cấu hình HTTP client (OkHttp)
+//Áp dụng Singleton pattern (chỉ tạo 1 lần)
 import retrofit2.Retrofit;
 import retrofit2.converter.gson.GsonConverterFactory;
 import retrofit2.converter.scalars.ScalarsConverterFactory;
@@ -17,18 +19,26 @@ import retrofit2.converter.scalars.ScalarsConverterFactory;
  */
 public final class RetrofitClient {
 
+    //Biến Singleton
+    //static → dùng chung toàn app
+    //volatile → đảm bảo thread-safe (đa luồng)
     private static volatile Retrofit overpassRetrofit;
 
     private static final String OVERPASS_BASE_URL = "https://overpass-api.de/";
 
     private RetrofitClient() {}
 
+    /**
+     * Hàm tạo OkHttpClient
+     * nó giúp bạn gửi request an toàn, có log để debug, và thêm các header cần thiết.
+     */
     private static OkHttpClient getClient() {
+        //logging
         HttpLoggingInterceptor logging = new HttpLoggingInterceptor();
         logging.setLevel(HttpLoggingInterceptor.Level.BODY);
 
         return new OkHttpClient.Builder()
-                .addInterceptor(logging)
+                .addInterceptor(logging) //Gắn logging vào request
                 .addInterceptor(chain -> {
                     okhttp3.Request originalRequest = chain.request();
                     okhttp3.Request requestWithUserAgent = originalRequest.newBuilder()
@@ -37,15 +47,16 @@ public final class RetrofitClient {
                             .build();
                     return chain.proceed(requestWithUserAgent);
                 })
-                .connectTimeout(30, TimeUnit.SECONDS)  // Reduced from 90 to 30
-                .readTimeout(30, TimeUnit.SECONDS)     // Reduced from 90 to 30
-                .writeTimeout(30, TimeUnit.SECONDS)    // Reduced from 90 to 30
-                .callTimeout(60, TimeUnit.SECONDS)     // Added call timeout
+                .connectTimeout(60, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .writeTimeout(60, TimeUnit.SECONDS)
+                .callTimeout(120, TimeUnit.SECONDS)
                 .build();
     }
 
     /**
-     * Retrofit instance cho Overpass API (OpenStreetMap)
+     * Hàm lấy Retrofit (Singleton)
+     * Hàm này là để đảm bảo bạn chỉ khởi tạo một lần đối tượng Retrofit trong suốt ứng dụng.
      */
     public static Retrofit getOverpassInstance() {
         if (overpassRetrofit == null) {
@@ -58,7 +69,7 @@ public final class RetrofitClient {
                             .addConverterFactory(GsonConverterFactory.create())
                             .build();
 
-                    Log.d("RetrofitClient", "Overpass Mirror (FR) initialized");
+                    Log.d("RetrofitClient", "Overpass Mirror (FR) đã được khởi tạo");
                 }
             }
         }

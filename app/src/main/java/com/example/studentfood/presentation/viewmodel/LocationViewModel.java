@@ -9,8 +9,12 @@ import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import com.google.android.gms.maps.model.LatLng;
-import com.example.studentfood.data.remote.repository.WeatherProvider;
+import com.example.studentfood.data.repository.WeatherProvider;
 import com.example.studentfood.data.manager.LocationManager;
+import com.example.studentfood.utils.GeocodingHelper;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class LocationViewModel extends AndroidViewModel {
     private static final String TAG = "LocationViewModel";
@@ -27,49 +31,94 @@ public class LocationViewModel extends AndroidViewModel {
     // Previous location for distance calculation
     private LatLng previousLocation = null;
     private boolean isFirstLocation = true;
+    private boolean isManualSelection = false; // Mới: Đánh dấu nếu người dùng chọn thủ công
+
+    private final ExecutorService geocodeExecutor = Executors.newSingleThreadExecutor();
+    private int geocodeGeneration = 0;
+
+    private final LocationManager.LocationObserver locationObserver = location -> {
+        // Chỉ cập nhật từ GPS nếu KHÔNG phải chọn thủ công
+        if (!isManualSelection) {
+            LatLng latLng = new LatLng(location.getLatitude(), location.getLongitude());
+            setLocation(latLng, null);
+        } else {
+            Log.d(TAG, "GPS update ignored due to Manual Selection");
+        }
+    };
 
     public LocationViewModel(@NonNull Application application) {
         super(application);
         locationManager = LocationManager.getInstance(application);
     }
 
+    @Override
+    protected void onCleared() {
+        locationManager.removeObserver(locationObserver);
+        geocodeExecutor.shutdownNow();
+        super.onCleared();
+    }
+
     public void startLocationUpdates() {
-        locationManager.setListener(location -> {
-            LatLng latLng = new LatLng(location.getLatitude(), location.getLongitude());
-            setLocation(latLng, null);
-        });
+        locationManager.removeObserver(locationObserver);
+        locationManager.addObserver(locationObserver);
         locationManager.startLocationUpdates();
     }
 
     public void stopLocationUpdates() {
+        locationManager.removeObserver(locationObserver);
         locationManager.stopLocationUpdates();
     }
 
     public void setLocation(LatLng latLng, String address) {
         if (latLng == null) return;
-        
-        // Check if location changed significantly BEFORE updating previousLocation
-        boolean significantChange = hasLocationChangedSignificantly(latLng);
-        
-        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-            selectedLatLng.setValue(latLng);
-            if (address != null) selectedAddress.setValue(address);
-            locationChangedSignificantly.setValue(significantChange);
-        } else {
-            selectedLatLng.postValue(latLng);
-            if (address != null) selectedAddress.postValue(address);
-            locationChangedSignificantly.postValue(significantChange);
+
+        if (address != null) {
+            isManualSelection = true;
+            Log.d(TAG, "Manual location selected: " + address);
+            publishLocation(latLng, address, true);
+            return;
         }
-        
-        // Update previous location AFTER checking significant change
+
+        // Hiển thị tọa độ ngay; geocode nền — tránh block main thread / GMS trên emulator
+        String fallback = String.format("%.4f, %.4f", latLng.latitude, latLng.longitude);
+        boolean significantChange = isFirstLocation || hasLocationChangedSignificantly(latLng);
+        publishLocation(latLng, fallback, significantChange);
+
+        final int requestId = ++geocodeGeneration;
+        geocodeExecutor.execute(() -> {
+            String resolved = null;
+            try {
+                resolved = GeocodingHelper.getProvinceSafe(
+                        getApplication(), latLng.latitude, latLng.longitude);
+            } catch (Exception e) {
+                Log.w(TAG, "Geocode skipped: " + e.getMessage());
+            }
+            if (resolved == null || requestId != geocodeGeneration) return;
+            final String finalAddress = resolved;
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                selectedAddress.setValue(finalAddress);
+            } else {
+                selectedAddress.postValue(finalAddress);
+            }
+        });
+    }
+
+    private void publishLocation(LatLng latLng, String address, boolean significantChange) {
+        if (address != null) significantChange = true;
+
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            locationChangedSignificantly.setValue(significantChange);
+            selectedLatLng.setValue(latLng);
+            selectedAddress.setValue(address);
+        } else {
+            locationChangedSignificantly.postValue(significantChange);
+            selectedLatLng.postValue(latLng);
+            selectedAddress.postValue(address);
+        }
+
         previousLocation = latLng;
         isFirstLocation = false;
-        
-        // Auto-update weather if location changed significantly
-        if (significantChange) {
-            Log.d(TAG, "Location changed significantly, updating weather for: " + latLng.latitude + ", " + latLng.longitude);
-            weatherProvider.getWeatherByLocation(latLng.latitude, latLng.longitude);
-        }
+        weatherProvider.getWeatherByLocation(latLng.latitude, latLng.longitude, true);
     }
 
     public void setSelectedLatLng(double lat, double lng) {
@@ -157,9 +206,10 @@ public class LocationViewModel extends AndroidViewModel {
      * Reset location tracking (useful for testing or manual refresh)
      */
     public void resetLocationTracking() {
-        Log.d(TAG, "Resetting location tracking");
+        Log.d(TAG, "Resetting location tracking & clearing manual selection");
         previousLocation = null;
         isFirstLocation = true;
+        isManualSelection = false; // Reset cờ manual
         locationChangedSignificantly.setValue(false);
     }
 }

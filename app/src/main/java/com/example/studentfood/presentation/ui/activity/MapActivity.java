@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.view.View;
+import android.view.animation.BounceInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -12,17 +14,23 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import com.example.studentfood.R;
-import com.example.studentfood.data.local.manager.LocationHistoryManager;
+import com.example.studentfood.data.manager.LocationHistoryManager;
+import com.example.studentfood.data.repository.WeatherProvider;
 import com.example.studentfood.utils.GeocodingHelper;
 import com.example.studentfood.utils.LocationHelper;
 import com.google.android.gms.maps.CameraUpdateFactory;
 import com.google.android.gms.maps.GoogleMap;
 import com.google.android.gms.maps.OnMapReadyCallback;
 import com.google.android.gms.maps.SupportMapFragment;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import androidx.core.content.ContextCompat;
+import com.google.android.gms.maps.model.BitmapDescriptor;
+import com.google.android.gms.maps.model.BitmapDescriptorFactory;
 import com.google.android.gms.maps.model.LatLng;
 import com.google.android.gms.maps.model.Marker;
 import com.google.android.gms.maps.model.MarkerOptions;
-import com.google.android.gms.maps.model.BitmapDescriptorFactory;
 
 public class MapActivity extends AppCompatActivity implements OnMapReadyCallback {
 
@@ -54,16 +62,18 @@ public class MapActivity extends AppCompatActivity implements OnMapReadyCallback
 
         findViewById(R.id.btnConfirm).setOnClickListener(v -> {
             String address = txtAddress.getText().toString();
-            if (currentLatLng != null && !address.contains("Dang lay")) {
-                LocationHistoryManager.saveLocation(this, address);
-                Intent intent = new Intent();
-                intent.putExtra("address", address);
-                intent.putExtra("latitude", currentLatLng.latitude);
-                intent.putExtra("longitude", currentLatLng.longitude);
-                setResult(RESULT_OK, intent); // Gui ve LocationActivity
+            if (currentLatLng != null && !address.contains("Đang lấy")) {
+                // Lưu kèm tọa độ vào lịch sử
+                LocationHistoryManager.saveLocation(this, address, currentLatLng.latitude, currentLatLng.longitude);
+                
+                Intent resultIntent = new Intent();
+                resultIntent.putExtra("address", address);
+                resultIntent.putExtra("lat", currentLatLng.latitude);
+                resultIntent.putExtra("lng", currentLatLng.longitude);
+                setResult(RESULT_OK, resultIntent);
                 finish();
             } else {
-                Toast.makeText(this, "Vui long chon vi tri", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Vui lòng chọn vị trí", Toast.LENGTH_SHORT).show();
             }
         });
     }
@@ -83,102 +93,125 @@ public class MapActivity extends AppCompatActivity implements OnMapReadyCallback
         // Khi user kéo map
         mMap.setOnCameraMoveStartedListener(reason -> {
             if (reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) {
-                // Mode center
                 if (!isManualSelect) {
-                    imgMarker.setVisibility(View.INVISIBLE);
-                }
-                // Mode click
-                if (isManualSelect && selectedLocationMarker != null) {
-                    selectedLocationMarker.setVisible(false);
+                    imgMarker.animate()
+                            .translationY(-75)
+                            .setDuration(400)
+                            .setInterpolator(new OvershootInterpolator())
+                            .start();
                 }
             }
         });
 
-        // Click chon vi tri
+        // Click chọn vị trí
         mMap.setOnMapClickListener(latLng -> {
-
             isManualSelect = true;
-
-            // An marker giua
             imgMarker.setVisibility(View.GONE);
 
-            // Xóa marker cu
             if (selectedLocationMarker != null) {
-                try {
-                    selectedLocationMarker.remove();
-                } catch (Exception e) {
-                    // Ignore if marker is already removed
-                }
-                selectedLocationMarker = null;
+                selectedLocationMarker.remove();
             }
 
-            // Tao marker moi
             selectedLocationMarker = mMap.addMarker(new MarkerOptions()
                     .position(latLng)
-                    .icon(BitmapDescriptorFactory.fromResource(R.drawable.ic_maker))
+                    .icon(bitmapDescriptorFromVector(R.drawable.ic_maker))
                     .anchor(0.5f, 1.0f)
+                    .title("Đang lấy địa chỉ...")
                     .draggable(true));
 
-            // ANIMATION NHAY - only if marker is not null
             if (selectedLocationMarker != null) {
                 animateMarkerBounce(selectedLocationMarker);
+                selectedLocationMarker.showInfoWindow();
             }
 
-            currentLatLng = latLng;
+            // Di chuyển camera đến vị trí marker làm trung tâm
+            mMap.animateCamera(CameraUpdateFactory.newLatLng(latLng));
 
-            txtAddress.setText("Dang lay dia chi...");
-            geocodingHelper.getAddressWithDebounce(latLng, address -> {
-                runOnUiThread(() -> txtAddress.setText(address));
-            });
+            currentLatLng = latLng;
+            updateAddress(latLng);
+        });
+
+        // Click vào marker
+        mMap.setOnMarkerClickListener(marker -> {
+            mMap.animateCamera(CameraUpdateFactory.newLatLng(marker.getPosition()));
+            marker.showInfoWindow();
+            return true;
         });
 
         // Drag marker
         mMap.setOnMarkerDragListener(new GoogleMap.OnMarkerDragListener() {
             @Override
-            public void onMarkerDragStart(Marker marker) {}
+            public void onMarkerDragStart(Marker marker) {
+                txtAddress.setText("Đang di chuyển...");
+            }
 
             @Override
             public void onMarkerDrag(Marker marker) {
                 currentLatLng = marker.getPosition();
-                txtAddress.setText("Dang lay dia chi...");
             }
 
             @Override
             public void onMarkerDragEnd(Marker marker) {
                 currentLatLng = marker.getPosition();
-
-                // drag xong cung nhay - only if marker is not null
-                if (marker != null) {
-                    animateMarkerBounce(marker);
-                }
-
-                geocodingHelper.getAddressWithDebounce(currentLatLng, address -> {
-                    runOnUiThread(() -> txtAddress.setText(address));
-                });
+                animateMarkerBounce(marker);
+                updateAddress(currentLatLng);
             }
         });
 
-        // Khi map dung
+        // Khi map dừng
         mMap.setOnCameraIdleListener(() -> {
-            // Mode center
             if (!isManualSelect) {
+                imgMarker.animate()
+                        .translationY(0)
+                        .setDuration(600)
+                        .setInterpolator(new BounceInterpolator())
+                        .start();
                 currentLatLng = mMap.getCameraPosition().target;
-
-                imgMarker.setVisibility(View.VISIBLE);
-
-                txtAddress.setText("Dang lay dia chi...");
-                geocodingHelper.getAddressWithDebounce(currentLatLng, address -> {
-                    runOnUiThread(() -> txtAddress.setText(address));
-                });
-            }
-            // Mode click
-            else if (selectedLocationMarker != null) {
-                selectedLocationMarker.setVisible(true);
-                currentLatLng = selectedLocationMarker.getPosition();
+                updateAddress(currentLatLng);
             }
         });
     }
 
+    private void updateAddress(LatLng latLng) {
+        if (latLng == null) return;
+
+        txtAddress.setText("Đang lấy địa chỉ...");
+
+        geocodingHelper.getAddressWithDebounce(latLng, address -> {
+            runOnUiThread(() -> {
+                String displayAddress = (address != null && !address.isEmpty()) ? address : "Không tìm thấy địa chỉ";
+                
+                if (address != null && !address.isEmpty()) {
+                    txtAddress.setText(address);
+                } else {
+                    txtAddress.setText("Không tìm thấy địa chỉ");
+                }
+
+                if (isManualSelect && selectedLocationMarker != null) {
+                    selectedLocationMarker.setTitle(displayAddress);
+                    selectedLocationMarker.showInfoWindow();
+                }
+
+                // ⭐⭐⭐ THÊM DÒNG QUAN TRỌNG NHẤT ⭐⭐⭐
+                fetchWeather(latLng);
+            });
+        });
+    }
+    private void fetchWeather(LatLng latLng) {
+        if (latLng == null) return;
+        
+        // Lấy tên tỉnh từ Geocoder trước để gán vào Weather
+        String province = GeocodingHelper.findProvinceInAddress(txtAddress.getText().toString());
+        if (province != null) {
+            WeatherProvider.getInstance()
+                    .setPreferredCityName(province);
+        }
+
+        // Sử dụng WeatherProvider (Single Source of Truth) thay vì gọi trực tiếp API
+        // Điều này đảm bảo khi MapActivity cập nhật, HomeFragment cũng nhận được data mới
+        WeatherProvider.getInstance()
+                .getWeatherByLocation(latLng.latitude, latLng.longitude, true);
+    }
     private void moveToCurrentLocation() {
         isManualSelect = false;
 
@@ -197,23 +230,45 @@ public class MapActivity extends AppCompatActivity implements OnMapReadyCallback
                 == PackageManager.PERMISSION_GRANTED) {
 
             locationHelper.startLocationUpdates(new LocationHelper.LocationListener() {
+                private int updateCount = 0;
+
                 @Override
                 public void onLocationUpdated(LatLng latLng, String address) {
+                    updateCount++;
                     if (mMap != null) {
                         mMap.animateCamera(CameraUpdateFactory.newLatLngZoom(latLng, 16f));
                     }
-                    locationHelper.stop();
+                    
+                    // Đợi ít nhất 2-3 bản tin GPS để đảm bảo độ chính xác tăng dần
+                    if (updateCount >= 3) {
+                        locationHelper.stop();
+                    }
                 }
 
                 @Override
                 public void onPermissionDenied() {
-                    Toast.makeText(MapActivity.this, "Can quyen truy cap vi tri", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MapActivity.this, "Cần quyền truy cập vị trí", Toast.LENGTH_SHORT).show();
                 }
             });
 
         } else {
             Toast.makeText(this, "Quyen vi tri chua duoc cap", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private BitmapDescriptor bitmapDescriptorFromVector(int vectorResId) {
+        Drawable vectorDrawable = ContextCompat.getDrawable(this, vectorResId);
+        if (vectorDrawable == null) return BitmapDescriptorFactory.defaultMarker();
+
+        // Giảm kích thước xuống nhỏ hơn (khoảng 32dp x 45dp)
+        int width = (int) (32 * getResources().getDisplayMetrics().density);
+        int height = (int) (45 * getResources().getDisplayMetrics().density);
+
+        vectorDrawable.setBounds(0, 0, width, height);
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        vectorDrawable.draw(canvas);
+        return BitmapDescriptorFactory.fromBitmap(bitmap);
     }
 
     private void animateMarkerBounce(final Marker marker) {

@@ -29,7 +29,7 @@
           android:startY="0"
           android:endX="92.25"
           android:endY="122.88"
-          android:startColor="#00E1FF"
+          android:startColor="#FFFFFF"
           android:centerColor="#FFFFFF"
           android:endColor="#FFFFFF"/>
     </aapt:attr>

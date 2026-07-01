@@ -7,8 +7,8 @@ import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
-import com.example.studentfood.data.local.db.DataImporter;
-import com.example.studentfood.data.local.repository.PostRepository;
+import com.example.studentfood.data.manager.DataImporter;
+import com.example.studentfood.data.repository.PostRepository;
 import com.example.studentfood.domain.model.Post;
 
 import java.util.List;

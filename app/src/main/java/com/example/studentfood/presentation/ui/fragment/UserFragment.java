@@ -5,9 +5,6 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -16,81 +13,80 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
-import com.bumptech.glide.Glide;
 import com.example.studentfood.R;
-import com.example.studentfood.data.local.manager.UserManager;
+import com.example.studentfood.data.manager.UserManager;
+import com.example.studentfood.databinding.FragmentUserBinding;
 import com.example.studentfood.domain.model.User;
 import com.example.studentfood.presentation.ui.activity.EditProfileActivity;
-import com.example.studentfood.presentation.ui.activity.FavoriteActivity;
-import com.example.studentfood.presentation.ui.component.ScrollComponent;
+import com.example.studentfood.presentation.ui.activity.MealReceiptActivity;
+import com.example.studentfood.presentation.ui.adapter.ProfileAdapter;
+import com.example.studentfood.presentation.ui.adapter.ProfileMenuItem;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * UserFragment - Fragment hiên thî thông tin user và các chûc nang
+ * UserFragment - Fragment hiển thị thông tin user và các chức năng
  */
-public class UserFragment extends Fragment {
+public class UserFragment extends Fragment implements ProfileAdapter.OnProfileClickListener {
 
-    private ImageView imgAvatar;
-    private TextView tvUserName, tvUserEmail, tvUserPhone;
-    private LinearLayout btnEditProfile, btnNotification, btnFavorites,
-            btnReviewHistory, btnPromotion, btnSupport,
-            btnPolicy, btnSettings, btnLogout, btnStatistic, btnMyReview;
-    private LinearLayout layoutLoggedIn, layoutGuest;
-    private TextView btnGoToLogin;
-    private ScrollComponent scrollController;
-
+    private FragmentUserBinding binding;
+    private ProfileAdapter profileAdapter;
     private ActivityResultLauncher<Intent> editProfileLauncher;
+
+    private static final int ID_MANAGE_RESTAURANT = 0;
+    private static final int ID_EDIT_PROFILE = 1;
+    private static final int ID_STATISTIC = 2;
+    private static final int ID_MY_REVIEW = 3;
+    private static final int ID_NOTIFICATION = 4;
+    private static final int ID_FAVORITES = 5;
+    private static final int ID_REVIEW_HISTORY = 6;
+    private static final int ID_PROMOTION = 7;
+    private static final int ID_SUPPORT = 8;
+    private static final int ID_POLICY = 9;
+    private static final int ID_SETTINGS = 10;
 
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
-        return inflater.inflate(R.layout.fragment_user, container, false);
+        binding = FragmentUserBinding.inflate(inflater, container, false);
+        return binding.getRoot();
+    }
+
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        initEditProfileLauncher();
     }
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         initViews(view);
-        initEditProfileLauncher();
         loadData();
-        setClickEvents();
     }
 
     private void initViews(View view) {
-        imgAvatar = view.findViewById(R.id.imgAvatar);
-        tvUserName = view.findViewById(R.id.tvUserName);
-        tvUserEmail = view.findViewById(R.id.tvUserEmail);
-        tvUserPhone = view.findViewById(R.id.tvUserPhone);
+        profileAdapter = new ProfileAdapter(this);
+        binding.rvProfile.setAdapter(profileAdapter);
+        binding.rvProfile.setHasFixedSize(false);
 
-        btnEditProfile = view.findViewById(R.id.btnEditProfile);
-        btnNotification = view.findViewById(R.id.btnNotification);
-        btnFavorites = view.findViewById(R.id.btnFavorites);
-        btnReviewHistory = view.findViewById(R.id.btnReviewHistory);
-        btnPromotion = view.findViewById(R.id.btnPromotion);
-        btnSupport = view.findViewById(R.id.btnSupport);
-        btnPolicy = view.findViewById(R.id.btnPolicy);
-        btnSettings = view.findViewById(R.id.btnSettings);
-        btnLogout = view.findViewById(R.id.btnLogout);
-        btnStatistic = view.findViewById(R.id.btnStatistic);
-        btnMyReview = view.findViewById(R.id.btnMyReview);
-
-        layoutLoggedIn = view.findViewById(R.id.layoutLoggedIn);
-        layoutGuest = view.findViewById(R.id.layoutGuest);
-        btnGoToLogin = view.findViewById(R.id.btnGoToLogin);
-
-        scrollController = new ScrollComponent(view.findViewById(R.id.scrollView), null, null, null);
+        // Ẩn/hiện BottomNav khi cuộn
+        if (requireActivity() instanceof com.example.studentfood.presentation.ui.activity.MainActivity) {
+            ((com.example.studentfood.presentation.ui.activity.MainActivity) requireActivity())
+                    .attachBottomNavToRecyclerView(binding.rvProfile);
+        }
     }
 
     private void initEditProfileLauncher() {
         editProfileLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(),
                 result -> {
-                    // Check dúng resultCode và lây dû liu câp nhât
                     if (result.getResultCode() == -1 && result.getData() != null) {
-                        User updatedUser = (User) result.getData().getSerializableExtra("updated_user");
+                        User updatedUser = result.getData().getParcelableExtra("updated_user");
                         if (updatedUser != null) {
-                            // Câp nhât thông tin user hiên thî
-                            updateUserUI(updatedUser);
+                            loadData(); // Reload all to sync UI
                         }
                     }
                 });
@@ -98,91 +94,97 @@ public class UserFragment extends Fragment {
 
     private void loadData() {
         User user = UserManager.getUser(requireContext());
+        List<ProfileMenuItem> menuItems = new ArrayList<>();
+
         if (user != null) {
-            layoutLoggedIn.setVisibility(View.VISIBLE);
-            layoutGuest.setVisibility(View.GONE);
-            updateUserUI(user);
-        } else {
-            layoutLoggedIn.setVisibility(View.GONE);
-            layoutGuest.setVisibility(View.VISIBLE);
+            // Hiển thị nút quản lý nếu là chủ quán
+            if (user.getRole() == User.Role.OWNER) {
+                menuItems.add(new ProfileMenuItem(ID_MANAGE_RESTAURANT, R.drawable.ic_restaurant, "Quản lý cửa hàng", true));
+            }
+            
+            menuItems.add(new ProfileMenuItem(ID_EDIT_PROFILE, R.drawable.ic_edit, "Chỉnh sửa thông tin"));
+            menuItems.add(new ProfileMenuItem(ID_STATISTIC, R.drawable.ic_statistic, "Thống kê cá nhân"));
+            menuItems.add(new ProfileMenuItem(ID_MY_REVIEW, R.drawable.ic_my_review, "Bài đánh giá của tôi"));
+            menuItems.add(new ProfileMenuItem(ID_NOTIFICATION, R.drawable.ic_notification, "Thông báo"));
+            menuItems.add(new ProfileMenuItem(ID_FAVORITES, R.drawable.ic_favorite, "Quán yêu thích"));
+            menuItems.add(new ProfileMenuItem(ID_REVIEW_HISTORY, R.drawable.ic_time, "Lịch sử đánh giá"));
+            menuItems.add(new ProfileMenuItem(ID_PROMOTION, R.drawable.ic_offer, "Khuyến mãi"));
+            menuItems.add(new ProfileMenuItem(ID_SUPPORT, R.drawable.ic_support, "Hỗ trợ"));
+            menuItems.add(new ProfileMenuItem(ID_POLICY, R.drawable.ic_policy, "Chính sách"));
+            menuItems.add(new ProfileMenuItem(ID_SETTINGS, R.drawable.ic_setting, "Cài đặt"));
+        }
+
+        profileAdapter.setData(user, menuItems);
+    }
+
+    @Override
+    public void onMenuItemClick(ProfileMenuItem item) {
+        switch (item.getId()) {
+            case ID_MANAGE_RESTAURANT:
+                if (getActivity() instanceof com.example.studentfood.presentation.ui.activity.MainActivity) {
+                    com.example.studentfood.presentation.ui.activity.MainActivity mainActivity = (com.example.studentfood.presentation.ui.activity.MainActivity) getActivity();
+                    com.google.android.material.bottomnavigation.BottomNavigationView navView = mainActivity.findViewById(R.id.bottomNavigation);
+                    if (navView != null) {
+                        navView.setSelectedItemId(R.id.nav_manage);
+                    }
+                }
+                break;
+            case ID_EDIT_PROFILE:
+                openEditProfile();
+                break;
+            case ID_STATISTIC:
+                if (UserManager.isGuest()) showLoginRequiredDialog();
+                else startActivity(new Intent(requireContext(), MealReceiptActivity.class));
+                break;
+            case ID_MY_REVIEW:
+                if (UserManager.isGuest()) showLoginRequiredDialog();
+                else startActivity(new Intent(requireContext(), com.example.studentfood.presentation.ui.activity.ReviewActivity.class));
+                break;
+            case ID_NOTIFICATION:
+                if (UserManager.isGuest()) showLoginRequiredDialog();
+                else startActivity(new Intent(requireContext(), com.example.studentfood.presentation.ui.activity.NotificationActivity.class));
+                break;
+            case ID_FAVORITES:
+                if (UserManager.isGuest()) showLoginRequiredDialog();
+                else startActivity(new Intent(requireContext(), com.example.studentfood.presentation.ui.activity.FavoriteActivity.class));
+                break;
+            case ID_REVIEW_HISTORY:
+                if (UserManager.isGuest()) showLoginRequiredDialog();
+                else startActivity(new Intent(requireContext(), com.example.studentfood.presentation.ui.activity.ActivityHistoryActivity.class));
+                break;
+            case ID_PROMOTION:
+                if (UserManager.isGuest()) showLoginRequiredDialog();
+                else startActivity(new Intent(requireContext(), com.example.studentfood.presentation.ui.activity.VoucherWalletActivity.class));
+                break;
+            case ID_SUPPORT:
+                startActivity(new Intent(requireContext(), com.example.studentfood.presentation.ui.activity.HelpCenterActivity.class));
+                break;
+            case ID_POLICY:
+                startActivity(new Intent(requireContext(), com.example.studentfood.presentation.ui.activity.TermsPolicyActivity.class));
+                break;
+            case ID_SETTINGS:
+                startActivity(new Intent(requireContext(), com.example.studentfood.presentation.ui.activity.SettingsActivity.class));
+                break;
         }
     }
 
-    private void updateUserUI(User user) {
-        tvUserName.setText(user.getFullName());
-        tvUserEmail.setText(user.getEmail());
-        tvUserPhone.setText(user.getPhoneNumber());
-
-        Glide.with(this)
-                .load(user.getAvatarUrl())
-                .placeholder(R.drawable.ic_person)
-                .error(R.drawable.ic_person)
-                .circleCrop()
-                .into(imgAvatar);
+    @Override
+    public void onLogoutClick() {
+        UserManager.clear(requireContext());
+        toast("Đã đăng xuất");
+        loadData();
     }
 
-    private void setClickEvents() {
-        imgAvatar.setOnClickListener(v -> openEditProfile());
-        btnEditProfile.setOnClickListener(v -> openEditProfile());
+    @Override
+    public void onLoginClick() {
+        Intent intent = new Intent(requireContext(), com.example.studentfood.presentation.ui.activity.LoginActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(intent);
+    }
 
-        // Dã sùa lai tiêng Viêt chuân UTF-8 dê không bi lôi Encoding
-        btnNotification.setOnClickListener(v -> {
-            if (UserManager.isGuest()) {
-                showLoginRequiredDialog();
-            } else {
-                toast("Môn thông báo");
-            }
-        });
-        btnFavorites.setOnClickListener(v -> {
-            if (UserManager.isGuest()) {
-                showLoginRequiredDialog();
-            } else {
-                startActivity(new Intent(requireContext(), FavoriteActivity.class));
-            }
-        });
-        btnReviewHistory.setOnClickListener(v -> {
-            if (UserManager.isGuest()) {
-                showLoginRequiredDialog();
-            } else {
-                toast("Môn lich sû danh gia");
-            }
-        });
-        btnPromotion.setOnClickListener(v -> {
-            if (UserManager.isGuest()) {
-                showLoginRequiredDialog();
-            } else {
-                toast("Môn khuyên mai");
-            }
-        });
-        btnSupport.setOnClickListener(v -> toast("Môn hû trî"));
-        btnPolicy.setOnClickListener(v -> toast("Môn chính sách"));
-        btnSettings.setOnClickListener(v -> toast("Môn cài dât"));
-        btnStatistic.setOnClickListener(v -> {
-            if (UserManager.isGuest()) {
-                showLoginRequiredDialog();
-            } else {
-                startActivity(new android.content.Intent(requireContext(), com.example.studentfood.presentation.ui.activity.StatisticActivity.class));
-            }
-        });
-        btnMyReview.setOnClickListener(v -> {
-            if (UserManager.isGuest()) {
-                showLoginRequiredDialog();
-            } else {
-                startActivity(new Intent(requireContext(), com.example.studentfood.presentation.ui.activity.ReviewActivity.class));
-            }
-        });
-
-        btnLogout.setOnClickListener(v -> {
-            UserManager.clear(requireContext());
-            toast("Dã dang xuât");
-            loadData();
-        });
-
-        btnGoToLogin.setOnClickListener(v -> {
-            Intent intent = new Intent(requireContext(), com.example.studentfood.presentation.ui.activity.LoginActivity.class);
-            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            startActivity(intent);
-        });
+    @Override
+    public void onAvatarClick() {
+        openEditProfile();
     }
 
     private void openEditProfile() {
@@ -190,24 +192,26 @@ public class UserFragment extends Fragment {
         if (user == null) return;
 
         Intent intent = new Intent(requireContext(), EditProfileActivity.class);
-        intent.putExtra("user", user);
+        intent.putExtra("user", (android.os.Parcelable) user);
         editProfileLauncher.launch(intent);
     }
 
     private void showLoginRequiredDialog() {
         new androidx.appcompat.app.AlertDialog.Builder(requireContext())
-                .setTitle("Cân dang nhât")
-                .setMessage("Bân cân dang nhât dê sû dng chûc nang này")
-                .setPositiveButton("Dang nhât", (dialog, which) -> {
-                    Intent intent = new Intent(requireContext(), com.example.studentfood.presentation.ui.activity.LoginActivity.class);
-                    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                    startActivity(intent);
-                })
-                .setNegativeButton("Hu", null)
+                .setTitle("Cần đăng nhập")
+                .setMessage("Bạn cần đăng nhập để sử dụng chức năng này")
+                .setPositiveButton("Đăng nhập", (dialog, which) -> onLoginClick())
+                .setNegativeButton("Hủy", null)
                 .show();
     }
 
     private void toast(String msg) {
         Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        binding = null;
     }
 }

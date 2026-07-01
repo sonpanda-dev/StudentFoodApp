@@ -8,7 +8,8 @@ import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
-import com.example.studentfood.data.local.manager.UserManager;
+import com.example.studentfood.data.manager.UserManager;
+import com.example.studentfood.data.repository.PostRepository;
 import com.example.studentfood.domain.model.Post;
 import com.example.studentfood.domain.model.User;
 
@@ -32,16 +33,16 @@ public class CommunityViewModel extends AndroidViewModel {
     private final MutableLiveData<Boolean>    isLoading        = new MutableLiveData<>(false);
     private final MutableLiveData<Boolean>    isLoggedIn        = new MutableLiveData<>(false);
     private final MutableLiveData<String>     searchQuery       = new MutableLiveData<>("");
+    private final MutableLiveData<Boolean>    isSearchVisible   = new MutableLiveData<>(false);
 
     // Danh sách gốc để filter
     private final List<Post> allPosts  = new ArrayList<>();
     private String currentLocation = ""; // "" = tất cả
-    private final com.example.studentfood.data.local.dao.PostDAO postDAO;
+    private final PostRepository postRepository;
 
     public CommunityViewModel(@NonNull Application application) {
         super(application);
-        android.database.sqlite.SQLiteDatabase db = com.example.studentfood.data.local.db.DBHelper.getInstance(application).getReadableDatabase();
-        this.postDAO = new com.example.studentfood.data.local.dao.PostDAO(db);
+        this.postRepository = PostRepository.getInstance(application);
         
         checkLoginStatus();
         loadPosts();
@@ -67,7 +68,7 @@ public class CommunityViewModel extends AndroidViewModel {
         executor.execute(() -> {
             try {
                 // Đọc từ Database
-                List<Post> dbPosts = postDAO.getAllPosts(100, 0);
+                List<Post> dbPosts = postRepository.getHomeFeed(100, 0);
                 Log.d(TAG, "Loaded " + dbPosts.size() + " posts from DB");
                 
                 allPosts.clear();
@@ -145,6 +146,12 @@ public class CommunityViewModel extends AndroidViewModel {
                     p.setCommentCount((int)(Math.random() * 50 + 5));
                     p.setShareCount((int)(Math.random() * 30));
                     p.setTimestamp(System.currentTimeMillis() - i * 3600000L);
+                    
+                    // Gán badge cho user đầu tiên để test UI
+                    if (i == 0) {
+                        p.setUserBadge("Sinh viên chính hiệu");
+                    }
+
                     videos.add(p);
                 }
                 videosLiveData.postValue(videos);
@@ -268,6 +275,8 @@ public class CommunityViewModel extends AndroidViewModel {
     public LiveData<Boolean>    getIsLoading()       { return isLoading; }
     public LiveData<Boolean>    getIsLoggedIn()      { return isLoggedIn; }
     public LiveData<String>     getSearchQuery()     { return searchQuery; }
+    public LiveData<Boolean>    getIsSearchVisible() { return isSearchVisible; }
+    public void                 setSearchVisible(boolean visible) { isSearchVisible.postValue(visible); }
     public String               getCurrentLocation() { return currentLocation; }
 
     @Override

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/mobile_navigation"
+    app:startDestination="@+id/nav_home">
+
+    <fragment
+        android:id="@+id/nav_home"
+        android:name="com.example.studentfood.presentation.ui.fragment.HomeFragment"
+        android:label="Trang chủ"
+        tools:layout="@layout/fragment_home" />
+
+    <fragment
+        android:id="@+id/nav_nearby"
+        android:name="com.example.studentfood.presentation.ui.fragment.NearbyFragment"
+        android:label="Lân cận"
+        tools:layout="@layout/fragment_nearby" />
+
+    <fragment
+        android:id="@+id/nav_community"
+        android:name="com.example.studentfood.presentation.ui.fragment.CommunityFragment"
+        android:label="Cộng đồng"
+        tools:layout="@layout/fragment_community" />
+
+    <fragment
+        android:id="@+id/nav_user"
+        android:name="com.example.studentfood.presentation.ui.fragment.UserFragment"
+        android:label="Người dùng"
+        tools:layout="@layout/fragment_user" />
+
+    <fragment
+        android:id="@+id/nav_manage"
+        android:name="com.example.studentfood.presentation.ui.fragment.ManageRestaurantFragment"
+        android:label="Quản lý"
+        tools:layout="@layout/fragment_manage_place" />
+
+    <fragment
+        android:id="@+id/nav_admin_claims"
+        android:name="com.example.studentfood.presentation.ui.fragment.AdminClaimsFragment"
+        android:label="Khiếu nại"
+        tools:layout="@layout/fragment_admin_claims" />
+
+    <!-- Các màn hình ẩn BottomNav -->
+    <fragment
+        android:id="@+id/loginFragment"
+        android:name="com.example.studentfood.presentation.ui.fragment.LoginFragment"
+        android:label="Đăng nhập" />
+
+    <fragment
+        android:id="@+id/registerFragment"
+        android:name="com.example.studentfood.presentation.ui.fragment.RegisterFragment"
+        android:label="Đăng ký" />
+
+    <fragment
+        android:id="@+id/detailFragment"
+        android:name="com.example.studentfood.presentation.ui.fragment.RestaurantFragment"
+        android:label="Chi tiết" />
+
+</navigation>

@@ -33,6 +33,10 @@ public class Notification implements Serializable {
     private String title;
     private String content;
 
+    private String refId;
+    private String refType;
+    private String actionType;
+
     private long sendDate;
     private boolean isRead;
 
@@ -72,6 +76,15 @@ public class Notification implements Serializable {
 
     public String getContent() { return content; }
     public void setContent(String content) { this.content = content; }
+
+    public String getRefId() { return refId; }
+    public void setRefId(String refId) { this.refId = refId; }
+
+    public String getRefType() { return refType; }
+    public void setRefType(String refType) { this.refType = refType; }
+
+    public String getActionType() { return actionType; }
+    public void setActionType(String actionType) { this.actionType = actionType; }
 
     public long getSendDate() { return sendDate; }
     public void setSendDate(long sendDate) { this.sendDate = sendDate; }

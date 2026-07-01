@@ -49,7 +49,7 @@ public class PlaceMenuAdapter extends RecyclerView.Adapter<PlaceMenuAdapter.VH> 
     @Override
     public void onBindViewHolder(@NonNull VH h, int position) {
         MenuItem item = items.get(position);
-        h.txtName.setText(item.getName());
+        h.txtName.setText(item.getItemName());
         h.txtPrice.setText(item.getFormattedPrice());
         h.txtLikes.setText(String.valueOf(item.getLikes()));
 

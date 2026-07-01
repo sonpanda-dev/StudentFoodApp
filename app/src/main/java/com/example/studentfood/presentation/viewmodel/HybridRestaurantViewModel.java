@@ -11,13 +11,12 @@ import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
-import com.example.studentfood.data.repository.RestaurantRepository;
-import com.example.studentfood.data.remote.repository.OverpassPlacesRepository;
-import com.example.studentfood.data.remote.manager.OverpassRequestManager;
+import com.example.studentfood.data.repository.PlaceRepository;
+import com.example.studentfood.data.repository.OverpassPlacesRepository;
+import com.example.studentfood.data.local.db.AppDatabase;
 import com.example.studentfood.data.manager.OsmDataManager;
 import com.example.studentfood.data.manager.LocationManager;
 import com.example.studentfood.domain.model.Place;
-import com.example.studentfood.domain.model.Restaurant;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,18 +31,18 @@ public class HybridRestaurantViewModel extends AndroidViewModel {
     
     private static final String TAG = "HybridRestaurantVM";
     
-    private final RestaurantRepository localRepository;
+    private final PlaceRepository localRepository;
     private final OverpassPlacesRepository apiRepository;
     private final LocationManager locationManager;
     private final Context context;
     
     // LiveData
-    private final MutableLiveData<List<Restaurant>> nearbyRestaurants = new MutableLiveData<>(new ArrayList<>());
-    private final MutableLiveData<List<Restaurant>> topRatedRestaurants = new MutableLiveData<>(new ArrayList<>());
-    private final MutableLiveData<List<Restaurant>> allRestaurants = new MutableLiveData<>(new ArrayList<>());
+    private final MutableLiveData<List<Place>> nearbyRestaurants = new MutableLiveData<>();
+    private final MutableLiveData<List<Place>> topRatedRestaurants = new MutableLiveData<>();
+    private final MutableLiveData<List<Place>> allRestaurants = new MutableLiveData<>();
     
     private final MutableLiveData<String> errorMessageLiveData = new MutableLiveData<>();
-    private final MutableLiveData<Boolean> isLoadingLiveData = new MutableLiveData<>(false);
+    private final MutableLiveData<Boolean> isLoadingLiveData = new MutableLiveData<>(true);
     private final MutableLiveData<Boolean> isUsingApiData = new MutableLiveData<>(true);
     
     // Current search params - will be set from GPS
@@ -51,8 +50,6 @@ public class HybridRestaurantViewModel extends AndroidViewModel {
     private double currentLng = 0.0; // Will be set from GPS
     private int currentRadius = 2000; // 2km for OSM restaurants
     private boolean hasValidLocation = false;
-    
-    // Request management - now handled by OverpassRequestManager
     
     // Store API results for UI display
     private List<Place> lastApiResults = new ArrayList<>();
@@ -62,7 +59,7 @@ public class HybridRestaurantViewModel extends AndroidViewModel {
         super(application);
         
         this.context = application.getApplicationContext();
-        this.localRepository = RestaurantRepository.getInstance(context);
+        this.localRepository = new PlaceRepository(AppDatabase.getInstance(context).placeDao());
         this.apiRepository = OverpassPlacesRepository.getInstance(context);
         this.locationManager = LocationManager.getInstance(context);
         
@@ -103,7 +100,8 @@ public class HybridRestaurantViewModel extends AndroidViewModel {
             loadRestaurants();
         } else {
             Log.w(TAG, "Received null location from GPS");
-            errorMessageLiveData.postValue("Không xác xác duted GPS location");
+            errorMessageLiveData.postValue("Không thể xác định vị trí GPS");
+            isLoadingLiveData.postValue(false);
         }
     }
     
@@ -120,7 +118,7 @@ public class HybridRestaurantViewModel extends AndroidViewModel {
     }
     
     /**
-     * Load restaurants - rate limiting handled by OverpassRequestManager
+     * Load restaurants - simplified API calls
      */
     private void loadRestaurantsWithRateLimit(double lat, double lng, int radius) {
         loadRestaurants(lat, lng, radius);
@@ -130,23 +128,39 @@ public class HybridRestaurantViewModel extends AndroidViewModel {
      * Load restaurants - Chi dùng OSM API
      */
     public void loadRestaurants(double latitude, double longitude, int radiusMeters) {
+        loadRestaurants(latitude, longitude, radiusMeters, false);
+    }
+
+    public void loadRestaurants(double latitude, double longitude, int radiusMeters, boolean forceRefresh) {
         this.currentLat = latitude;
         this.currentLng = longitude;
         this.currentRadius = radiusMeters;
         
         Log.d(TAG, "=== LOAD RESTAURANTS FROM OSM ===");
-        Log.d(TAG, "Location: " + latitude + ", " + longitude + ", Radius: " + radiusMeters);
+        Log.d(TAG, "Location: " + latitude + ", " + longitude + ", Radius: " + radiusMeters + ", Force: " + forceRefresh);
+        
+        if (forceRefresh) {
+            // Clear current list to show shimmer/empty state clearly
+            synchronized(lastApiResults) {
+                lastApiResults.clear();
+            }
+            nearbyRestaurants.setValue(new ArrayList<>());
+            allRestaurants.setValue(new ArrayList<>());
+        }
+        
         isLoadingLiveData.setValue(true);
 
         // Fetch from OSM API
-        apiRepository.getUnifiedPois(latitude, longitude, radiusMeters, 
+        apiRepository.getUnifiedPois(latitude, longitude, radiusMeters, forceRefresh,
                 new OverpassPlacesRepository.PlacesCallback<Place>() {
                     @Override
                     public void onSuccess(List<Place> pois) {
                         Log.d(TAG, "OSM API success: " + pois.size() + " places loaded");
                         // Save API results for UI display
-                        lastApiResults.clear();
-                        lastApiResults.addAll(pois);
+                        synchronized(lastApiResults) {
+                            lastApiResults.clear();
+                            lastApiResults.addAll(pois);
+                        }
                         errorMessageLiveData.postValue(null);
                         refreshSections();
                     }
@@ -172,43 +186,43 @@ public class HybridRestaurantViewModel extends AndroidViewModel {
                     resultsCopy = new ArrayList<>(lastApiResults);
                 }
 
-                // Convert API places to restaurants
-                List<Restaurant> nearby = new ArrayList<>();
-                List<Restaurant> top = new ArrayList<>();
-                List<Restaurant> all = new ArrayList<>();
+                // Convert API places to list
+                List<Place> nearby = new ArrayList<>();
+                List<Place> top = new ArrayList<>();
+                List<Place> all = new ArrayList<>();
                 
                 // Sort by distance
                 resultsCopy.sort((a, b) -> Double.compare(a.getDistance(), b.getDistance()));
                 
-                // Convert to Restaurant objects
+                // Process Place objects
                 for (Place place : resultsCopy) {
                     if (place == null) continue;
 
-                    // CHÍ hián th Nhà hàng trong tab Nhà hàng
+                    // CHỈ hiển thị Nhà hàng trong tab Nhà hàng
                     if (place.getType() != Place.PlaceType.RESTAURANT) {
                         continue;
                     }
 
                     try {
-                        Restaurant restaurant = apiRepository.convertToRestaurant(place);
-                        if (restaurant == null) continue;
+                        Place enrichedPlace = apiRepository.enrichPlaceData(place);
+                        if (enrichedPlace == null) continue;
                         
-                        // Chí b qua nu thc s không có tên VÀ không có thông tin gì khác
-                        if ((restaurant.getName() == null || restaurant.getName().isEmpty())) {
+                        // Chỉ bỏ qua nếu thực sự không có tên VÀ không có thông tin gì khác
+                        if ((enrichedPlace.getName() == null || enrichedPlace.getName().isEmpty())) {
                             continue; 
                         }
                         
-                        all.add(restaurant);
+                        all.add(enrichedPlace);
 
                         if (top.size() < 40) {
-                            top.add(restaurant);
+                            top.add(enrichedPlace);
                         }
 
                         if (nearby.size() < 100) {
-                            nearby.add(restaurant);
+                            nearby.add(enrichedPlace);
                         }
                     } catch (Exception e) {
-                        Log.e(TAG, "Error converting place to restaurant: " + place.getId(), e);
+                        Log.e(TAG, "Error enriching place: " + place.getId(), e);
                     }
                 }
                 
@@ -221,7 +235,7 @@ public class HybridRestaurantViewModel extends AndroidViewModel {
                     allRestaurants.setValue(all);
                     isLoadingLiveData.setValue(false);
                     
-                    // Save OSM restaurants to OsmDataManager for RestaurantDetailViewModel
+                    // Save OSM places to OsmDataManager for PlaceDetailViewModel
                     OsmDataManager.getInstance().updateOsmRestaurants(all);
                 });
                 
@@ -260,29 +274,35 @@ public class HybridRestaurantViewModel extends AndroidViewModel {
     }
     
     public void updateUserLocation(double latitude, double longitude) {
-        if (!hasValidLocation) {
-            // First time getting location
-            this.currentLat = latitude;
-            this.currentLng = longitude;
-            this.hasValidLocation = true;
-            Log.d(TAG, "First GPS location set: " + latitude + ", " + longitude);
-            loadRestaurants(latitude, longitude, currentRadius);
+        Log.d(TAG, "updateUserLocation called: " + latitude + ", " + longitude);
+        
+        if (latitude == 0 && longitude == 0) return;
+
+        // Kiểm tra xem vị trí mới có thực sự khác vị trí cũ không
+        boolean sameSpot = Math.abs(latitude - currentLat) < 0.0005 && Math.abs(longitude - currentLng) < 0.0005;
+        
+        // Nếu đã có dữ liệu tại đúng vị trí này, không cần load lại
+        if (sameSpot && allRestaurants.getValue() != null) {
+            Log.d(TAG, "Skip updateUserLocation - same spot and data exists");
+            isLoadingLiveData.setValue(false); 
             return;
         }
-        
-        double distance = calculateDistance(currentLat, currentLng, latitude, longitude);
-        
-        // Wenn noch keine Daten vorhanden, MÜSSEN laden, unabhängig von der Entfernung
-        boolean hasData = allRestaurants.getValue() != null && !allRestaurants.getValue().isEmpty();
-        if (distance < 0.1 && hasData) {
-            Log.d(TAG, "Location change too small: " + distance + "km, skipping reload");
+
+        // Nếu đang trong quá trình load tại đúng vị trí này, không gọi thêm
+        if (sameSpot && Boolean.TRUE.equals(isLoadingLiveData.getValue())) {
+            Log.d(TAG, "Skip updateUserLocation - already loading this spot");
             return;
         }
-        
-        Log.d(TAG, "GPS location updated (Delta: " + distance + "km): " + latitude + ", " + longitude);
+
+        // Cập nhật vị trí mới
         this.currentLat = latitude;
         this.currentLng = longitude;
-        loadRestaurants(latitude, longitude, currentRadius);
+        this.hasValidLocation = true;
+
+        // Gọi API. Chỉ dùng forceRefresh = true nếu thực sự cần xóa trắng màn hình (vd: người dùng chủ động nhấn refresh)
+        // Ở đây ta dùng false để tận dụng cache từ Repository nếu có
+        Log.d(TAG, "Loading from OSM for new location...");
+        loadRestaurants(latitude, longitude, currentRadius, false);
     }
     
     /**
@@ -324,25 +344,12 @@ public class HybridRestaurantViewModel extends AndroidViewModel {
         loadRestaurants();
     }
     
-    public LiveData<List<Restaurant>> getRestaurantsLiveData() { return nearbyRestaurants; }
-    public LiveData<List<Restaurant>> getNearbyRestaurants() { return nearbyRestaurants; }
-    public LiveData<List<Restaurant>> getTopRatedRestaurants() { return topRatedRestaurants; }
-    public LiveData<List<Restaurant>> getAllRestaurants() { return allRestaurants; }
+    public LiveData<List<Place>> getRestaurantsLiveData() { return nearbyRestaurants; }
+    public LiveData<List<Place>> getNearbyRestaurants() { return nearbyRestaurants; }
+    public LiveData<List<Place>> getTopRatedRestaurants() { return topRatedRestaurants; }
+    public LiveData<List<Place>> getAllRestaurants() { return allRestaurants; }
     public LiveData<String> getErrorMessageLiveData() { return errorMessageLiveData; }
     public LiveData<Boolean> getIsLoadingLiveData() { return isLoadingLiveData; }
     public LiveData<Boolean> getIsUsingApiData() { return isUsingApiData; }
 
-    public void forceRefreshOsmData() {
-        isLoadingLiveData.setValue(true);
-        apiRepository.clearAllCaches();
-        loadFromApi();
-    }
-
-    public OverpassRequestManager.RequestStats getRequestStats() {
-        return apiRepository.getRequestStats();
-    }
-    
-    public void cancelAllRequests() {
-        apiRepository.cancelAllRequests();
-    }
 }

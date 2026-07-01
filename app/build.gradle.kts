@@ -20,14 +20,12 @@ android {
         val props = Properties()
         val lp = rootProject.file("local.properties")
         if (lp.exists()) lp.inputStream().use { props.load(it) }
-        
-        // OpenWeather API Key - Use hardcoded key directly to avoid local.properties issues
-        val owmApiKey = "39fbf9f993aed186271f178e0c8d6099"
-        buildConfigField("String", "OPENWEATHER_API_KEY", "\"${owmApiKey}\"")
-        
-        // Google Maps API Key - Use hardcoded key directly
-        val googleMapsApiKey = "AIzaSyB2NXjWIQaxzQfjsrASQQ8fYQ_Exp83HYc"
-        buildConfigField("String", "GOOGLE_MAPS_API_KEY", "\"${googleMapsApiKey}\"")
+
+        val owmApiKey = props.getProperty("OPENWEATHER_API_KEY", "")
+        val googleMapsApiKey = props.getProperty("GOOGLE_MAPS_API_KEY", "")
+        buildConfigField("String", "OPENWEATHER_API_KEY", "\"$owmApiKey\"")
+        buildConfigField("String", "GOOGLE_MAPS_API_KEY", "\"$googleMapsApiKey\"")
+        manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = googleMapsApiKey
     }
 
     buildTypes {
@@ -62,6 +60,8 @@ dependencies {
     // Lifecycle
     implementation(libs.lifecycle.livedata)
     implementation(libs.lifecycle.viewmodel)
+    implementation("androidx.lifecycle:lifecycle-runtime:2.8.7")
+    implementation("androidx.activity:activity:1.9.3")
 
     // Navigation
     implementation(libs.navigation.fragment)
@@ -72,7 +72,8 @@ dependencies {
 
     // Google Maps + Location
     implementation("com.google.android.gms:play-services-maps:18.2.0")
-    implementation("com.google.android.gms:play-services-location:21.0.1")
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+    implementation("com.google.android.gms:play-services-places:17.0.0")
 
     // API (Retrofit)
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
@@ -95,13 +96,16 @@ dependencies {
     // Flexbox
     implementation("com.google.android.flexbox:flexbox:3.0.0")
 
+    // SwipeRefreshLayout
+    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.2.0")
+
     // Gson
     implementation("com.google.code.gson:gson:2.10.1")
 
     // Avatar tròn
     implementation("de.hdodenhof:circleimageview:3.1.0")
 
-    // 🔥 Zoom ảnh (FIX LỖI CHÍNH)
+    //Zoom ảnh
     implementation("com.github.chrisbanes:PhotoView:2.3.0")
 
     // Permission
@@ -110,7 +114,27 @@ dependencies {
     // GridLayout
     implementation("androidx.gridlayout:gridlayout:1.0.0")
 
+    //Shimmer
     implementation("com.facebook.shimmer:shimmer:0.5.0")
+
+    // Charts
+    implementation("com.github.PhilJay:MPAndroidChart:v3.1.0")
+
+    // CameraX (Hạ cấp xuống 1.3.4 để tương thích SDK 35)
+    implementation("androidx.camera:camera-core:1.3.4")
+    implementation("androidx.camera:camera-camera2:1.3.4")
+    implementation("androidx.camera:camera-lifecycle:1.3.4")
+    implementation("androidx.camera:camera-view:1.3.4")
+    implementation("androidx.camera:camera-extensions:1.3.4")
+
+    //room
+    implementation("androidx.room:room-runtime:2.8.4")
+    annotationProcessor("androidx.room:room-compiler:2.8.4")
+    implementation("androidx.room:room-rxjava3:2.8.4")
+
+
+    implementation("io.reactivex.rxjava3:rxjava:3.1.8")
+    implementation("io.reactivex.rxjava3:rxandroid:3.0.2")
 
     // Test
     testImplementation(libs.junit)

@@ -29,7 +29,7 @@ public class VideoFeedFragment extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
-        return inflater.inflate(R.layout.fragment_video_feed, container, false);
+        return inflater.inflate(R.layout.fragment_community_video, container, false);
     }
 
     @Override
@@ -62,19 +62,58 @@ public class VideoFeedFragment extends Fragment {
             public void onShareClick(Post post) {
                 Toast.makeText(requireContext(), "Đã chia sẻ!", Toast.LENGTH_SHORT).show();
             }
+            @Override
+            public void onAvatarClick(Post post) {
+                // To be implemented: Navigate to user profile
+            }
+            @Override
+            public void onFollowClick(Post post) {
+                Toast.makeText(requireContext(), "Đang theo dõi " + post.getAuthorName(), Toast.LENGTH_SHORT).show();
+            }
         });
 
-        // Pause video khi chuyển trang
+        // Tự động Play/Pause khi chuyển trang
         vpVideos.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
             @Override
             public void onPageSelected(int position) {
-                // Stop previous video — handled by onViewRecycled in adapter
+                RecyclerView rv = (RecyclerView) vpVideos.getChildAt(0);
+                if (rv != null) {
+                    for (int i = 0; i < rv.getChildCount(); i++) {
+                        View child = rv.getChildAt(i);
+                        RecyclerView.ViewHolder holder = rv.getChildViewHolder(child);
+                        if (holder instanceof VideoFeedAdapter.VideoViewHolder) {
+                            VideoFeedAdapter.VideoViewHolder vh = (VideoFeedAdapter.VideoViewHolder) holder;
+                            if (vh.getAdapterPosition() == position) {
+                                vh.videoView.start();
+                            } else {
+                                vh.videoView.pause();
+                            }
+                        }
+                    }
+                }
             }
         });
 
         viewModel.getVideosLiveData().observe(getViewLifecycleOwner(), videos -> {
-            if (videos != null) adapter.setData(videos);
+            if (videos != null) {
+                adapter.setData(videos);
+                // Đảm bảo video đầu tiên phát ngay khi có dữ liệu
+                vpVideos.postDelayed(() -> {
+                    playVideoAt(vpVideos.getCurrentItem());
+                }, 500);
+            }
         });
+    }
+
+    private void playVideoAt(int position) {
+        RecyclerView rv = (RecyclerView) vpVideos.getChildAt(0);
+        if (rv != null) {
+            VideoFeedAdapter.VideoViewHolder vh =
+                (VideoFeedAdapter.VideoViewHolder) rv.findViewHolderForAdapterPosition(position);
+            if (vh != null) {
+                vh.videoView.start();
+            }
+        }
     }
 
     @Override

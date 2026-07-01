@@ -2,7 +2,6 @@ package com.example.studentfood.presentation.ui.adapter;
 
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
-import androidx.fragment.app.FragmentActivity;
 import androidx.viewpager2.adapter.FragmentStateAdapter;
 
 import com.example.studentfood.presentation.ui.fragment.MarketFragment;
@@ -14,13 +13,15 @@ import com.example.studentfood.presentation.ui.fragment.FastFoodFragment;
 /**
  * ViewPager2 Adapter cho HomeFragment
  * Quan lý 5 fragment: Nhà hàng, Chô & Siêu thi, Máy bán nuoc, Quán nuoc, Do an nhanh
+ * Fix fragment reuse để tránh recreate khi chuyển tab
  */
 public class HomePagerAdapter extends FragmentStateAdapter {
 
     private static final int FRAGMENT_COUNT = 5;
 
-    public HomePagerAdapter(@NonNull FragmentActivity fragmentActivity) {
-        super(fragmentActivity);
+  /** Phải dùng parent Fragment (HomeFragment), không dùng Activity — tránh lỗi restore state. */
+    public HomePagerAdapter(@NonNull Fragment parentFragment) {
+        super(parentFragment);
     }
 
     @NonNull
@@ -39,5 +40,17 @@ public class HomePagerAdapter extends FragmentStateAdapter {
     @Override
     public int getItemCount() {
         return FRAGMENT_COUNT;
+    }
+    
+    // Thêm getItemId để ViewPager2 có thể cache fragment đúng cách
+    @Override
+    public long getItemId(int position) {
+        return position;
+    }
+    
+    // Thêm containsItem để ViewPager2 biết fragment nào đã tồn tại
+    @Override
+    public boolean containsItem(long itemId) {
+        return itemId >= 0 && itemId < FRAGMENT_COUNT;
     }
 }

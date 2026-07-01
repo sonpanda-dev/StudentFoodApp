@@ -1,25 +1,28 @@
 package com.example.studentfood.domain.model;
 
+import java.io.Serializable;
+
 /**
  * Aggregated statistics for a specific place.
- * Acts as a Read-Model (CQRS pattern) to provide fast UI updates.
+ * Matches TABLE_PLACE_STATS in DBHelper.
  */
-public class PlaceStats {
+public class PlaceStats implements Serializable {
     private String placeId;
     private int viewCount;
     private int likeCount;
     private int favoriteCount;
+    private int shareCount;
+    private int totalReviews;
+    private float avgRating;
+    private long createdAt;
+    private long updatedAt;
 
-    public PlaceStats() {}
-
-    public PlaceStats(String placeId, int viewCount, int likeCount, int favoriteCount) {
-        this.placeId = placeId;
-        this.viewCount = viewCount;
-        this.likeCount = likeCount;
-        this.favoriteCount = favoriteCount;
+    public PlaceStats() {
+        long now = System.currentTimeMillis();
+        this.createdAt = now;
+        this.updatedAt = now;
     }
 
-    // Getters and Setters
     public String getPlaceId() { return placeId; }
     public void setPlaceId(String placeId) { this.placeId = placeId; }
 
@@ -32,10 +35,24 @@ public class PlaceStats {
     public int getFavoriteCount() { return favoriteCount; }
     public void setFavoriteCount(int favoriteCount) { this.favoriteCount = favoriteCount; }
 
-    /**
-     * Helper to get a placeholder for a new place with zero stats.
-     */
+    public int getShareCount() { return shareCount; }
+    public void setShareCount(int shareCount) { this.shareCount = shareCount; }
+
+    public int getTotalReviews() { return totalReviews; }
+    public void setTotalReviews(int totalReviews) { this.totalReviews = totalReviews; }
+
+    public float getAvgRating() { return avgRating; }
+    public void setAvgRating(float avgRating) { this.avgRating = avgRating; }
+
+    public long getCreatedAt() { return createdAt; }
+    public void setCreatedAt(long createdAt) { this.createdAt = createdAt; }
+
+    public long getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(long updatedAt) { this.updatedAt = updatedAt; }
+
     public static PlaceStats empty(String placeId) {
-        return new PlaceStats(placeId, 0, 0, 0);
+        PlaceStats stats = new PlaceStats();
+        stats.setPlaceId(placeId);
+        return stats;
     }
 }

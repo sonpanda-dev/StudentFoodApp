@@ -1,117 +1,229 @@
 package com.example.studentfood.data.repository;
 
+import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Log;
 
-import com.example.studentfood.data.local.datasource.LocalDataSource;
+import com.example.studentfood.data.local.db.AppDatabase;
+import com.example.studentfood.data.local.entity.FavoriteEntity;
 import com.example.studentfood.domain.model.Favorite;
-import com.example.studentfood.domain.model.Place;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * FavoriteRepository: Quản lý danh mục yêu thích cho MỌI loại địa điểm (Place).
- * Hỗ trợ: Nhà hàng, Cafe, Siêu thị, ATM, Máy bán hàng...
- */
 public class FavoriteRepository {
-    private static final String TAG = "FavoriteRepo";
-    private static volatile FavoriteRepository instance;
 
-    private final LocalDataSource localDataSource;
-    private final ExecutorService executorService;
+    private static volatile FavoriteRepository INSTANCE;
+    private final AppDatabase database;
+    private final ExecutorService executor;
     private final Handler mainHandler;
 
-    protected FavoriteRepository(LocalDataSource localDataSource) {
-        this.localDataSource = localDataSource;
-        this.executorService = Executors.newFixedThreadPool(2);
+    public FavoriteRepository(Context context) {
+        this.database = AppDatabase.getInstance(context);
+        this.executor = Executors.newSingleThreadExecutor();
         this.mainHandler = new Handler(Looper.getMainLooper());
     }
 
-    public static FavoriteRepository getInstance(LocalDataSource localDataSource) {
-        if (instance == null) {
+    public static FavoriteRepository getInstance(Context context) {
+        if (INSTANCE == null) {
             synchronized (FavoriteRepository.class) {
-                if (instance == null) {
-                    instance = new FavoriteRepository(localDataSource);
+                if (INSTANCE == null) {
+                    INSTANCE = new FavoriteRepository(context);
                 }
             }
         }
-        return instance;
+        return INSTANCE;
     }
 
-    public interface FavoriteCallback<T> {
-        void onSuccess(T result);
-        void onError(String msg);
+    // ================= INSERT =================
+
+    public void insert(Favorite favorite) {
+        executor.execute(() -> {
+            FavoriteEntity entity = mapToEntity(favorite);
+            database.favoriteDao().insert(entity);
+        });
     }
 
-    /**
-     * Lấy tất cả mục đã yêu thích của User (Favorite snapshot)
-     */
-    public void getFavoriteItems(String userId, FavoriteCallback<List<Favorite>> callback) {
-        executorService.execute(() -> {
-            try {
-                List<Favorite> favorites = localDataSource.getUserFavorites(userId);
-                mainHandler.post(() -> callback.onSuccess(favorites));
-            } catch (Exception e) {
-                Log.e(TAG, "Error getting favorites", e);
-                mainHandler.post(() -> callback.onError(e.getMessage()));
+    // ================= SYNC CHECK (IMPORTANT) =================
+
+    public boolean isFavoritedSync(String userId, String targetId, String targetType) {
+        return database.favoriteDao()
+                .isFavorited(userId, targetId, targetType);
+    }
+
+    // ================= ASYNC CHECK =================
+
+    public void isFavorited(String userId,
+                            String targetId,
+                            String targetType,
+                            Callback<Boolean> callback) {
+
+        executor.execute(() -> {
+            boolean result = database.favoriteDao()
+                    .isFavorited(userId, targetId, targetType);
+
+            postResult(callback, result);
+        });
+    }
+
+    // ================= TOGGLE (OPTIMIZED) =================
+
+    public void toggleFavorite(String userId,
+                               String targetId,
+                               String targetType,
+                               Callback<Boolean> callback) {
+
+        executor.execute(() -> {
+
+            boolean isFav = database.favoriteDao()
+                    .isFavorited(userId, targetId, targetType);
+
+            if (isFav) {
+                database.favoriteDao()
+                        .deleteToggle(userId, targetId, targetType);
+
+                postResult(callback, false);
+            } else {
+                FavoriteEntity entity = new FavoriteEntity();
+                entity.setFavoriteId(userId + "_" + targetId + "_" + targetType);
+                entity.setUserId(userId);
+                entity.setTargetId(targetId);
+                entity.setTargetType(targetType);
+                entity.setSynced(false);
+                entity.setCreatedAt(System.currentTimeMillis());
+
+                database.favoriteDao().insert(entity);
+
+                postResult(callback, true);
             }
         });
     }
 
-    /**
-     * Kiểm tra trạng thái yêu thích (Sync)
-     */
-    public boolean isFavoritedSync(String userId, String placeId) {
-        return localDataSource.isFavorited(userId, placeId);
-    }
+    // ================= COUNT =================
 
-    /**
-     * Kiểm tra trạng thái yêu thích của một PlaceId bất kỳ
-     */
-    public void isFavorited(String userId, String placeId, FavoriteCallback<Boolean> callback) {
-        executorService.execute(() -> {
-            boolean isFav = localDataSource.isFavorited(userId, placeId);
-            mainHandler.post(() -> callback.onSuccess(isFav));
+    public void countByTarget(String targetId,
+                              String targetType,
+                              Callback<Integer> callback) {
+
+        executor.execute(() -> {
+            int count = database.favoriteDao()
+                    .countByTarget(targetId, targetType);
+
+            postResult(callback, count);
         });
     }
 
-    /**
-     * Toggle trạng thái yêu thích cho Place
-     */
-    public void toggleFavorite(String userId, Place place, FavoriteCallback<Boolean> callback) {
-        executorService.execute(() -> {
-            try {
-                boolean currentlyFavorited = localDataSource.isFavorited(userId, place.getId());
-                boolean success;
-                
-                if (currentlyFavorited) {
-                    localDataSource.removeFavorite(userId, place.getId());
-                    success = localDataSource.recordEvent(userId, place.getId(), -3); 
-                } else {
-                    Favorite fav = Favorite.fromPlace(userId, place);
-                    localDataSource.addFavorite(fav);
-                    success = localDataSource.recordEvent(userId, place.getId(), 3);
-                }
-                
-                if (success) {
-                    boolean newState = localDataSource.isFavorited(userId, place.getId());
-                    mainHandler.post(() -> callback.onSuccess(newState));
-                } else {
-                    mainHandler.post(() -> callback.onError("Không thể cập nhật trạng thái yêu thích"));
-                }
-            } catch (Exception e) {
-                Log.e(TAG, "Toggle error", e);
-                mainHandler.post(() -> callback.onError(e.getMessage()));
+    public void countByUser(String userId,
+                            Callback<Integer> callback) {
+
+        executor.execute(() -> {
+            int count = database.favoriteDao()
+                    .countByUser(userId);
+
+            postResult(callback, count);
+        });
+    }
+
+    // ================= LIST =================
+
+    public void getFavoritesByUser(String userId,
+                                   Callback<List<Favorite>> callback) {
+
+        executor.execute(() -> {
+
+            List<FavoriteEntity> entities =
+                    database.favoriteDao().getFavoritesByUser(userId);
+
+            List<Favorite> result = new ArrayList<>();
+
+            for (FavoriteEntity e : entities) {
+                result.add(mapToDomain(e));
             }
+
+            postResult(callback, result);
         });
     }
 
-    public void shutdown() {
-        if (!executorService.isShutdown()) {
-            executorService.shutdown();
-        }
+    public void getFavoritesByType(String userId,
+                                   String targetType,
+                                   Callback<List<Favorite>> callback) {
+
+        executor.execute(() -> {
+
+            List<FavoriteEntity> entities =
+                    database.favoriteDao().getFavoritesByType(userId, targetType);
+
+            List<Favorite> result = new ArrayList<>();
+
+            for (FavoriteEntity e : entities) {
+                result.add(mapToDomain(e));
+            }
+
+            postResult(callback, result);
+        });
+    }
+
+    // ================= DELETE =================
+
+    public void deleteById(String favoriteId) {
+        executor.execute(() ->
+                database.favoriteDao().deleteById(favoriteId)
+        );
+    }
+
+    public void deleteToggle(String userId,
+                             String targetId,
+                             String targetType) {
+
+        executor.execute(() ->
+                database.favoriteDao()
+                        .deleteToggle(userId, targetId, targetType)
+        );
+    }
+
+    public void clearUserFavorites(String userId) {
+        executor.execute(() ->
+                database.favoriteDao().clearUserFavorites(userId)
+        );
+    }
+
+    // ================= MAPPERS =================
+
+    private FavoriteEntity mapToEntity(Favorite f) {
+        FavoriteEntity e = new FavoriteEntity();
+        e.setFavoriteId(f.getFavoriteId());
+        e.setUserId(f.getUserId());
+        e.setTargetId(f.getTargetId());
+        e.setTargetType(f.getTargetTypeString());
+        e.setSynced(f.isSynced());
+        e.setCreatedAt(f.getCreatedAt());
+        return e;
+    }
+
+    private Favorite mapToDomain(FavoriteEntity e) {
+        Favorite f = new Favorite();
+        f.setFavoriteId(e.getFavoriteId());
+        f.setUserId(e.getUserId());
+        f.setTargetId(e.getTargetId());
+        f.setTargetType(Favorite.TargetType.fromString(e.getTargetType()));
+        f.setSynced(e.isSynced());
+        f.setCreatedAt(e.getCreatedAt());
+        return f;
+    }
+
+    // ================= MAIN THREAD HELPER =================
+
+    private <T> void postResult(Callback<T> callback, T data) {
+        mainHandler.post(() -> {
+            if (callback != null) callback.onResult(data);
+        });
+    }
+
+    // ================= CALLBACK =================
+
+    public interface Callback<T> {
+        void onResult(T result);
     }
 }

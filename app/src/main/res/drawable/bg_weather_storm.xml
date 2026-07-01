@@ -2,10 +2,10 @@
 
     <!-- Gradient bão: tím đậm + xanh đen + xám -->
     <gradient
-        android:startColor="#2C3E50"
-        android:centerColor="#28243A"
-        android:endColor="#0F2027"
-        android:angle="45"/>
+        android:startColor="#1B153A"
+        android:centerColor="#352F4E"
+        android:endColor="#3B444D"
+        android:angle="135"/>
 
     <!-- Bo góc nhẹ -->
     <corners android:radius="12dp"/>

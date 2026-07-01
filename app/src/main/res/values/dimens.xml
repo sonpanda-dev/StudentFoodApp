@@ -5,4 +5,32 @@
     <dimen name="nav_header_vertical_spacing">8dp</dimen>
     <dimen name="nav_header_height">176dp</dimen>
     <dimen name="fab_margin">16dp</dimen>
+
+    <!-- ===== BUTTON DIMENSIONS (chuẩn hóa toàn app) ===== -->
+    <!-- Chiều cao nút chính (Login, Register, Confirm, Save...) -->
+    <dimen name="btn_height_primary">45dp</dimen>
+    <!-- Chiều cao nút phụ (Cancel, Reset, Deny...) -->
+    <dimen name="btn_height_secondary">50dp</dimen>
+    <!-- Chiều cao nút nhỏ (trong dialog, bottom sheet nhỏ) -->
+    <dimen name="btn_height_small">44dp</dimen>
+    <!-- Chiều cao chip filter (price, rating...) -->
+    <dimen name="btn_height_chip">40dp</dimen>
+    <!-- Corner radius nút -->
+    <dimen name="btn_corner_radius">14dp</dimen>
+
+    <!-- ===== TEXT SIZE (chuẩn hóa toàn app) ===== -->
+    <!-- Chữ trong nút chính -->
+    <dimen name="btn_text_size">15sp</dimen>
+    <!-- Chữ trong chip filter nhỏ -->
+    <dimen name="chip_text_size">13sp</dimen>
+    <!-- Chữ trong input field -->
+    <dimen name="input_text_size">15sp</dimen>
+    <!-- Chữ tiêu đề màn hình (Login, Register...) -->
+    <dimen name="title_text_size">35sp</dimen>
+    <!-- Chữ tiêu đề section -->
+    <dimen name="section_title_text_size">20sp</dimen>
+    <!-- Chữ body thông thường -->
+    <dimen name="body_text_size">14sp</dimen>
+    <!-- Chữ nhỏ (hint, caption, footer) -->
+    <dimen name="caption_text_size">12sp</dimen>
 </resources>

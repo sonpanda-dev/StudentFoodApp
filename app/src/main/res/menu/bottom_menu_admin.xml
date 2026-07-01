@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item
+        android:id="@+id/nav_home"
+        android:icon="@drawable/ic_home"
+        android:title="action_home"/>
+
+    <item
+        android:id="@+id/nav_admin_claims"
+        android:icon="@drawable/ic_policy"
+        android:title="@string/action_admin"/>
+
+    <item
+        android:id="@+id/nav_community"
+        android:icon="@drawable/ic_community"
+        android:title="action_community"/>
+
+    <item
+        android:id="@+id/nav_user"
+        android:icon="@drawable/ic_user"
+        android:title="action_user"/>
+
+</menu>

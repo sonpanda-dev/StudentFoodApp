@@ -65,8 +65,8 @@ public class ReviewAdapter extends RecyclerView.Adapter<ReviewAdapter.ReviewView
         // 2. Avatar
         Glide.with(holder.itemView.getContext())
                 .load(r.getUserAvatar())
-                .placeholder(R.drawable.ic_person)
-                .error(R.drawable.ic_person) // Fix nếu link ảnh lỗi
+                .placeholder(R.drawable.ic_user)
+                .error(R.drawable.ic_user) // Fix nếu link ảnh lỗi
                 .circleCrop()
                 .into(holder.imgAvatar);
 

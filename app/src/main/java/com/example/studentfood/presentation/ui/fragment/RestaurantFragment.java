@@ -1,6 +1,5 @@
 package com.example.studentfood.presentation.ui.fragment;
 
-import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
@@ -9,23 +8,26 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
-import androidx.recyclerview.widget.RecyclerView;
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
+import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.example.studentfood.R;
-import com.example.studentfood.presentation.ui.adapter.PlaceAdapter;
-import com.example.studentfood.presentation.ui.component.RestaurantComponent;
-import com.example.studentfood.presentation.ui.component.HomeBannerComponent;
-import com.example.studentfood.presentation.ui.component.CategoryComponent;
+import com.example.studentfood.databinding.FragmentHomePlaceBinding;
+import com.example.studentfood.domain.model.Place;
+import com.example.studentfood.presentation.ui.adapter.restaurant.RestaurantItem;
+import com.example.studentfood.presentation.ui.adapter.restaurant.RestaurantMultiAdapter;
 import com.example.studentfood.presentation.ui.component.WeatherComponent;
 import com.example.studentfood.presentation.viewmodel.HomeViewModel;
 import com.example.studentfood.presentation.viewmodel.HybridRestaurantViewModel;
 import com.example.studentfood.presentation.viewmodel.LocationViewModel;
-import com.example.studentfood.data.remote.repository.WeatherProvider;
+import com.example.studentfood.presentation.viewmodel.SpendingViewModel;
+import com.example.studentfood.presentation.viewmodel.UserViewModel;
+import com.example.studentfood.data.repository.WeatherProvider;
 import com.example.studentfood.data.manager.LocationManager;
-import com.facebook.shimmer.ShimmerFrameLayout;
+import com.example.studentfood.utils.LoadingStateManager;
+import com.example.studentfood.utils.ViewStateUtils;
 
 import java.util.ArrayList;
+import java.util.List;
 
 /**
  * RestaurantFragment - Hiển thị thông tin nhà hàng
@@ -38,6 +40,9 @@ public class RestaurantFragment extends Fragment {
     private HomeViewModel homeViewModel;
     private HybridRestaurantViewModel hybridViewModel;
     private LocationViewModel locationViewModel;
+    private SpendingViewModel spendingViewModel;
+    private UserViewModel userViewModel;
+    private LoadingStateManager loadingStateManager;
     
     // WeatherProvider - Single Source of Truth cho weather data
     private WeatherProvider weatherProvider;
@@ -46,26 +51,27 @@ public class RestaurantFragment extends Fragment {
     private LocationManager locationManager;
     
     // UI Components
-    private HomeBannerComponent bannerComponent;
-    private CategoryComponent categoryComponent;
+    private FragmentHomePlaceBinding binding;
     private WeatherComponent weatherComponent;
-    private RestaurantComponent topRestaurantComponent;
-    private RestaurantComponent nearbyRestaurantComponent;
-    private RestaurantComponent allRestaurantComponent;
+    private RestaurantMultiAdapter multiAdapter;
 
-    // Loading & Refresh UI
-    private SwipeRefreshLayout swipeRefreshRestaurant;
-    private ShimmerFrameLayout shimmerTop, shimmerNear, shimmerAll;
-    private RecyclerView rvTopRestaurants, rvNearRestaurants, rvRestaurants;
+    // Loading & Refresh UI - Removed as using ViewBinding
     
     // Location tracking
     private double currentLat = 0.0;
     private double currentLng = 0.0;
 
     public RestaurantFragment() {
-        super(R.layout.fragment_home_restaurant);
+        super(R.layout.fragment_home_place);
     }
 
+    /**
+     * Khởi tạo fragment và thiết lập các ViewModels dùng chung với Activity.
+     * Sử dụng requireActivity() để chia sẻ data với HomeFragment và các fragment khác.
+     * Khởi tạo WeatherProvider và LocationManager dưới dạng singleton.
+     * 
+     * @param savedInstanceState Bundle chứa trạng thái đã lưu (nếu có)
+     */
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -73,6 +79,9 @@ public class RestaurantFragment extends Fragment {
         homeViewModel = new ViewModelProvider(requireActivity()).get(HomeViewModel.class);
         hybridViewModel = new ViewModelProvider(requireActivity()).get(HybridRestaurantViewModel.class);
         locationViewModel = new ViewModelProvider(requireActivity()).get(LocationViewModel.class);
+        spendingViewModel = new ViewModelProvider(requireActivity()).get(SpendingViewModel.class);
+        userViewModel = new ViewModelProvider(requireActivity()).get(UserViewModel.class);
+        loadingStateManager = new ViewModelProvider(requireActivity()).get(LoadingStateManager.class);
         
         // Initialize WeatherProvider as singleton
         weatherProvider = WeatherProvider.getInstance();
@@ -81,9 +90,24 @@ public class RestaurantFragment extends Fragment {
         locationManager = LocationManager.getInstance(requireContext());
     }
 
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull android.view.LayoutInflater inflater, @Nullable android.view.ViewGroup container, @Nullable Bundle savedInstanceState) {
+        binding = FragmentHomePlaceBinding.inflate(inflater, container, false);
+        return binding.getRoot();
+    }
+
+    /**
+     * Khởi tạo view sau khi được tạo và thiết lập các observers.
+     * Khởi tạo UI components và bắt đầu quá trình load dữ liệu ban đầu.
+     * 
+     * @param view View của fragment được inflate từ layout
+     * @param savedInstanceState Bundle chứa trạng thái đã lưu (nếu có)
+     */
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        ViewStateUtils.disableViewStateSaving(binding.getRoot());
 
         initViews(view);
         observeViewModels();
@@ -94,294 +118,199 @@ public class RestaurantFragment extends Fragment {
         Log.d("RestaurantFragment", "RestaurantFragment initialized");
     }
 
+    // Flag để tránh load lại data nhiều lần
+    private boolean isDataInitialized = false;
+    private boolean isWeatherComponentInitialized = false;
+
     /**
-     * Consolidates initial data fetching (Location -> Weather -> Categories -> Restaurants)
+     * Gom nhóm việc tải dữ liệu ban đầu để tránh gọi API Overpass quá nhiều lần.
+     * Thực hiện theo thứ tự: Location → Weather → Categories → Restaurants.
+     * Sử dụng flag để tránh load lại data nhiều lần không cần thiết.
      */
     private void initializeData() {
+        // Tránh load lại data nếu đã được khởi tạo
+        if (isDataInitialized) {
+            Log.d("RestaurantFragment", "Data already initialized, skipping");
+            return;
+        }
         Log.d("RestaurantFragment", "initializeData called");
         
-        // 1. Load Categories
-        if (homeViewModel.getCategoriesLiveData().getValue() != null) {
-            categoryComponent.submitList(homeViewModel.getCategoriesLiveData().getValue());
-        } else {
-            homeViewModel.loadCategories();
-        }
+        // Categories are handled in HomeFragment - removed from this fragment
 
         // Get location and fetch data if available
         com.google.android.gms.maps.model.LatLng savedLocation = locationViewModel.getSelectedLatLng().getValue();
         if (savedLocation != null && savedLocation.latitude != 0 && savedLocation.longitude != 0) {
             currentLat = savedLocation.latitude;
             currentLng = savedLocation.longitude;
-            updateComponentsLocation();
+            multiAdapter.setUserLocation(currentLat, currentLng);
             
             // Check if HybridViewModel already has data, if not load it
             if (hybridViewModel.getAllRestaurants().getValue() == null || hybridViewModel.getAllRestaurants().getValue().isEmpty()) {
                 Log.d("RestaurantFragment", "Init: Loading restaurants from saved location");
                 hybridViewModel.updateUserLocation(currentLat, currentLng);
-                homeViewModel.getWeatherByLocation(currentLat, currentLng);
+                // Weather sẽ được update bởi HomeFragment/HomeViewModel khi location thay đổi
             }
         } else {
             // Wait for LocationViewModel to provide location via observeViewModels
             Log.d("RestaurantFragment", "Init: Waiting for GPS location observer");
         }
+        
+        isDataInitialized = true;
     }
 
     /**
-     * Khởi tạo các UI components
-     * Dùng NestedScrollView thay vì lòng các ScrollView
+     * Khởi tạo các UI components và thiết lập các listeners.
+     * @param view View chính của fragment chứa các UI components
      */
     private void initViews(View view) {
-        // Init Refresh & Shimmer Views
-        swipeRefreshRestaurant = view.findViewById(R.id.swipeRefreshRestaurant);
-        shimmerTop = view.findViewById(R.id.shimmerTop);
-        shimmerNear = view.findViewById(R.id.shimmerNear);
-        shimmerAll = view.findViewById(R.id.shimmerAll);
-        
-        rvTopRestaurants = view.findViewById(R.id.rvTopRestaurants);
-        rvNearRestaurants = view.findViewById(R.id.rvNearRestaurants);
-        rvRestaurants = view.findViewById(R.id.rvRestaurants);
-        
-        // Debug shimmer initialization
-        android.util.Log.d("RestaurantFragment", "=== INIT VIEWS ===");
-        android.util.Log.d("RestaurantFragment", "shimmerTop found: " + (shimmerTop != null));
-        android.util.Log.d("RestaurantFragment", "shimmerNear found: " + (shimmerNear != null));
-        android.util.Log.d("RestaurantFragment", "shimmerAll found: " + (shimmerAll != null));
-        android.util.Log.d("RestaurantFragment", "shimmerTop visibility: " + (shimmerTop != null ? shimmerTop.getVisibility() : "null"));
-        android.util.Log.d("RestaurantFragment", "shimmerNear visibility: " + (shimmerNear != null ? shimmerNear.getVisibility() : "null"));
-        android.util.Log.d("RestaurantFragment", "shimmerAll visibility: " + (shimmerAll != null ? shimmerAll.getVisibility() : "null"));
-        
-        // Force start shimmer to test visibility
-        if (shimmerTop != null) {
-            shimmerTop.setVisibility(View.VISIBLE);
-            shimmerTop.startShimmer();
-            android.util.Log.d("RestaurantFragment", "FORCE: shimmerTop set to VISIBLE and started");
-        }
-        if (shimmerNear != null) {
-            shimmerNear.setVisibility(View.VISIBLE);
-            shimmerNear.startShimmer();
-            android.util.Log.d("RestaurantFragment", "FORCE: shimmerNear set to VISIBLE and started");
-        }
-        if (shimmerAll != null) {
-            shimmerAll.setVisibility(View.VISIBLE);
-            shimmerAll.startShimmer();
-            android.util.Log.d("RestaurantFragment", "FORCE: shimmerAll set to VISIBLE and started");
-        }
+        setupRecyclerView();
 
         // Setup SwipeRefresh
-        swipeRefreshRestaurant.setOnRefreshListener(this::fetchData);
+        binding.swipeRefresh.setOnRefreshListener(this::fetchData);
 
-        // Banner Component - ViewPager2 cho quảng cáo
-        bannerComponent = new HomeBannerComponent(view);
-        bannerComponent.init();
-
-        // Category Component - RecyclerView cho danh mục
-        categoryComponent = new CategoryComponent(view);
-        categoryComponent.init();
-        
-        // Setup category click listener
-        categoryComponent.setOnCategoryClickListener(category -> {
-            Intent intent = new Intent(requireContext(), com.example.studentfood.presentation.ui.activity.CategoryActivity.class);
-            intent.putExtra("category_id", category.getCategoryId());
-            intent.putExtra("category_name", category.getCategoryName());
-            intent.putExtra("user_lat", currentLat);
-            intent.putExtra("user_lng", currentLng);
-            startActivity(intent);
-        });
-
-        // Weather Component - initialized in observeViewModels like HomeFragment
-
-        // Restaurant Components - Các RecyclerView cho nhà hàng
-        topRestaurantComponent = new RestaurantComponent(view, R.id.rvTopRestaurants);
-        nearbyRestaurantComponent = new RestaurantComponent(view, R.id.rvNearRestaurants);
-        allRestaurantComponent = new RestaurantComponent(view, R.id.rvRestaurants);
-
-        // Khởi tạo all components với data rỗng để tránh null pointer
-        topRestaurantComponent.init(new ArrayList<>(), PlaceAdapter.TYPE_HORIZONTAL);
-        nearbyRestaurantComponent.init(new ArrayList<>(), PlaceAdapter.TYPE_HORIZONTAL);
-        allRestaurantComponent.init(new ArrayList<>(), PlaceAdapter.TYPE_VERTICAL);
-        
-        // Hiển thị shimmer khi chưa có GPS - chờ location từ HomeFragment
-        toggleLoading(true);
+        // Hiển thị loading ban đầu
+        updateUI();
     }
 
+    private void setupRecyclerView() {
+        multiAdapter = new RestaurantMultiAdapter(requireContext());
+        multiAdapter.setOnPlaceClickListener(place -> {
+            // Handle place click
+        });
+        binding.rvPlace.setLayoutManager(new LinearLayoutManager(requireContext()));
+        binding.rvPlace.setAdapter(multiAdapter);
+        binding.rvPlace.setHasFixedSize(false);
+
+        // Kết nối với MainActivity để ẩn/hiện BottomNav khi cuộn
+        if (requireActivity() instanceof com.example.studentfood.presentation.ui.activity.MainActivity) {
+            ((com.example.studentfood.presentation.ui.activity.MainActivity) requireActivity())
+                .attachBottomNavToRecyclerView(binding.rvPlace);
+        }
+    }
+    
+
     /**
-     * Observe các LiveData ViewModels
-     * Tất cả data đều load từ shared ViewModels
+     * Theo dõi các LiveData từ ViewModels và cập nhật UI tương ứng.
      */
     private void observeViewModels() {
-        // Observe loading state from HybridViewModel
-        hybridViewModel.getIsLoadingLiveData().observe(getViewLifecycleOwner(), this::toggleLoading);
-        
-        // Observe restaurants data - ẩn shimmer khi có data thực tế
-        hybridViewModel.getAllRestaurants().observe(getViewLifecycleOwner(), restaurants -> {
-            android.util.Log.d("RestaurantFragment", "=== ALL RESTAURANTS OBSERVER ===");
-            android.util.Log.d("RestaurantFragment", "Restaurants size: " + (restaurants != null ? restaurants.size() : "null"));
-            android.util.Log.d("RestaurantFragment", "Is loading currently: " + hybridViewModel.getIsLoadingLiveData().getValue());
-            
-            if (restaurants != null && !restaurants.isEmpty()) {
-                // Có data thực tế từ GPS - ẩn shimmer
-                android.util.Log.d("RestaurantFragment", "Data received, stopping shimmer");
-                toggleLoading(false);
-            } else {
-                android.util.Log.d("RestaurantFragment", "No data yet, keeping shimmer");
+        hybridViewModel.getIsLoadingLiveData().observe(getViewLifecycleOwner(), isLoading -> {
+            if (binding != null && isLoading != null && !isLoading) {
+                binding.swipeRefresh.setRefreshing(false);
             }
+            updateUI();
         });
-
-        // WeatherComponent setup - Observe HomeViewModel.getWeatherLiveData()
-        weatherComponent = new WeatherComponent(requireContext(), requireView(), getViewLifecycleOwner(), homeViewModel);
         
-        // Observe location changes from LocationViewModel
+        hybridViewModel.getTopRatedRestaurants().observe(getViewLifecycleOwner(), restaurants -> updateUI());
+        hybridViewModel.getRestaurantsLiveData().observe(getViewLifecycleOwner(), restaurants -> updateUI());
+        hybridViewModel.getAllRestaurants().observe(getViewLifecycleOwner(), restaurants -> updateUI());
+
+        if (!isWeatherComponentInitialized) {
+            weatherComponent = new WeatherComponent(requireContext(), requireView(), getViewLifecycleOwner(), homeViewModel, this);
+            isWeatherComponentInitialized = true;
+        }
+        
         locationViewModel.getSelectedLatLng().observe(getViewLifecycleOwner(), latLng -> {
             if (latLng != null && latLng.latitude != 0 && latLng.longitude != 0) {
                 currentLat = latLng.latitude;
                 currentLng = latLng.longitude;
-                updateComponentsLocation();
+                multiAdapter.setUserLocation(currentLat, currentLng);
                 
-                // Refresh data when location changes significantly
                 Boolean significant = locationViewModel.getLocationChangedSignificantly().getValue();
                 if (significant != null && significant) {
-                    Log.d("RestaurantFragment", "Significant location change detected, refreshing OSM data and weather");
                     hybridViewModel.updateUserLocation(currentLat, currentLng);
-                    homeViewModel.getWeatherByLocation(currentLat, currentLng);
                 } else if (hybridViewModel.getAllRestaurants().getValue() == null || hybridViewModel.getAllRestaurants().getValue().isEmpty()) {
-                    // Initial load if no data exists yet
-                    Log.d("RestaurantFragment", "Initial location received, fetching data");
                     hybridViewModel.updateUserLocation(currentLat, currentLng);
-                    homeViewModel.getWeatherByLocation(currentLat, currentLng);
                 }
             }
         });
         
-        // Observe categories data
-        homeViewModel.getCategoriesLiveData().observe(getViewLifecycleOwner(), categories -> {
-            if (categories != null && categoryComponent != null) {
-                categoryComponent.submitList(categories);
-            }
-        });
-
-        // Observe top restaurants from HybridViewModel
-        hybridViewModel.getTopRatedRestaurants().observe(getViewLifecycleOwner(), restaurants -> {
-            Log.d("RestaurantFragment", "DEBUG: Top restaurants observer fired. Size: " + (restaurants != null ? restaurants.size() : "null"));
-            if (restaurants != null && !restaurants.isEmpty()) {
-                if (topRestaurantComponent != null) {
-                    topRestaurantComponent.updateData(restaurants);
-                }
-            } else {
-                Log.w("RestaurantFragment", "Top restaurants data is empty or null - Waiting for OSM API");
-            }
-        });
-
-        // Observe nearby restaurants from HybridViewModel
-        hybridViewModel.getRestaurantsLiveData().observe(getViewLifecycleOwner(), restaurants -> {
-            Log.d("RestaurantFragment", "DEBUG: Nearby restaurants observer fired. Size: " + (restaurants != null ? restaurants.size() : "null"));
-            if (restaurants != null && !restaurants.isEmpty()) {
-                if (nearbyRestaurantComponent != null) {
-                    nearbyRestaurantComponent.updateData(restaurants);
-                }
-            } else {
-                Log.w("RestaurantFragment", "Nearby restaurants data is empty or null - Waiting for OSM API");
-            }
-        });
-
-        // Observe all restaurants from HybridViewModel
-        hybridViewModel.getAllRestaurants().observe(getViewLifecycleOwner(), restaurants -> {
-            Log.d("RestaurantFragment", "DEBUG: All restaurants observer fired. Size: " + (restaurants != null ? restaurants.size() : "null"));
-            if (restaurants != null && !restaurants.isEmpty()) {
-                if (allRestaurantComponent != null) {
-                    allRestaurantComponent.updateData(restaurants);
-                }
-            } else {
-                Log.w("RestaurantFragment", "All restaurants data is empty or null - Waiting for OSM API");
-            }
-        });
-        
-        // Error handling
         hybridViewModel.getErrorMessageLiveData().observe(getViewLifecycleOwner(), msg -> {
-            if (msg != null && !msg.isEmpty()) {
-                Log.e("RestaurantFragment", "HybridViewModel Error: " + msg);
-            }
+            if (msg != null && !msg.isEmpty()) Log.e("RestaurantFragment", "Error: " + msg);
+        });
+
+        userViewModel.getCurrentUser().observe(getViewLifecycleOwner(), user -> {
+            if (user != null) spendingViewModel.loadSpendingData(user.getUserId());
         });
     }
 
-    /**
-     * Logic handle loading state
-     */
-    private void toggleLoading(boolean isLoading) {
-        android.util.Log.d("RestaurantFragment", "=== TOGGLE LOADING: " + isLoading + " ===");
-        android.util.Log.d("RestaurantFragment", "shimmerTop null: " + (shimmerTop == null));
-        android.util.Log.d("RestaurantFragment", "shimmerNear null: " + (shimmerNear == null));
-        android.util.Log.d("RestaurantFragment", "shimmerAll null: " + (shimmerAll == null));
-        
-        if (isLoading) {
-            android.util.Log.d("RestaurantFragment", "STARTING SHIMMER");
-            shimmerTop.startShimmer();
-            shimmerNear.startShimmer();
-            shimmerAll.startShimmer();
-            
-            shimmerTop.setVisibility(View.VISIBLE);
-            shimmerNear.setVisibility(View.VISIBLE);
-            shimmerAll.setVisibility(View.VISIBLE);
-            
-            rvTopRestaurants.setVisibility(View.GONE);
-            rvNearRestaurants.setVisibility(View.GONE);
-            rvRestaurants.setVisibility(View.GONE);
+    private void updateUI() {
+        if (binding == null || multiAdapter == null) return;
+        List<RestaurantItem> items = new ArrayList<>();
+        boolean isLoading = Boolean.TRUE.equals(hybridViewModel.getIsLoadingLiveData().getValue());
+
+        List<Place> topRated = hybridViewModel.getTopRatedRestaurants().getValue();
+        List<Place> nearby = hybridViewModel.getRestaurantsLiveData().getValue();
+        List<Place> all = hybridViewModel.getAllRestaurants().getValue();
+
+        if (isLoading && (topRated == null || topRated.isEmpty()) && (nearby == null || nearby.isEmpty()) && (all == null || all.isEmpty())) {
+            // Initial loading state
+            addShimmerSection(items, "Top nhà hàng", true);
+            addShimmerSection(items, "Nhà hàng gần bạn", true);
+            addShimmerSection(items, "Tất cả nhà hàng", false);
+            multiAdapter.setItems(items);
+            return;
+        }
+
+        // 1. Top Rated Section -> Horizontal
+        if (topRated != null && !topRated.isEmpty()) {
+            items.add(new RestaurantItem(RestaurantItem.Type.HORIZONTAL_LIST, topRated, "Top nhà hàng"));
+        } else if (isLoading) {
+            List<Place> dummy = new ArrayList<>();
+            dummy.add(null); // Signal for shimmer
+            items.add(new RestaurantItem(RestaurantItem.Type.HORIZONTAL_LIST, dummy, "Top nhà hàng"));
+        }
+
+        // 2. Nearby Section -> Horizontal
+        if (nearby != null && !nearby.isEmpty()) {
+            items.add(new RestaurantItem(RestaurantItem.Type.HORIZONTAL_LIST, nearby, "Nhà hàng gần bạn"));
+        } else if (isLoading) {
+            List<Place> dummy = new ArrayList<>();
+            dummy.add(null); // Signal for shimmer
+            items.add(new RestaurantItem(RestaurantItem.Type.HORIZONTAL_LIST, dummy, "Nhà hàng gần bạn"));
+        }
+
+        // 3. All Restaurants Section -> Vertical
+        if (all != null && !all.isEmpty()) {
+            items.add(new RestaurantItem(RestaurantItem.Type.VERTICAL_LIST, all, "Tất cả nhà hàng"));
+        } else if (isLoading) {
+            List<Place> dummy = new ArrayList<>();
+            dummy.add(null); // Signal for shimmer
+            items.add(new RestaurantItem(RestaurantItem.Type.VERTICAL_LIST, dummy, "Tất cả nhà hàng"));
+        } else if (items.isEmpty()) {
+            items.add(new RestaurantItem(RestaurantItem.Type.EMPTY_STATE, null, "Không tìm thấy nhà hàng nào quanh đây"));
+        }
+
+        multiAdapter.setItems(items);
+    }
+
+    private void addShimmerSection(List<RestaurantItem> items, String title, boolean isHorizontal) {
+        if (!isHorizontal) {
+            List<Place> dummy = new ArrayList<>();
+            dummy.add(null);
+            items.add(new RestaurantItem(RestaurantItem.Type.VERTICAL_LIST, dummy, title));
         } else {
-            android.util.Log.d("RestaurantFragment", "STOPPING SHIMMER");
-            shimmerTop.stopShimmer();
-            shimmerNear.stopShimmer();
-            shimmerAll.stopShimmer();
-            
-            shimmerTop.setVisibility(View.GONE);
-            shimmerNear.setVisibility(View.GONE);
-            shimmerAll.setVisibility(View.GONE);
-            
-            rvTopRestaurants.setVisibility(View.VISIBLE);
-            rvNearRestaurants.setVisibility(View.VISIBLE);
-            rvRestaurants.setVisibility(View.VISIBLE);
-            
-            swipeRefreshRestaurant.setRefreshing(false);
+            List<Place> dummy = new ArrayList<>();
+            dummy.add(null);
+            items.add(new RestaurantItem(RestaurantItem.Type.HORIZONTAL_LIST, dummy, title));
         }
     }
 
     /**
-     * Hàm fetch data
+     * Thực hiện tải lại dữ liệu khi người dùng pull-to-refresh.
      */
     private void fetchData() {
-        Log.d("RestaurantFragment", "Manual refresh triggered");
-        // Ensure we have coordinates before refreshing
         if (currentLat != 0 && currentLng != 0) {
             hybridViewModel.updateUserLocation(currentLat, currentLng);
-            homeViewModel.getWeatherByLocation(currentLat, currentLng);
         } else {
-            // If no location yet, try to trigger from LocationViewModel
-            Log.w("RestaurantFragment", "No location available for manual refresh");
-            swipeRefreshRestaurant.setRefreshing(false);
-        }
-    }
-
-    /**
-     * Cập nhật location cho các components
-     */
-    private void updateComponentsLocation() {
-        Log.d("RestaurantFragment", "Updating components location: lat=" + currentLat + ", lng=" + currentLng);
-        if (topRestaurantComponent != null) {
-            topRestaurantComponent.setUserLocation(currentLat, currentLng);
-        }
-        if (nearbyRestaurantComponent != null) {
-            nearbyRestaurantComponent.setUserLocation(currentLat, currentLng);
-        }
-        if (allRestaurantComponent != null) {
-            allRestaurantComponent.setUserLocation(currentLat, currentLng);
+            binding.swipeRefresh.setRefreshing(false);
         }
     }
 
     @Override
     public void onDestroyView() {
+        isWeatherComponentInitialized = false;
         super.onDestroyView();
-        // Release resources
-        if (bannerComponent != null) {
-            bannerComponent.stop();
-        }
+        binding = null;
         Log.d("RestaurantFragment", "RestaurantFragment destroyed");
     }
 }

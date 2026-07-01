@@ -1,6 +1,6 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="24dp"
+    android:width="28dp"
     android:height="24dp"
     android:viewportWidth="122.88"
     android:viewportHeight="95.95">
@@ -14,9 +14,9 @@
           android:startY="0"
           android:endX="122.88"
           android:endY="95.95"
-          android:startColor="#5D00FF"
-          android:centerColor="#7FDFFF"
-          android:endColor="#5C00FF"/>
+          android:startColor="#008CFF"
+          android:centerColor="#00B0FF"
+          android:endColor="#00E1FF"/>
     </aapt:attr>
   </path>
 </vector>

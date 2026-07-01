@@ -21,8 +21,8 @@
             android:id="@+id/imgCreatePostAvatar"
             android:layout_width="38dp"
             android:layout_height="38dp"
-            android:src="@drawable/ic_person"
-            android:background="@drawable/bg_circle"
+            android:src="@drawable/ic_user"
+            android:background="@drawable/bg_gradient_border"
             android:scaleType="centerCrop"/>
 
         <TextView
@@ -34,7 +34,7 @@
             android:textColor="#AAAAAA"
             android:textSize="14sp"
             android:gravity="center_vertical"
-            android:background="@drawable/bg_search"
+            android:background="@drawable/bg_gradient_border"
             android:paddingHorizontal="12dp"/>
     </LinearLayout>
 

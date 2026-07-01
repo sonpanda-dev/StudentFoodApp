@@ -1,5 +1,6 @@
 package com.example.studentfood.presentation.ui.fragment;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -15,8 +16,9 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.studentfood.R;
 import com.example.studentfood.domain.model.Post;
 import com.example.studentfood.presentation.ui.adapter.community.PostAdapter;
+import com.example.studentfood.presentation.ui.bottomsheet.CommentBottomSheet;
+import com.example.studentfood.presentation.ui.bottomsheet.CreatePostBottomSheet;
 import com.example.studentfood.presentation.ui.component.RecyclerScrollComponent;
-import com.example.studentfood.presentation.ui.fragment.CommentBottomSheet_Enhanced;
 import com.example.studentfood.presentation.viewmodel.CommunityViewModel;
 
 public class PostFeedFragment extends Fragment {
@@ -32,7 +34,7 @@ public class PostFeedFragment extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
-        return inflater.inflate(R.layout.fragment_post_feed, container, false);
+        return inflater.inflate(R.layout.fragment_community_post, container, false);
     }
 
     @Override
@@ -77,7 +79,7 @@ public class PostFeedFragment extends Fragment {
             }
             @Override
             public void onCommentClick(Post post) {
-                CommentBottomSheet_Enhanced.newInstance(post)
+                CommentBottomSheet.newInstance(post)
                     .show(getChildFragmentManager(), "comments");
             }
             @Override
@@ -95,6 +97,15 @@ public class PostFeedFragment extends Fragment {
             }
             @Override
             public void onPostClick(Post post) {}
+
+            @Override
+            public void onAvatarClick(Post post) {
+                // Navigate to Chat when clicking avatar for quick contact
+                Intent intent = new Intent(requireContext(), com.example.studentfood.presentation.ui.activity.ChatDetailActivity.class);
+                intent.putExtra("USER_ID", post.getUserId());
+                intent.putExtra("USER_NAME", post.getUserName());
+                startActivity(intent);
+            }
         });
 
         viewModel.getPostsLiveData().observe(getViewLifecycleOwner(), posts -> {

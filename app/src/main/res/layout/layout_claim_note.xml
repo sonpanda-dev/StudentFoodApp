@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="20dp"
+    android:orientation="vertical">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Ghi chú thêm"
+        android:textColor="@color/black"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
+    <EditText
+        android:id="@+id/etNote"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_input_box"
+        android:gravity="top"
+        android:hint="Nhập ghi chú..."
+        android:inputType="textMultiLine"
+        android:minHeight="120dp"
+        android:padding="14dp"
+        android:textSize="14sp"
+        android:textColor="@color/black"
+        android:textColorHint="@color/gray_500"
+        android:importantForAutofill="no" />
+
+</LinearLayout>

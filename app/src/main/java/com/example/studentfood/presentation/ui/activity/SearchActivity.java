@@ -184,9 +184,8 @@ public class SearchActivity extends AppCompatActivity {
 
         // Mở CategoryActivity (hoặc màn hình kết quả tìm kiếm chung)
         android.content.Intent intent = new android.content.Intent(this, CategoryActivity.class);
-        intent.putExtra("category_name", query); // Truyền tên để làm tiêu đề
-        // Vì đây là tìm kiếm tự do, ta không có category_id cụ thể, 
-        // CategoryActivity sẽ lọc theo tên nếu ID trống (logic đã có trong CategoryActivity)
+        intent.putExtra("search_query", query);
+        intent.putExtra("category_name", "Tìm kiếm: " + query);
         startActivity(intent);
     }
 

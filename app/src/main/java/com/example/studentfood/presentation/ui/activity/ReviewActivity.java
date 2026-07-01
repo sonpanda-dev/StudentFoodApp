@@ -17,21 +17,24 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.example.studentfood.R;
-import com.example.studentfood.data.local.manager.UserManager;
+import com.example.studentfood.data.manager.UserManager;
 import com.example.studentfood.domain.model.Image;
 import com.example.studentfood.domain.model.Review;
+import com.example.studentfood.domain.model.Tag;
 import com.example.studentfood.domain.model.User;
 import com.example.studentfood.presentation.ui.adapter.ReviewAdapter;
 import com.example.studentfood.presentation.viewmodel.ReviewViewModel;
 import com.example.studentfood.utils.SharedPrefsHelper;
+import com.google.android.material.tabs.TabLayout;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -44,15 +47,13 @@ public class ReviewActivity extends AppCompatActivity {
     private ProgressBar pbLoading;
 
     private LinearLayout item1Star, item2Star, item3Star, item4Star, item5Star;
-    private TextView txtAvgRating, txtTotalReviewSummary;
+    private TextView txtAvgRating, txtTotalReviewSummary, txtEmpty;
     private RatingBar ratingBarSmall;
     private ProgressBar progress1, progress2, progress3, progress4, progress5;
     private TextView txtCount1, txtCount2, txtCount3, txtCount4, txtCount5;
     private TextView txtCount1Detail, txtCount2Detail, txtCount3Detail, txtCount4Detail, txtCount5Detail;
 
-    private LinearLayout tabAll, tabTop, tabImage;
-    private TextView txtAll, txtTop, txtImage;
-    private View lineAll, lineTop, lineImage;
+    private TabLayout tabLayoutReview;
 
     private ImageView imgUserAvatarHeader;
     private TextView tvWriteReviewHint;
@@ -65,6 +66,7 @@ public class ReviewActivity extends AppCompatActivity {
     // Biến tạm để giữ dữ liệu khi chọn ảnh không bị mất sao/chữ
     private float tempRating = 0;
     private String tempContent = "";
+    private List<Tag> tagList;
 
     // Launcher chọn ảnh
     private final ActivityResultLauncher<Intent> pickMediaLauncher = registerForActivityResult(
@@ -109,6 +111,21 @@ public class ReviewActivity extends AppCompatActivity {
         } else {
             Log.e("PANDA_ERROR", "Không tìm thấy ID!");
         }
+
+        tagList = new ArrayList<>();
+
+        tagList.add(new Tag("Ngon", "FOOD"));
+        tagList.add(new Tag("Tệ", "FOOD"));
+
+        tagList.add(new Tag("Rẻ", "PRICE"));
+        tagList.add(new Tag("Đắt", "PRICE"));
+
+        tagList.add(new Tag("Sạch sẽ", "SPACE"));
+        tagList.add(new Tag("Đông khách", "SPACE"));
+
+        tagList.add(new Tag("Phục vụ nhanh", "SERVICE"));
+        tagList.add(new Tag("Phục vụ chậm", "SERVICE"));
+        tagList.add(new Tag("Gần", "LOCATION"));
     }
 
     private void initViews() {
@@ -116,6 +133,7 @@ public class ReviewActivity extends AppCompatActivity {
         pbLoading = findViewById(R.id.pbLoading);
         txtAvgRating = findViewById(R.id.txtAvgRating);
         txtTotalReviewSummary = findViewById(R.id.txtTotalReviewSummary);
+        txtEmpty = findViewById(R.id.txtEmpty);
         ratingBarSmall = findViewById(R.id.ratingBarSmall);
         TextView txtTitle = findViewById(R.id.txtTitle);
         if (txtTitle != null) txtTitle.setText("Đánh giá");
@@ -149,18 +167,20 @@ public class ReviewActivity extends AppCompatActivity {
         item5Star = findViewById(R.id.item5Star);
 
         // Tabs
-        tabAll = findViewById(R.id.tabAll);
-        tabTop = findViewById(R.id.tabTop);
-        tabImage = findViewById(R.id.tabImage);
-        txtAll = findViewById(R.id.txtAll);
-        txtTop = findViewById(R.id.txtTop);
-        txtImage = findViewById(R.id.txtImage);
-        lineAll = findViewById(R.id.lineAll);
-        lineTop = findViewById(R.id.lineTop);
-        lineImage = findViewById(R.id.lineImage);
+        tabLayoutReview = findViewById(R.id.tabLayoutReview);
+        if (tabLayoutReview != null) {
+            tabLayoutReview.removeAllTabs();
+            tabLayoutReview.addTab(tabLayoutReview.newTab().setText("Tất cả"));
+            tabLayoutReview.addTab(tabLayoutReview.newTab().setText("Có hình ảnh"));
+            tabLayoutReview.addTab(tabLayoutReview.newTab().setText("Nhiều tương tác"));
+            
+            // Cấu hình lại mode nếu cần (vì layout_tabs đang để scrollable)
+            tabLayoutReview.setTabMode(TabLayout.MODE_FIXED);
+            tabLayoutReview.setTabGravity(TabLayout.GRAVITY_FILL);
+        }
 
-        imgUserAvatarHeader = findViewById(R.id.imgUserAvatarHeader);
-        tvWriteReviewHint = findViewById(R.id.tvWriteReviewHint);
+        imgUserAvatarHeader = findViewById(R.id.btnUserAvatar);
+        tvWriteReviewHint = findViewById(R.id.edtChatMessage);
 
         adapter = new ReviewAdapter(new ArrayList<>());
         rvReview.setLayoutManager(new LinearLayoutManager(this));
@@ -172,7 +192,12 @@ public class ReviewActivity extends AppCompatActivity {
             pbLoading.setVisibility(isLoading ? View.VISIBLE : View.GONE));
 
         viewModel.getReviews().observe(this, reviews -> {
-            if (reviews != null) adapter.setList(reviews);
+            if (reviews != null) {
+                adapter.setList(reviews);
+                if (txtEmpty != null) {
+                    txtEmpty.setVisibility(reviews.isEmpty() ? View.VISIBLE : View.GONE);
+                }
+            }
         });
 
         viewModel.getStarCounts().observe(this, this::updateRatingSummaryUI);
@@ -231,9 +256,21 @@ public class ReviewActivity extends AppCompatActivity {
         item5Star.setOnClickListener(v -> updateFilterStarUI(5));
 
         // Lọc theo Tab
-        tabAll.setOnClickListener(v -> { updateTabUI(0); viewModel.updateFilter(viewModel.selectedStar, 0); });
-        tabTop.setOnClickListener(v -> { updateTabUI(1); viewModel.updateFilter(viewModel.selectedStar, 1); });
-        tabImage.setOnClickListener(v -> { updateTabUI(2); viewModel.updateFilter(viewModel.selectedStar, 2); });
+        if (tabLayoutReview != null) {
+            tabLayoutReview.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+                @Override
+                public void onTabSelected(TabLayout.Tab tab) {
+                    int position = tab.getPosition();
+                    viewModel.updateFilter(viewModel.selectedStar, position);
+                }
+
+                @Override
+                public void onTabUnselected(TabLayout.Tab tab) {}
+
+                @Override
+                public void onTabReselected(TabLayout.Tab tab) {}
+            });
+        }
 
         tvWriteReviewHint.setOnClickListener(v -> {
             User currentUser = SharedPrefsHelper.getCurrentUser(this);
@@ -269,20 +306,9 @@ public class ReviewActivity extends AppCompatActivity {
         item5Star.setBackgroundResource(bg);
     }
 
-    private void updateTabUI(int index) {
-        int blue = ContextCompat.getColor(this, R.color.light_blue_400);
-        int gray = android.graphics.Color.parseColor("#757575");
-        lineAll.setVisibility(index == 0 ? View.VISIBLE : View.INVISIBLE);
-        lineTop.setVisibility(index == 1 ? View.VISIBLE : View.INVISIBLE);
-        lineImage.setVisibility(index == 2 ? View.VISIBLE : View.INVISIBLE);
-        txtAll.setTextColor(index == 0 ? blue : gray);
-        txtTop.setTextColor(index == 1 ? blue : gray);
-        txtImage.setTextColor(index == 2 ? blue : gray);
-    }
-
     private void showWriteReviewDialog() {
         BottomSheetDialog bottomSheetDialog = new BottomSheetDialog(this);
-        View view = getLayoutInflater().inflate(R.layout.layout_bottom_sheet_review, null);
+        View view = getLayoutInflater().inflate(R.layout.bs_review, null);
         bottomSheetDialog.setContentView(view);
 
         RatingBar rb = view.findViewById(R.id.rbWriteReview);
@@ -291,38 +317,78 @@ public class ReviewActivity extends AppCompatActivity {
         LinearLayout btnUpload = view.findViewById(R.id.btnUploadMedia);
         RecyclerView rvPreview = view.findViewById(R.id.rvMediaPreview);
         TextView txtMediaCount = view.findViewById(R.id.txtMediaCount);
-        com.google.android.material.chip.ChipGroup chipGroup = view.findViewById(R.id.chipGroupTags);
+        ChipGroup chipGroup = view.findViewById(R.id.chipGroupTags);
 
-        // Nạp lại dữ liệu cũ
+        // ====== SET DATA CŨ ======
         rb.setRating(tempRating);
         edt.setText(tempContent);
 
-        // Hiển thị preview ảnh/video
+        // ====== RENDER CHIP (QUAN TRỌNG - CHỈ 1 LẦN) ======
+        chipGroup.removeAllViews();
+
+        for (Tag tag : tagList) {
+            Chip chip = new Chip(this);
+            chip.setText(tag.getName());
+            chip.setCheckable(true);
+            chip.setTag(tag);
+
+            // 🔥 Chỉ chọn 1 trong cùng TYPE
+            chip.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (!isChecked) return;
+
+                Tag currentTag = (Tag) chip.getTag();
+
+                for (int i = 0; i < chipGroup.getChildCount(); i++) {
+                    Chip other = (Chip) chipGroup.getChildAt(i);
+                    Tag otherTag = (Tag) other.getTag();
+
+                    if (other != chip && otherTag.getType().equals(currentTag.getType())) {
+                        other.setChecked(false);
+                    }
+                }
+            });
+
+            chipGroup.addView(chip);
+        }
+
+        // ====== MEDIA PREVIEW ======
         if (!selectedMediaPaths.isEmpty()) {
             rvPreview.setVisibility(View.VISIBLE);
+
             int imgCount = 0, vidCount = 0;
             for (String path : selectedMediaPaths) {
                 if (path.contains("video")) vidCount++; else imgCount++;
             }
+
             rvPreview.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
+
             com.example.studentfood.presentation.ui.adapter.MediaPreviewAdapter previewAdapter =
-                    new com.example.studentfood.presentation.ui.adapter.MediaPreviewAdapter(selectedMediaPaths, position -> {
-                        selectedMediaPaths.remove(position);
-                        // Cập nhật lại UI trong BottomSheet mà không cần đóng/mở lại
-                        int updatedImgCount = 0, updatedVidCount = 0;
-                        for (String p : selectedMediaPaths) {
-                            if (p.contains("video")) updatedVidCount++; else updatedImgCount++;
-                        }
-                        txtMediaCount.setText("Tải ảnh/video (" + updatedImgCount + "/5 ảnh, " + updatedVidCount + "/1 video)");
-                        if (selectedMediaPaths.isEmpty()) rvPreview.setVisibility(View.GONE);
-                        
-                        RecyclerView.Adapter adapter = rvPreview.getAdapter();
-                        if (adapter != null) adapter.notifyDataSetChanged();
-                    });
+                    new com.example.studentfood.presentation.ui.adapter.MediaPreviewAdapter(
+                            selectedMediaPaths,
+                            position -> {
+                                selectedMediaPaths.remove(position);
+
+                                int updatedImg = 0, updatedVid = 0;
+                                for (String p : selectedMediaPaths) {
+                                    if (p.contains("video")) updatedVid++; else updatedImg++;
+                                }
+
+                                txtMediaCount.setText("Tải ảnh/video (" + updatedImg + "/5 ảnh, " + updatedVid + "/1 video)");
+
+                                if (selectedMediaPaths.isEmpty()) {
+                                    rvPreview.setVisibility(View.GONE);
+                                }
+
+                                RecyclerView.Adapter adapter = rvPreview.getAdapter();
+                                if (adapter != null) adapter.notifyDataSetChanged();
+                            }
+                    );
+
             rvPreview.setAdapter(previewAdapter);
             txtMediaCount.setText("Tải ảnh/video (" + imgCount + "/5 ảnh, " + vidCount + "/1 video)");
         }
 
+        // ====== UPLOAD ======
         btnUpload.setOnClickListener(v -> {
             tempRating = rb.getRating();
             tempContent = edt.getText().toString();
@@ -331,10 +397,12 @@ public class ReviewActivity extends AppCompatActivity {
             intent.setType("image/*, video/*");
             intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
             intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+
             pickMediaLauncher.launch(intent);
             bottomSheetDialog.dismiss();
         });
 
+        // ====== SUBMIT ======
         btnSubmit.setOnClickListener(v -> {
             float rating = rb.getRating();
             String content = edt.getText().toString().trim();
@@ -344,12 +412,20 @@ public class ReviewActivity extends AppCompatActivity {
                 return;
             }
 
-            // Lấy tag đã chọn
             StringBuilder tags = new StringBuilder();
+
             for (int i = 0; i < chipGroup.getChildCount(); i++) {
-                com.google.android.material.chip.Chip chip = (com.google.android.material.chip.Chip) chipGroup.getChildAt(i);
-                if (chip.isChecked()) {
-                    tags.append("#").append(chip.getText().toString().toLowerCase()).append(" ");
+                View child = chipGroup.getChildAt(i);
+
+                if (child instanceof Chip) {
+                    Chip chip = (Chip) child;
+
+                    if (chip.isChecked()) {
+                        Tag tag = (Tag) chip.getTag();
+                        tags.append("#")
+                                .append(tag.getName().toLowerCase())
+                                .append(" ");
+                    }
                 }
             }
 
@@ -407,10 +483,9 @@ public class ReviewActivity extends AppCompatActivity {
     private void updateHeaderAvatar() {
         User currentUser = SharedPrefsHelper.getCurrentUser(this);
         if (currentUser != null && imgUserAvatarHeader != null) {
-            String avatarSource = (currentUser.getAvatar() != null)
-                    ? currentUser.getAvatar().getImageValue()
-                    : "";
-            Glide.with(this).load(avatarSource).placeholder(R.drawable.ic_person).circleCrop().into(imgUserAvatarHeader);
+            String avatarSource = currentUser.getAvatarUrl();
+            Glide.with(this).load(avatarSource != null ? avatarSource : "")
+                    .placeholder(R.drawable.ic_user).circleCrop().into(imgUserAvatarHeader);
         }
     }
 

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/layoutButtons"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:padding="12dp"
+    android:weightSum="2"
+    android:background="@android:color/white"
+    android:elevation="8dp">
+
+    <TextView
+        android:id="@+id/btnReset"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/btn_height_primary"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="@string/btn_reset"
+        android:textColor="@android:color/black"
+        android:background="@drawable/bg_category"
+        android:layout_marginEnd="6dp"
+        android:textSize="@dimen/btn_text_size"
+        android:clickable="true"
+        android:focusable="true"
+        android:foreground="?attr/selectableItemBackground"/>
+
+    <TextView
+        android:id="@+id/btnConfirm"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/btn_height_primary"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="@string/btn_confirm"
+        android:textColor="@android:color/white"
+        android:background="@drawable/bg_btn_confirm"
+        android:layout_marginStart="6dp"
+        android:textSize="@dimen/btn_text_size"
+        android:clickable="true"
+        android:focusable="true"
+        android:foreground="?attr/selectableItemBackground"/>
+</LinearLayout>

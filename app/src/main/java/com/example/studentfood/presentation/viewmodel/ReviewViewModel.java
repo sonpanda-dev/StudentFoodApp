@@ -6,9 +6,9 @@ import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
-import com.example.studentfood.data.local.repository.ReviewRepository;
+import com.example.studentfood.data.repository.ReviewRepository;
 import com.example.studentfood.domain.model.Review;
-import java.util.ArrayList;
+
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -28,7 +28,7 @@ public class ReviewViewModel extends AndroidViewModel {
 
     public ReviewViewModel(@NonNull Application application) {
         super(application);
-        this.repository = new ReviewRepository(application);
+        this.repository = ReviewRepository.getInstance(application);
     }
 
     // --- Lệnh cho Repository làm việc ---
@@ -62,9 +62,9 @@ public class ReviewViewModel extends AndroidViewModel {
             try {
                 ReviewRepository.ReviewDataPackage data = repository.getReviewData(currentRestaurantId, selectedStar, selectedTab);
                 if (data != null) {
-                    reviews.postValue(data.filteredReviews);
+                    reviews.postValue(data.reviews);
                     starCounts.postValue(data.starCounts);
-                    ratingStats.postValue(new float[]{data.avgRating, data.totalCount});
+                    ratingStats.postValue(new float[]{data.averageRating, (float) data.totalCount});
                 }
             } catch (Exception e) {
                 android.util.Log.e("REVIEW_VM", "❌ Lỗi load Review: " + e.getMessage());

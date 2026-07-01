@@ -9,7 +9,7 @@ import android.widget.ImageView;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.studentfood.R;
-import com.example.studentfood.data.local.manager.UserManager;
+import com.example.studentfood.data.manager.UserManager;
 
 public class SplashActivity extends AppCompatActivity {
 
@@ -61,7 +61,9 @@ public class SplashActivity extends AppCompatActivity {
         //Chạy code sau một khoảng delay
         //Looper.getMainLooper() → đảm bảo chạy trên UI thread
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            if (com.example.studentfood.utils.SharedPrefsHelper.isLoggedIn(this)) {
+            if (com.example.studentfood.utils.SharedPrefsHelper.isFirstTimeLaunch(this)) {
+                startActivity(new Intent(SplashActivity.this, OnboardingActivity.class));
+            } else if (com.example.studentfood.utils.SharedPrefsHelper.isLoggedIn(this)) {
                 com.example.studentfood.domain.model.User savedUser =
                     com.example.studentfood.utils.SharedPrefsHelper.getCurrentUser(this);
                 if (savedUser != null) {
@@ -72,6 +74,6 @@ public class SplashActivity extends AppCompatActivity {
                 startActivity(new Intent(SplashActivity.this, LoginActivity.class));
             }
             finish();
-        }, 1500);
+        }, 2000);
     }
 }

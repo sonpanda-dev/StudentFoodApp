@@ -18,7 +18,6 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:paddingTop="8dp"
             android:paddingBottom="16dp"
             android:scrollbars="vertical"
             android:visibility="visible"
@@ -38,8 +37,7 @@
                 android:layout_width="120dp"
                 android:layout_height="120dp"
                 android:alpha="0.3"
-                android:src="@drawable/ic_notification"
-                app:tint="#9E9E9E" />
+                android:src="@drawable/ic_notification"/>
 
             <TextView
                 android:id="@+id/txtEmpty"
@@ -48,7 +46,7 @@
                 android:layout_marginTop="20dp"
                 android:gravity="center"
                 android:text="Chưa có thông báo nào"
-                android:textColor="#9E9E9E"
+                android:textColor="@color/gray_400"
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
@@ -58,7 +56,7 @@
                 android:layout_marginTop="8dp"
                 android:gravity="center"
                 android:text="Chúng tôi sẽ thông báo cho bạn\nkhi có tin mới từ Student Food!"
-                android:textColor="#BDBDBD"
+                android:textColor="@color/gray_300"
                 android:textSize="14sp" />
         </LinearLayout>
 

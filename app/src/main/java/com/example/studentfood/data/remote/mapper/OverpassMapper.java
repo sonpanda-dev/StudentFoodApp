@@ -4,47 +4,63 @@ import android.util.Log;
 import com.example.studentfood.data.remote.dto.OverpassElement;
 import com.example.studentfood.domain.model.Location;
 import com.example.studentfood.domain.model.Place;
-import java.util.ArrayList;
-import java.util.List;
+import com.google.gson.Gson;
 import java.util.Map;
 
 /**
  * OverpassMapper: Chịu trách nhiệm chuyển đổi DTO từ Overpass API sang Domain Model.
- * Giúp giải phóng logic cho Place.java và tuân thủ nguyên tắc Single Responsibility.
+ * Đã được chỉnh sửa để khớp hoàn toàn với cấu trúc model Place và Location.
  */
 public class OverpassMapper {
 
     private static final String TAG = "OverpassMapper";
+    private static final Gson gson = new Gson();
 
     public static Place fromOverpassElement(OverpassElement element) {
         if (element == null) return null;
 
         try {
             Place place = new Place();
-            String osmId = String.valueOf(element.getId());
-            place.setId("osm_" + osmId);
+            String osmId = "osm_" + element.getId();
+            place.setPlaceId(osmId);
+            
             Map<String, String> tags = element.getTags();
+            place.setOsmTags(tags);
+            if (tags != null) {
+                place.setOsmTagsJson(gson.toJson(tags));
+            }
 
             // 1. Resolve Name
-            place.setName(resolvePlaceName(element, tags));
+            place.setPlaceName(resolvePlaceName(tags));
 
             // 2. Map Location
             Location loc = new Location();
-            loc.setRefId(place.getId());
-            if (element.getLat() != null) {
-                loc.setLatitude(element.getLat());
-                loc.setLongitude(element.getLon());
-            } else if (element.getCenter() != null) {
-                loc.setLatitude(element.getCenter().getLat());
-                loc.setLongitude(element.getCenter().getLon());
-            } else {
-                // Critical fallback: if no coordinates, we can't show it on map/list
+            loc.setLocationId(osmId);
+            
+            Double lat = element.getLat();
+            Double lon = element.getLon();
+            
+            // Nếu lat/lon null, kiểm tra center (thường có đối với way/relation)
+            if (lat == null && element.getCenter() != null) {
+                lat = element.getCenter().getLat();
+                lon = element.getCenter().getLon();
+            }
+
+            if (lat == null || lon == null) {
+                Log.w(TAG, "Element missing coordinates: " + element.getId());
                 return null;
             }
-            loc.setAddress(element.getAddress() != null ? element.getAddress() : "Địa chỉ đang cập nhật");
-            place.setLocation(loc);
 
-            // 3. Map Type
+            loc.setLatitude(lat);
+            loc.setLongitude(lon);
+            loc.setAddress(resolveAddress(tags));
+            
+            place.setLat(lat);
+            place.setLon(lon);
+            place.setLocation(loc);
+            place.setLocationId(osmId);
+
+            // 3. Map Type (Khớp với Place.PlaceType enum)
             place.setType(mapOSMType(tags));
 
             // 4. Map Extra Data
@@ -53,18 +69,16 @@ public class OverpassMapper {
                 place.setPhone(tags.getOrDefault("phone", tags.get("contact:phone")));
                 place.setOpeningHours(tags.get("opening_hours"));
                 place.setWebsite(tags.getOrDefault("website", tags.get("contact:website")));
-                place.setFacebook(tags.get("contact:facebook"));
-
-                String pLevel = tags.get("price_level");
-                if (pLevel != null) {
-                    try {
-                        place.setPriceLevel(Integer.parseInt(pLevel));
-                    } catch (Exception ignored) {}
+                
+                // Sử dụng statusNote cho thông tin bổ sung nếu cần
+                if (tags.containsKey("price_level")) {
+                    place.setStatusNote("Mức giá: " + tags.get("price_level"));
                 }
             }
 
-            place.setSource(Place.DataSource.OSM);
-            place.setAmenities(extractAmenities(tags));
+            place.setSource(Place.Source.OSM);
+            place.setActive(true);
+            
             return place;
         } catch (Exception e) {
             Log.e(TAG, "Error mapping element: " + element.getId(), e);
@@ -72,28 +86,39 @@ public class OverpassMapper {
         }
     }
 
-    private static String resolvePlaceName(OverpassElement element, Map<String, String> tags) {
-        String name = element.getName();
-        if (isValid(name)) return name;
+    private static String resolvePlaceName(Map<String, String> tags) {
+        if (tags == null) return "Địa điểm không tên";
 
-        if (tags != null) {
-            // Priority list for names
-            if (isValid(tags.get("name:vi"))) return tags.get("name:vi");
-            if (isValid(tags.get("name:en"))) return tags.get("name:en");
-            if (isValid(tags.get("brand"))) return tags.get("brand");
-            if (isValid(tags.get("operator"))) return tags.get("operator");
-            if (isValid(tags.get("official_name"))) return tags.get("official_name");
+        // Thứ tự ưu tiên lấy tên
+        if (isValid(tags.get("name"))) return tags.get("name");
+        if (isValid(tags.get("name:vi"))) return tags.get("name:vi");
+        if (isValid(tags.get("name:en"))) return tags.get("name:en");
+        if (isValid(tags.get("brand"))) return tags.get("brand");
+        if (isValid(tags.get("operator"))) return tags.get("operator");
 
-            String shop = tags.get("shop");
-            if (isValid(shop)) return formatShop(shop);
+        String shop = tags.get("shop");
+        if (isValid(shop)) return formatShop(shop);
 
-            String amenity = tags.get("amenity");
-            if (isValid(amenity)) return formatAmenity(amenity);
-            
-            String cuisine = tags.get("cuisine");
-            if (isValid(cuisine)) return "Quán " + cuisine;
-        }
+        String amenity = tags.get("amenity");
+        if (isValid(amenity)) return formatAmenity(amenity);
+        
         return "Địa điểm gần đây";
+    }
+
+    private static String resolveAddress(Map<String, String> tags) {
+        if (tags == null) return "Địa chỉ đang cập nhật";
+        
+        if (isValid(tags.get("addr:full"))) return tags.get("addr:full");
+        
+        StringBuilder sb = new StringBuilder();
+        String houseNumber = tags.get("addr:housenumber");
+        String street = tags.get("addr:street");
+        
+        if (isValid(houseNumber)) sb.append(houseNumber).append(" ");
+        if (isValid(street)) sb.append(street);
+        
+        String result = sb.toString().trim();
+        return isValid(result) ? result : "Địa chỉ đang cập nhật";
     }
 
     private static boolean isValid(String s) {
@@ -105,7 +130,8 @@ public class OverpassMapper {
             case "restaurant": return "Nhà hàng";
             case "cafe": return "Quán cà phê";
             case "fast_food": return "Đồ ăn nhanh";
-            default: return "Địa điểm";
+            case "food_court": return "Khu ẩm thực";
+            default: return "Địa điểm ăn uống";
         }
     }
 
@@ -124,38 +150,27 @@ public class OverpassMapper {
         String amenity = safeLower(tags.get("amenity"));
         String shop = safeLower(tags.get("shop"));
         String cuisine = safeLower(tags.get("cuisine"));
-        String vending = safeLower(tags.get("vending"));
 
-        // 1. VENDING MACHINE
-        if ("vending_machine".equals(amenity) || "yes".equals(vending) || "vending_machine".equals(tags.get("vending"))) {
-            return Place.PlaceType.VENDING;
-        }
+        // 1. Máy bán hàng tự động
+        if ("vending_machine".equals(amenity)) return Place.PlaceType.VENDING;
 
-        // 2. MARKETS / SHOPPING
-        if (!shop.isEmpty()) {
-            if ("supermarket".equals(shop)) return Place.PlaceType.SUPERMARKET;
-            if ("convenience".equals(shop)) return Place.PlaceType.CONVENIENCE;
-            if (shop.matches("mall|department_store|grocery|marketplace|bakery|greengrocer|butcher")) {
-                return Place.PlaceType.MARKET;
-            }
-        }
-        if ("marketplace".equals(amenity)) return Place.PlaceType.MARKET;
+        // 2. Siêu thị & Cửa hàng
+        if ("supermarket".equals(shop)) return Place.PlaceType.SUPERMARKET;
+        if ("convenience".equals(shop)) return Place.PlaceType.CONVENIENCE;
+        if ("bakery".equals(shop) || "marketplace".equals(amenity)) return Place.PlaceType.MARKET;
 
-        // 3. CAFE & DRINKS
-        if ("cafe".equals(amenity) || "pub".equals(amenity) || "bar".equals(amenity) || "bistro".equals(amenity) ||
-            "ice_cream".equals(amenity) || "tea_shop".equals(amenity) ||
-            cuisineMatches(cuisine, "coffee|tea|juice|dessert|bubble_tea|milk_tea|drink")) {
+        // 3. Cafe & Đồ uống
+        if ("cafe".equals(amenity) || cuisineMatches(cuisine, "coffee|tea|bubble_tea|milk_tea")) {
             return Place.PlaceType.CAFE;
         }
 
-        // 4. FAST FOOD
-        if ("fast_food".equals(amenity) || "food_court".equals(amenity) || "canteen".equals(amenity) ||
-            cuisineMatches(cuisine, "burger|pizza|kebab|fried_chicken|street_food|local_food|noodle|rice|pho|bahn_mi")) {
+        // 4. Đồ ăn nhanh
+        if ("fast_food".equals(amenity) || cuisineMatches(cuisine, "burger|pizza|sandwich")) {
             return Place.PlaceType.FAST_FOOD;
         }
 
-        // 5. RESTAURANT
-        if ("restaurant".equals(amenity) || "diner".equals(amenity) || "food_court".equals(amenity)) {
+        // 5. Nhà hàng (Mặc định cho các loại hình ăn uống khác)
+        if ("restaurant".equals(amenity) || "food_court".equals(amenity) || !cuisine.isEmpty()) {
             return Place.PlaceType.RESTAURANT;
         }
 
@@ -172,17 +187,4 @@ public class OverpassMapper {
         }
         return false;
     }
-
-    private static List<String> extractAmenities(Map<String, String> tags) {
-        List<String> list = new ArrayList<>();
-        if (tags == null) return list;
-        if (isYes(tags.get("wifi"))) list.add("Wifi miễn phí");
-        if (isYes(tags.get("air_conditioning"))) list.add("Điều hòa");
-        if (isYes(tags.get("outdoor_seating"))) list.add("Chỗ ngồi ngoài trời");
-        if (isYes(tags.get("parking"))) list.add("Có chỗ đỗ xe");
-        if (isYes(tags.get("payment:momo"))) list.add("Ví MoMo");
-        return list;
-    }
-
-    private static boolean isYes(String val) { return "yes".equals(val) || "free".equals(val); }
 }

@@ -9,7 +9,7 @@
         android:id="@+id/imgUserAvatar"
         android:layout_width="36dp"
         android:layout_height="36dp"
-        android:src="@drawable/ic_person"
+        android:src="@drawable/ic_user"
         android:background="@drawable/bg_circle"
         android:scaleType="centerCrop"/>
 

@@ -59,31 +59,31 @@
         android:layout_gravity="end|bottom"
         android:layout_marginEnd="20dp"
         android:layout_marginBottom="90dp"
-        android:background="@drawable/bg_gradient_border_circle"
+        android:background="@drawable/bg_gradient_border"
         android:elevation="6dp"
         android:padding="12dp"
         android:src="@drawable/ic_my_location"
         app:tint="@color/light_blue_600" />
 
       <!-- NÚT XÁC NHẬN -->
-    <TextView
+    <com.google.android.material.button.MaterialButton
         android:id="@+id/btnConfirm"
         android:layout_width="match_parent"
-        android:layout_height="45dp"
+        android:layout_height="@dimen/btn_height_primary"
         android:layout_gravity="bottom"
-        android:layout_marginBottom="26dp"
         android:layout_marginTop="16dp"
+        android:layout_marginBottom="26dp"
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
-        android:background="@drawable/bg_shadow_blue_radius"
-        android:elevation="6dp"
-        android:text="Xác nhận vị trí"
+        android:text="@string/btn_confirm_location"
         android:textColor="#FFFFFF"
-        android:textSize="16sp"
+        android:textSize="@dimen/btn_text_size"
         android:textStyle="bold"
         android:gravity="center"
-        android:clickable="true"
-        android:focusable="true"
-        android:foreground="?attr/selectableItemBackground"/>
+        android:elevation="6dp"
+        android:background="@drawable/bg_btn_confirm_circle"
+        app:backgroundTint="@null"
+        app:rippleColor="#30FFFFFF"
+        app:cornerRadius="30dp"/>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

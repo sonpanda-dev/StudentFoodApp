@@ -7,7 +7,8 @@ import androidx.annotation.NonNull;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.MutableLiveData;
 
-import com.example.studentfood.data.remote.repository.SearchRepository;
+import com.example.studentfood.data.local.db.AppDatabase;
+import com.example.studentfood.data.repository.SearchHistoryRepository;
 import com.example.studentfood.domain.model.Category;
 import com.example.studentfood.domain.model.MenuItem;
 import com.example.studentfood.domain.model.SearchHistory;
@@ -18,7 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class SearchViewModel extends AndroidViewModel {
-    private final SearchRepository repository;
+    private final SearchHistoryRepository repository;
     // Dùng ExecutorService để quản lý luồng thay vì tạo Thread thủ công
     private final ExecutorService diskIO = Executors.newSingleThreadExecutor();
 
@@ -30,7 +31,7 @@ public class SearchViewModel extends AndroidViewModel {
 
     public SearchViewModel(@NonNull Application application) {
         super(application);
-        repository = new SearchRepository(application);
+        repository = new SearchHistoryRepository(AppDatabase.getInstance(application).searchHistoryDao());
 
         // Load dữ liệu ngay khi khởi tạo
         loadHistory();
@@ -51,7 +52,7 @@ public class SearchViewModel extends AndroidViewModel {
     public void loadHistory() {
         diskIO.execute(() -> {
             // Thử lấy từ DB trước
-            List<SearchHistory> data = repository.getRecentSearches(currentUserId);
+            List<SearchHistory> data = repository.getRecentSearches(currentUserId, 20);
 
             // Nếu DB chưa có (do chưa code phần đọc JSON vào DB) thì nạp cứng để test UI
             if (data == null || data.isEmpty()) {

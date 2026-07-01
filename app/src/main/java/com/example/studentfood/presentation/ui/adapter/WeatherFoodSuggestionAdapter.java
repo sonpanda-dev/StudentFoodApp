@@ -53,9 +53,9 @@ public class WeatherFoodSuggestionAdapter extends RecyclerView.Adapter<WeatherFo
 
         String url = row.getMenuItem().getImageUrl();
         if (url != null && !url.isEmpty()) {
-            Glide.with(context).load(url).placeholder(R.drawable.sample_food).centerCrop().into(h.img);
+            Glide.with(context).load(url).placeholder(R.drawable.ic_placeholder).centerCrop().into(h.img);
         } else {
-            h.img.setImageResource(R.drawable.sample_food);
+            h.img.setImageResource(R.drawable.ic_placeholder);
         }
 
         h.itemView.setOnClickListener(v -> {

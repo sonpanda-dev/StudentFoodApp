@@ -3,6 +3,7 @@ package com.example.studentfood.utils;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.example.studentfood.domain.model.Owner;
 import com.example.studentfood.domain.model.User;
 
 public class SharedPrefsHelper {
@@ -14,7 +15,9 @@ public class SharedPrefsHelper {
     private static final String KEY_PHONE     = "phone";
     private static final String KEY_ROLE      = "user_role";
     private static final String KEY_AVATAR    = "avatar_url";
+    private static final String KEY_RESTAURANT_ID = "restaurant_id";
     private static final String KEY_LOGGED_IN = "is_logged_in";
+    private static final String KEY_FIRST_TIME = "is_first_time_launch";
 
     /** Lưu thông tin cơ bản của user vào SharedPrefs */
     public static void saveUser(Context context, User user) {
@@ -27,8 +30,19 @@ public class SharedPrefsHelper {
         editor.putString(KEY_FULLNAME, user.getFullName()  != null ? user.getFullName()  : "");
         editor.putString(KEY_EMAIL,    user.getEmail()     != null ? user.getEmail()     : "");
         editor.putString(KEY_PHONE,    user.getPhoneNumber()!= null? user.getPhoneNumber(): "");
-        editor.putString(KEY_ROLE,     user.getRole()      != null ? user.getRole().name(): "STUDENT");
-        editor.putString(KEY_AVATAR,   user.getAvatarUrl()!= null? user.getAvatarUrl(): "");
+        editor.putString(KEY_ROLE,     user.getRoleId()    != null ? user.getRoleId()    : "1");
+        
+        if (user.getAvatarUrl() != null) {
+            editor.putString(KEY_AVATAR, user.getAvatarUrl());
+        } else {
+            editor.remove(KEY_AVATAR);
+        }
+        if (user instanceof Owner) {
+            String restaurantId = ((Owner) user).getRestaurantId();
+            editor.putString(KEY_RESTAURANT_ID, restaurantId != null ? restaurantId : "");
+        } else {
+            editor.remove(KEY_RESTAURANT_ID);
+        }
         editor.apply();
     }
 
@@ -45,22 +59,22 @@ public class SharedPrefsHelper {
         String userId = prefs.getString(KEY_USER_ID, null);
         if (userId == null || userId.isEmpty()) return null;
 
-        // Tạo anonymous User (không abstract)
-        User user = new User() {
-            @Override public void displayRoleSpecificMenu() {}
-        };
+        String roleId = prefs.getString(KEY_ROLE, "1");
+        User user;
+        if (roleId.contains("OWNER") || roleId.equals("2")) {
+            Owner owner = new Owner();
+            user = owner;
+        } else if (roleId.contains("STUDENT") || roleId.equals("1")) {
+            user = new com.example.studentfood.domain.model.Student();
+        } else {
+            user = new User();
+        }
         user.setUserId(userId);
         user.setUsername(prefs.getString(KEY_USERNAME, ""));
         user.setFullName(prefs.getString(KEY_FULLNAME, ""));
         user.setEmail(prefs.getString(KEY_EMAIL, ""));
         user.setPhoneNumber(prefs.getString(KEY_PHONE, ""));
-
-        String roleStr = prefs.getString(KEY_ROLE, "STUDENT");
-        try {
-            user.setRole(User.Role.valueOf(roleStr));
-        } catch (Exception e) {
-            user.setRole(User.Role.STUDENT);
-        }
+        user.setRoleId(roleId);
 
         String avatarUrl = prefs.getString(KEY_AVATAR, "");
         if (!avatarUrl.isEmpty()) {
@@ -90,5 +104,15 @@ public class SharedPrefsHelper {
     public static void clear(Context context) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit().clear().apply();
+    }
+
+    public static boolean isFirstTimeLaunch(Context context) {
+        return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_FIRST_TIME, true);
+    }
+
+    public static void setFirstTimeLaunch(Context context, boolean isFirstTime) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_FIRST_TIME, isFirstTime).apply();
     }
 }

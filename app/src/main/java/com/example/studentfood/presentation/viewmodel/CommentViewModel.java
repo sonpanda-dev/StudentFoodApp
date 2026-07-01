@@ -3,292 +3,174 @@ package com.example.studentfood.presentation.viewmodel;
 import android.app.Application;
 import android.util.Log;
 
+import androidx.annotation.NonNull;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
-import com.example.studentfood.data.local.db.DataImporter;
-import com.example.studentfood.data.local.repository.CommentRepository;
-import com.example.studentfood.data.local.repository.PostRepository;
+import com.example.studentfood.data.local.db.AppDatabase;
+import com.example.studentfood.data.manager.DataImporter;
+import com.example.studentfood.data.repository.CommentRepository;
+import com.example.studentfood.data.repository.InteractionRepository;
+import com.example.studentfood.data.repository.PostRepository;
 import com.example.studentfood.domain.model.Comment;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * CommentViewModel - ViewModel cho Comments
- * Sû dng CommentRepository d qun lý dû liu comments
+ * Sử dụng CommentRepository để quản lý dữ liệu comments theo chuẩn MVVM & Clean Architecture
  */
 public class CommentViewModel extends AndroidViewModel {
-    
+
     private static final String TAG = "CommentViewModel";
-    
-    private CommentRepository commentRepository;
-    private DataImporter dataImporter;
-    
-    private MutableLiveData<List<Comment>> commentsLiveData;
-    private MutableLiveData<List<Comment>> topLevelCommentsLiveData;
-    private MutableLiveData<Boolean> isLoadingLiveData;
-    private MutableLiveData<String> errorMessageLiveData;
-    
-    public CommentViewModel(Application application) {
+
+    private final CommentRepository commentRepository;
+    private final PostRepository postRepository;
+    private final InteractionRepository interactionRepository;
+    private final DataImporter dataImporter;
+    private final ExecutorService executorService;
+
+    private final MutableLiveData<List<Comment>> commentsLiveData = new MutableLiveData<>(new ArrayList<>());
+    private final MutableLiveData<List<Comment>> topLevelCommentsLiveData = new MutableLiveData<>(new ArrayList<>());
+    private final MutableLiveData<Boolean> isLoadingLiveData = new MutableLiveData<>(false);
+    private final MutableLiveData<String> errorMessageLiveData = new MutableLiveData<>();
+
+    public CommentViewModel(@NonNull Application application) {
         super(application);
-        
-        commentRepository = CommentRepository.getInstance();
-        dataImporter = DataImporter.getInstance(application);
-        
-        commentsLiveData = new MutableLiveData<>();
-        topLevelCommentsLiveData = new MutableLiveData<>();
-        isLoadingLiveData = new MutableLiveData<>(false);
-        errorMessageLiveData = new MutableLiveData<>();
-        
-        // Import data khi khôi tao
-        importComments();
+
+        // Khởi tạo Database và Repository
+        AppDatabase db = AppDatabase.getInstance(application);
+        this.commentRepository = new CommentRepository(db.commentDao());
+        this.postRepository = new PostRepository(db.postDao());
+        this.interactionRepository = new InteractionRepository(db.interactionDao());
+        this.dataImporter = DataImporter.getInstance(application);
+        this.executorService = Executors.newSingleThreadExecutor();
+
+        // Tự động load dữ liệu ban đầu
+        refreshComments();
     }
-    
-    /**
-     * Import comments t assets
-     */
-    public void importComments() {
-        isLoadingLiveData.setValue(true);
-        
-        try {
-            dataImporter.importComments();
-            
-            // Load comments vào LiveData
-            List<Comment> allComments = commentRepository.getAllComments();
-            commentsLiveData.setValue(allComments);
-            
-            Log.d(TAG, "Comments imported: " + allComments.size());
-            
-        } catch (Exception e) {
-            Log.e(TAG, "Error importing comments", e);
-            errorMessageLiveData.setValue("Lôi tãi bình luân: " + e.getMessage());
-        } finally {
-            isLoadingLiveData.setValue(false);
-        }
-    }
-    
-    /**
-     * Load comments cho môt target (review/post)
-     */
-    public void loadCommentsByTarget(String targetId, Comment.TargetType targetType) {
-        isLoadingLiveData.setValue(true);
-        
-        try {
-            List<Comment> comments = commentRepository.getCommentsByTarget(targetId, targetType);
-            commentsLiveData.setValue(comments);
-            
-            // Load top-level comments riêng
-            List<Comment> topLevelComments = commentRepository.getTopLevelComments(targetId, targetType);
-            topLevelCommentsLiveData.setValue(topLevelComments);
-            
-            Log.d(TAG, "Loaded " + comments.size() + " comments for target: " + targetId);
-            
-            // Update actual comment count
-            updateActualCommentCount(targetId, targetType, comments.size());
-            
-        } catch (Exception e) {
-            Log.e(TAG, "Error loading comments for target: " + targetId, e);
-            errorMessageLiveData.setValue("Lôi tãi bình luân: " + e.getMessage());
-        } finally {
-            isLoadingLiveData.setValue(false);
-        }
-    }
-    
-    /**
-     * Update actual comment count cho posts/reviews
-     */
-    private void updateActualCommentCount(String targetId, Comment.TargetType targetType, int actualCount) {
-        try {
-            if (Comment.TargetType.POST == targetType) {
-                // Update post comment count sû dng method chuyên biêt
-                PostRepository postRepository = PostRepository.getInstance();
-                postRepository.updatePostCommentCount(targetId, actualCount);
-            } else if (Comment.TargetType.REVIEW == targetType) {
-                // Update review comment count (nêu cân)
-                Log.d(TAG, "Review " + targetId + " has " + actualCount + " comments");
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error updating comment count for target: " + targetId, e);
-        }
-    }
-    
-    /**
-     * Load comments cho review
-     */
-    public void loadCommentsByReview(String reviewId) {
-        loadCommentsByTarget(reviewId, Comment.TargetType.REVIEW);
-    }
-    
-    /**
-     * Load comments cho post
-     */
-    public void loadCommentsByPost(String postId) {
-        loadCommentsByTarget(postId, Comment.TargetType.POST);
-    }
-    
-    /**
-     * Load replies cho môt comment
-     */
-    public void loadReplies(String parentCommentId) {
-        isLoadingLiveData.setValue(true);
-        
-        try {
-            List<Comment> replies = commentRepository.getReplies(parentCommentId);
-            
-            // Câp nhât replies trong comments list
-            List<Comment> currentComments = commentsLiveData.getValue();
-            if (currentComments != null) {
-                // Remove old replies và add new replies
-                currentComments.removeIf(comment -> parentCommentId.equals(comment.getParentCommentId()));
-                currentComments.addAll(replies);
-                commentsLiveData.setValue(currentComments);
-            }
-            
-            Log.d(TAG, "Loaded " + replies.size() + " replies for comment: " + parentCommentId);
-            
-        } catch (Exception e) {
-            Log.e(TAG, "Error loading replies for comment: " + parentCommentId, e);
-            errorMessageLiveData.setValue("Lôi tãi trâ lôi: " + e.getMessage());
-        } finally {
-            isLoadingLiveData.setValue(false);
-        }
-    }
-    
-    /**
-     * Thêm comment mui
-     */
-    public void addComment(Comment comment) {
-        try {
-            commentRepository.addComment(comment);
-            
-            // Refresh LiveData
-            List<Comment> currentComments = commentsLiveData.getValue();
-            if (currentComments != null) {
-                currentComments.add(0, comment); // Thêm vào dâu
-                commentsLiveData.setValue(currentComments);
-            }
-            
-            // Update actual comment count
-            updateActualCommentCount(comment.getTargetId(), comment.getTargetType(), 
-                currentComments != null ? currentComments.size() : 1);
-            
-            Log.d(TAG, "Added new comment: " + comment.getCommentId());
-            
-        } catch (Exception e) {
-            Log.e(TAG, "Error adding comment", e);
-            errorMessageLiveData.setValue("Lôi thêm bình luân: " + e.getMessage());
-        }
-    }
-    
-    /**
-     * Update comment
-     */
-    public void updateComment(Comment comment) {
-        try {
-            commentRepository.updateComment(comment);
-            
-            // Refresh LiveData
-            List<Comment> currentComments = commentsLiveData.getValue();
-            if (currentComments != null) {
-                for (int i = 0; i < currentComments.size(); i++) {
-                    if (comment.getCommentId().equals(currentComments.get(i).getCommentId())) {
-                        currentComments.set(i, comment);
-                        break;
-                    }
-                }
-                commentsLiveData.setValue(currentComments);
-            }
-            
-            Log.d(TAG, "Updated comment: " + comment.getCommentId());
-            
-        } catch (Exception e) {
-            Log.e(TAG, "Error updating comment", e);
-            errorMessageLiveData.setValue("Lôi câp nhât bình luân: " + e.getMessage());
-        }
-    }
-    
-    /**
-     * Delete comment
-     */
-    public void deleteComment(String commentId) {
-        try {
-            commentRepository.deleteComment(commentId);
-            
-            // Refresh LiveData
-            List<Comment> currentComments = commentsLiveData.getValue();
-            if (currentComments != null) {
-                currentComments.removeIf(comment -> commentId.equals(comment.getCommentId()));
-                commentsLiveData.setValue(currentComments);
-            }
-            
-            Log.d(TAG, "Deleted comment: " + commentId);
-            
-        } catch (Exception e) {
-            Log.e(TAG, "Error deleting comment", e);
-            errorMessageLiveData.setValue("Lôi xóa bình luân: " + e.getMessage());
-        }
-    }
-    
-    /**
-     * Toggle like comment
-     */
-    public void toggleLikeComment(String commentId) {
-        try {
-            Comment comment = commentRepository.getCommentById(commentId);
-            if (comment != null) {
-                comment.setLiked(!comment.isLiked());
-                comment.setLikeCount(comment.isLiked() ? 
-                    comment.getLikeCount() + 1 : 
-                    Math.max(0, comment.getLikeCount() - 1));
-                updateComment(comment);
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error toggling like for comment: " + commentId, e);
-            errorMessageLiveData.setValue("Lôi thích bình luân: " + e.getMessage());
-        }
-    }
-    
-    /**
-     * Refresh comments
-     */
+
     public void refreshComments() {
-        Log.d(TAG, "Refreshing comments");
-        importComments();
+        executorService.execute(() -> {
+            isLoadingLiveData.postValue(true);
+            try {
+                dataImporter.importComments();
+                // Trong Room thực tế, thường dùng LiveData từ DAO,
+                // ở đây ta giả định load thủ công để fix logic cũ
+                loadCommentsByTarget("default_target", Comment.TargetType.POST);
+            } catch (Exception e) {
+                Log.e(TAG, "Error refreshing comments", e);
+                errorMessageLiveData.postValue("Lỗi tải bình luận: " + e.getMessage());
+            } finally {
+                isLoadingLiveData.postValue(false);
+            }
+        });
     }
-    
-    /**
-     * Get all comments
-     */
-    public LiveData<List<Comment>> getCommentsLiveData() {
-        return commentsLiveData;
+
+    public void loadCommentsByTarget(String targetId, Comment.TargetType targetType) {
+        executorService.execute(() -> {
+            isLoadingLiveData.postValue(true);
+            try {
+                String typeStr = targetType.name();
+                List<Comment> comments = commentRepository.getByTarget(targetId, typeStr);
+                commentsLiveData.postValue(comments);
+
+                // Load root comments (offset 0, limit 100)
+                List<Comment> rootComments = commentRepository.getRootComments(targetId, typeStr, 100, 0);
+                topLevelCommentsLiveData.postValue(rootComments);
+
+                updateActualCommentCount(targetId, targetType, comments.size());
+            } catch (Exception e) {
+                Log.e(TAG, "Error loading comments", e);
+                errorMessageLiveData.postValue("Lỗi tải bình luận");
+            } finally {
+                isLoadingLiveData.postValue(false);
+            }
+        });
     }
-    
-    /**
-     * Get top-level comments
-     */
-    public LiveData<List<Comment>> getTopLevelCommentsLiveData() {
-        return topLevelCommentsLiveData;
+
+    private void updateActualCommentCount(String targetId, Comment.TargetType targetType, int actualCount) {
+        if (targetType == Comment.TargetType.POST) {
+            postRepository.updateCommentCount(targetId, actualCount);
+        }
     }
-    
-    /**
-     * Get loading state
-     */
-    public LiveData<Boolean> getIsLoadingLiveData() {
-        return isLoadingLiveData;
+
+    public void addComment(Comment comment) {
+        executorService.execute(() -> {
+            try {
+                commentRepository.insert(comment);
+                // Refresh list sau khi thêm
+                loadCommentsByTarget(comment.getTargetId(), Comment.TargetType.fromString(comment.getTargetType()));
+            } catch (Exception e) {
+                Log.e(TAG, "Error adding comment", e);
+                errorMessageLiveData.postValue("Lỗi thêm bình luận");
+            }
+        });
     }
-    
-    /**
-     * Get error message
-     */
-    public LiveData<String> getErrorMessageLiveData() {
-        return errorMessageLiveData;
+
+    public void updateComment(Comment comment) {
+        executorService.execute(() -> {
+            try {
+                commentRepository.update(comment);
+                loadCommentsByTarget(comment.getTargetId(), Comment.TargetType.fromString(comment.getTargetType()));
+            } catch (Exception e) {
+                Log.e(TAG, "Error updating comment", e);
+                errorMessageLiveData.postValue("Lỗi cập nhật bình luận");
+            }
+        });
     }
-    
-    /**
-     * Clear error message
-     */
-    public void clearErrorMessage() {
-        errorMessageLiveData.setValue(null);
+
+    public void deleteComment(String commentId) {
+        executorService.execute(() -> {
+            try {
+                Comment comment = commentRepository.getById(commentId);
+                if (comment != null) {
+                    commentRepository.hardDelete(commentId);
+                    loadCommentsByTarget(comment.getTargetId(), Comment.TargetType.fromString(comment.getTargetType()));
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "Error deleting comment", e);
+                errorMessageLiveData.postValue("Lỗi xóa bình luận");
+            }
+        });
     }
+
+    public void toggleLike(Comment comment) {
+        if (comment == null) return;
+        
+        executorService.execute(() -> {
+            try {
+                com.example.studentfood.domain.model.User currentUser = com.example.studentfood.data.manager.UserManager.getUser(getApplication());
+                if (currentUser == null) return;
+
+                String userId = currentUser.getUserId();
+                String refId = comment.getCommentId();
+                String refType = com.example.studentfood.domain.model.Interaction.RefType.COMMENT.name();
+                
+                // Toggle like logic
+                interactionRepository.toggleLike(userId, refId, refType);
+                
+                // Update like count in Comment table
+                int newLikeCount = interactionRepository.countByTarget(refId, refType, com.example.studentfood.domain.model.Interaction.InteractionType.LIKE.name());
+                commentRepository.updateLikeCount(refId, newLikeCount);
+                
+                // Refresh data
+                loadCommentsByTarget(comment.getTargetId(), Comment.TargetType.fromString(comment.getTargetType()));
+            } catch (Exception e) {
+                Log.e(TAG, "Error toggling like", e);
+            }
+        });
+    }
+
+    // Getters for LiveData
+    public LiveData<List<Comment>> getCommentsLiveData() { return commentsLiveData; }
+    public LiveData<List<Comment>> getTopLevelCommentsLiveData() { return topLevelCommentsLiveData; }
+    public LiveData<Boolean> getIsLoadingLiveData() { return isLoadingLiveData; }
+    public LiveData<String> getErrorMessageLiveData() { return errorMessageLiveData; }
+
+    public void clearErrorMessage() { errorMessageLiveData.setValue(null); }
 }

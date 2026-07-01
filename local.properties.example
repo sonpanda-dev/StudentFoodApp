@@ -1,0 +1,6 @@
+## Copy this file to local.properties and fill in your API keys.
+## Never commit local.properties to version control.
+
+sdk.dir=/path/to/Android/sdk
+GOOGLE_MAPS_API_KEY=your_google_maps_api_key_here
+OPENWEATHER_API_KEY=your_openweather_api_key_here

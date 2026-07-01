@@ -17,7 +17,7 @@ import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions;
 import com.example.studentfood.R;
 import com.example.studentfood.domain.model.Notification;
-import com.example.studentfood.presentation.ui.activity.DetailNotificationActivity;
+import com.google.android.material.card.MaterialCardView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -68,17 +68,23 @@ public class NotificationAdapter extends RecyclerView.Adapter<NotificationAdapte
                 .circleCrop()
                 .into(holder.imgIcon);
 
-        // Trạng thái đọc
+        // Trạng thái đọc/chưa đọc chuẩn UI hiện đại
         if (n.isRead()) {
+            // ĐÃ ĐỌC
             if (holder.viewDot != null) holder.viewDot.setVisibility(View.GONE);
-            holder.itemView.setBackgroundColor(Color.WHITE);
+            holder.cardNotification.setCardBackgroundColor(Color.WHITE);
+            holder.cardNotification.setStrokeColor(Color.parseColor("#F0F0F0"));
             holder.txtTitle.setTypeface(null, Typeface.NORMAL);
             holder.txtTitle.setTextColor(Color.parseColor("#444444"));
+            holder.txtContent.setAlpha(0.7f); // Làm mờ nội dung một chút
         } else {
+            // CHƯA ĐỌC
             if (holder.viewDot != null) holder.viewDot.setVisibility(View.VISIBLE);
-            holder.itemView.setBackgroundColor(Color.parseColor("#F0F7FF"));
+            holder.cardNotification.setCardBackgroundColor(Color.parseColor("#F0F7FF")); // Xanh nhạt highlight
+            holder.cardNotification.setStrokeColor(Color.parseColor("#CCE5FF"));
             holder.txtTitle.setTypeface(null, Typeface.BOLD);
             holder.txtTitle.setTextColor(Color.BLACK);
+            holder.txtContent.setAlpha(1.0f);
         }
 
         // Xử lý sự kiện
@@ -108,6 +114,10 @@ public class NotificationAdapter extends RecyclerView.Adapter<NotificationAdapte
         notifyDataSetChanged();
     }
 
+    public List<Notification> getCurrentList() {
+        return list;
+    }
+
     public void removeItem(int position) {
         if (position >= 0 && position < list.size()) {
             list.remove(position);
@@ -119,9 +129,11 @@ public class NotificationAdapter extends RecyclerView.Adapter<NotificationAdapte
         TextView txtTitle, txtContent, txtTime;
         View viewDot;
         ImageView imgIcon, imgNext;
+        MaterialCardView cardNotification;
 
         public ViewHolder(@NonNull View itemView) {
             super(itemView);
+            cardNotification = itemView.findViewById(R.id.cardNotification);
             txtTitle = itemView.findViewById(R.id.txtTitle);
             txtContent = itemView.findViewById(R.id.txtContent);
             txtTime = itemView.findViewById(R.id.txtTime);

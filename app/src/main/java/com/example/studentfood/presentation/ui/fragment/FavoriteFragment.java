@@ -1,5 +1,6 @@
 package com.example.studentfood.presentation.ui.fragment;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -7,23 +8,22 @@ import android.view.ViewGroup;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import com.facebook.shimmer.ShimmerFrameLayout;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
-import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.studentfood.R;
-import com.example.studentfood.domain.model.FavoriteRestaurant;
-import com.example.studentfood.presentation.ui.adapter.FavoriteRestaurantAdapter;
-import com.example.studentfood.presentation.viewmodel.FavoriteRestaurantViewModel;
+import com.example.studentfood.domain.model.Place;
+import com.example.studentfood.presentation.ui.activity.PlaceDetailActivity;
+import com.example.studentfood.presentation.ui.adapter.FavoritePlaceAdapter;
+import com.example.studentfood.presentation.viewmodel.FavoritePlaceViewModel;
 
 import java.util.List;
 
-/**
- * FavoriteFragment - Fragment for displaying favorites by category
- */
 public class FavoriteFragment extends Fragment {
 
     private static final String ARG_FAVORITE_TYPE = "favorite_type";
@@ -32,8 +32,9 @@ public class FavoriteFragment extends Fragment {
     private RecyclerView recyclerView;
     private TextView txtEmpty;
     private ProgressBar progressBar;
-    private FavoriteRestaurantAdapter adapter;
-    private FavoriteRestaurantViewModel viewModel;
+    private ShimmerFrameLayout shimmerLayout;
+    private FavoritePlaceAdapter adapter;
+    private FavoritePlaceViewModel viewModel;
     private String favoriteType;
 
     public static FavoriteFragment newInstance(String type, String title) {
@@ -48,9 +49,7 @@ public class FavoriteFragment extends Fragment {
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (getArguments() != null) {
-            favoriteType = getArguments().getString(ARG_FAVORITE_TYPE);
-        }
+        if (getArguments() != null) favoriteType = getArguments().getString(ARG_FAVORITE_TYPE);
     }
 
     @Nullable
@@ -62,117 +61,109 @@ public class FavoriteFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        
-        initViews(view);
-        setupViewModel();
-        setupRecyclerView();
-        setupObservers();
-        
-        // Load favorites for this category
-        loadFavoritesByType();
-    }
-
-    private void initViews(View view) {
         recyclerView = view.findViewById(R.id.recyclerFavorites);
         txtEmpty = view.findViewById(R.id.txtEmpty);
         progressBar = view.findViewById(R.id.progressBar);
+        shimmerLayout = view.findViewById(R.id.shimmerLayout);
+
+        viewModel = new ViewModelProvider(this).get(FavoritePlaceViewModel.class);
+        setupRecyclerView();
+        setupObservers();
     }
 
-    private void setupViewModel() {
-        viewModel = new ViewModelProvider(requireActivity()).get(FavoriteRestaurantViewModel.class);
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (viewModel != null && favoriteType != null) {
+            viewModel.loadFavoritesByType(favoriteType);
+        }
     }
 
     private void setupRecyclerView() {
-        adapter = new FavoriteRestaurantAdapter(null);
-        adapter.setOnFavoriteClickListener(new FavoriteRestaurantAdapter.OnFavoriteClickListener() {
+        adapter = new FavoritePlaceAdapter(null);
+        adapter.setOnFavoriteClickListener(new FavoritePlaceAdapter.OnFavoriteClickListener() {
             @Override
-            public void onFavoriteClick(FavoriteRestaurant favorite) {
-                // Open restaurant detail
-                // TODO: Navigate to PlaceDetailActivity
+            public void onFavoriteClick(Place favorite) {
+                openPlaceDetail(favorite);
             }
 
             @Override
-            public void onFavoriteRemove(FavoriteRestaurant favorite) {
-                // Remove favorite
-                viewModel.removeFavorite(favorite.getFavoriteId());
+            public void onFavoriteRemove(Place favorite) {
+                viewModel.removeFavorite(favorite.getPlaceId());
             }
 
             @Override
-            public void onFavoriteShare(FavoriteRestaurant favorite) {
-                // Share restaurant
-                // TODO: Implement share functionality
+            public void onFavoriteShare(Place favorite) {
+                sharePlace(favorite);
             }
         });
-        
-        recyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
+
+        recyclerView.setLayoutManager(new androidx.recyclerview.widget.GridLayoutManager(getContext(), 2));
         recyclerView.setAdapter(adapter);
     }
 
     private void setupObservers() {
-        viewModel.getFavoritesLiveData().observe(getViewLifecycleOwner(), favorites -> {
-            updateUI(favorites);
-        });
-
-        viewModel.getIsLoadingLiveData().observe(getViewLifecycleOwner(), isLoading -> {
-            showLoading(isLoading);
-        });
+        viewModel.getFavoritesLiveData().observe(getViewLifecycleOwner(), this::updateUI);
+        viewModel.getIsLoadingLiveData().observe(getViewLifecycleOwner(), this::showLoading);
     }
 
-    private void loadFavoritesByType() {
-        switch (favoriteType) {
-            case "restaurant":
-                viewModel.loadFavoritesByType("restaurant");
-                break;
-            case "market":
-                viewModel.loadFavoritesByType("market");
-                break;
-            case "cafe":
-                viewModel.loadFavoritesByType("cafe");
-                break;
-            case "vending":
-                viewModel.loadFavoritesByType("vending");
-                break;
-            case "fast_food":
-                viewModel.loadFavoritesByType("fast_food");
-                break;
-            default:
-                viewModel.loadUserFavorites();
-                break;
-        }
-    }
-
-    private void updateUI(List<FavoriteRestaurant> favorites) {
-        if (favorites == null || favorites.isEmpty()) {
-            showEmptyState();
-        } else {
-            showFavoritesList(favorites);
-        }
+    private void updateUI(List<Place> favorites) {
+        if (favorites == null || favorites.isEmpty()) showEmptyState();
+        else showFavoritesList(favorites);
     }
 
     private void showEmptyState() {
         if (recyclerView != null) recyclerView.setVisibility(View.GONE);
         if (txtEmpty != null) {
             txtEmpty.setVisibility(View.VISIBLE);
-            txtEmpty.setText("Chưa có quán yêu thích nào\n\n" +
-                "Thêm quán yêu thích bằng cách:\n" +
-                "1. Vào chi tiết quán\n" +
-                "2. Nhấn vào biểu tượng trái tim");
+            txtEmpty.setText("Chưa có địa điểm yêu thích nào trong mục này");
         }
     }
 
-    private void showFavoritesList(List<FavoriteRestaurant> favorites) {
+    private void showFavoritesList(List<Place> favorites) {
         if (recyclerView != null) recyclerView.setVisibility(View.VISIBLE);
         if (txtEmpty != null) txtEmpty.setVisibility(View.GONE);
         if (adapter != null) adapter.setFavorites(favorites);
     }
 
     private void showLoading(boolean isLoading) {
-        if (progressBar != null) {
-            progressBar.setVisibility(isLoading ? View.VISIBLE : View.GONE);
+        if (progressBar != null) progressBar.setVisibility(isLoading ? View.VISIBLE : View.GONE);
+        
+        if (shimmerLayout != null) {
+            if (isLoading) {
+                shimmerLayout.setVisibility(View.VISIBLE);
+                shimmerLayout.startShimmer();
+            } else {
+                shimmerLayout.stopShimmer();
+                shimmerLayout.setVisibility(View.GONE);
+            }
         }
+
         if (isLoading) {
             if (recyclerView != null) recyclerView.setVisibility(View.GONE);
             if (txtEmpty != null) txtEmpty.setVisibility(View.GONE);
         }
+    }
+
+    private void openPlaceDetail(Place favorite) {
+        Intent intent = new Intent(requireContext(), PlaceDetailActivity.class);
+        intent.putExtra(PlaceDetailActivity.DATA_TYPE, PlaceDetailActivity.TYPE_OSM_PLACE);
+        intent.putExtra(PlaceDetailActivity.EXTRA_PLACE_ID, favorite.getPlaceId());
+        intent.putExtra(PlaceDetailActivity.EXTRA_RESTAURANT_ID, favorite.getPlaceId());
+        intent.putExtra(PlaceDetailActivity.EXTRA_PLACE_NAME, favorite.getName());
+        intent.putExtra(PlaceDetailActivity.EXTRA_PLACE_LAT, favorite.getLatitude());
+        intent.putExtra(PlaceDetailActivity.EXTRA_PLACE_LNG, favorite.getLongitude());
+        startActivity(intent);
+    }
+
+    private void sharePlace(Place favorite) {
+        Intent shareIntent = new Intent(Intent.ACTION_SEND);
+        shareIntent.setType("text/plain");
+        shareIntent.putExtra(Intent.EXTRA_SUBJECT, "Gợi ý địa điểm");
+        shareIntent.putExtra(Intent.EXTRA_TEXT,
+                favorite.getName() + "\n"
+                        + favorite.getAddress() + "\n"
+                        + "Đánh giá: " + favorite.getRating() + "/5.0");
+        startActivity(Intent.createChooser(shareIntent, "Chia sẻ địa điểm"));
     }
 }

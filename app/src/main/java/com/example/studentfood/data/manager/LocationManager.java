@@ -7,42 +7,51 @@ import android.os.Looper;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MutableLiveData;
 
-import com.google.android.gms.location.FusedLocationProviderClient;
-import com.google.android.gms.location.LocationCallback;
-import com.google.android.gms.location.LocationRequest;
-import com.google.android.gms.location.LocationResult;
-import com.google.android.gms.location.LocationServices;
-import com.google.android.gms.location.Priority;
+import com.google.android.gms.location.*;
+
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Singleton class to manage Location updates using FusedLocationProviderClient.
- * Logic:
- * - Update only when moved > 100m.
- * - Cache last known location.
- * - Handle start/stop updates to prevent leaks and save battery.
+ * MVVM-ready LocationManager
+ * - No UI coupling
+ * - Exposes LiveData
+ * - Safe for multiple ViewModels
  */
 public class LocationManager {
+
     private static final String TAG = "LocationManager";
-    private static final float DISTANCE_THRESHOLD = 100f; // 100 meters
-    private static final long UPDATE_INTERVAL = 60000; // 1 minute
-    private static final long FASTEST_INTERVAL = 30000; // 30 seconds
+
+    private static final float DISTANCE_THRESHOLD = 100f;
+    private static final long UPDATE_INTERVAL = 60000;
+    private static final long FASTEST_INTERVAL = 30000;
 
     private static LocationManager instance;
-    private final FusedLocationProviderClient fusedLocationClient;
-    private final Context context;
-    
-    private Location lastLocation;
-    private LocationCallback locationCallback;
-    private OnLocationChangedListener listener;
 
-    public interface OnLocationChangedListener {
+    private final FusedLocationProviderClient fusedClient;
+
+    private Location lastLocation;
+
+    // ================= LIVE DATA =================
+    private final MutableLiveData<Location> locationLiveData = new MutableLiveData<>();
+
+    // ================= LOCATION CALLBACK =================
+    private LocationCallback locationCallback;
+
+    // optional: observers list (for non-ViewModel usage)
+    private final CopyOnWriteArrayList<LocationObserver> observers = new CopyOnWriteArrayList<>();
+
+    public interface LocationObserver {
         void onLocationChanged(Location location);
     }
 
     private LocationManager(Context context) {
-        this.context = context.getApplicationContext();
-        this.fusedLocationClient = LocationServices.getFusedLocationProviderClient(this.context);
+        this.fusedClient =
+                LocationServices.getFusedLocationProviderClient(
+                        context.getApplicationContext()
+                );
     }
 
     public static synchronized LocationManager getInstance(Context context) {
@@ -52,83 +61,131 @@ public class LocationManager {
         return instance;
     }
 
-    public void setListener(OnLocationChangedListener listener) {
-        this.listener = listener;
+    // ================= MVVM OUTPUT =================
+
+    public LiveData<Location> getLocationLiveData() {
+        return locationLiveData;
+    }
+
+    public Location getCachedLocation() {
+        return lastLocation;
+    }
+
+    // ================= ONE SHOT LOCATION =================
+
+    @SuppressLint("MissingPermission")
+    public void getLastLocation(OnLocationResult callback) {
+        fusedClient.getLastLocation()
+                .addOnSuccessListener(location -> {
+                    if (location != null) {
+                        updateLocation(location);
+                        callback.onResult(location);
+                    } else {
+                        requestSingleUpdate(callback);
+                    }
+                });
+    }
+
+    public interface OnLocationResult {
+        void onResult(Location location);
     }
 
     @SuppressLint("MissingPermission")
-    public void getLastLocation(OnLocationChangedListener callback) {
-        fusedLocationClient.getLastLocation().addOnSuccessListener(location -> {
-            if (location != null) {
-                lastLocation = location;
-                callback.onLocationChanged(location);
-            } else {
-                requestSingleUpdate(callback);
-            }
-        });
-    }
+    private void requestSingleUpdate(OnLocationResult callback) {
 
-    @SuppressLint("MissingPermission")
-    private void requestSingleUpdate(OnLocationChangedListener callback) {
-        LocationRequest singleRequest = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000)
-                .setMaxUpdates(1)
-                .build();
+        LocationRequest request = new LocationRequest.Builder(
+                Priority.PRIORITY_HIGH_ACCURACY,
+                1000
+        ).setMaxUpdates(1).build();
 
-        fusedLocationClient.requestLocationUpdates(singleRequest, new LocationCallback() {
+        locationCallback = new LocationCallback() {
             @Override
-            public void onLocationResult(@NonNull LocationResult locationResult) {
-                Location location = locationResult.getLastLocation();
-                if (location != null) {
-                    lastLocation = location;
-                    callback.onLocationChanged(location);
+            public void onLocationResult(@NonNull LocationResult result) {
+                Location loc = result.getLastLocation();
+                if (loc != null) {
+                    updateLocation(loc);
+                    callback.onResult(loc);
                 }
-                fusedLocationClient.removeLocationUpdates(this);
+                stopLocationUpdates();
             }
-        }, Looper.getMainLooper());
+        };
+
+        fusedClient.requestLocationUpdates(
+                request,
+                locationCallback,
+                Looper.getMainLooper()
+        );
     }
+
+    // ================= CONTINUOUS UPDATES =================
 
     @SuppressLint("MissingPermission")
     public void startLocationUpdates() {
-        if (locationCallback != null) return; // Already running
 
-        LocationRequest locationRequest = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, UPDATE_INTERVAL)
+        if (locationCallback != null) return;
+
+        LocationRequest request = new LocationRequest.Builder(
+                Priority.PRIORITY_HIGH_ACCURACY,
+                UPDATE_INTERVAL
+        )
                 .setMinUpdateIntervalMillis(FASTEST_INTERVAL)
                 .setMinUpdateDistanceMeters(DISTANCE_THRESHOLD)
                 .build();
 
         locationCallback = new LocationCallback() {
             @Override
-            public void onLocationResult(@NonNull LocationResult locationResult) {
-                Location location = locationResult.getLastLocation();
-                if (location != null) {
-                    if (shouldUpdateLocation(location)) {
-                        lastLocation = location;
-                        if (listener != null) listener.onLocationChanged(location);
-                    }
+            public void onLocationResult(@NonNull LocationResult result) {
+                Location loc = result.getLastLocation();
+                if (loc != null && shouldUpdate(loc)) {
+                    updateLocation(loc);
                 }
             }
         };
 
-        fusedLocationClient.requestLocationUpdates(locationRequest, locationCallback, Looper.getMainLooper());
-        Log.d(TAG, "Location updates started");
+        try {
+            fusedClient.requestLocationUpdates(
+                    request,
+                    locationCallback,
+                    Looper.getMainLooper()
+            );
+        } catch (SecurityException e) {
+            Log.e(TAG, "Permission error: " + e.getMessage());
+        }
     }
 
     public void stopLocationUpdates() {
         if (locationCallback != null) {
-            fusedLocationClient.removeLocationUpdates(locationCallback);
+            fusedClient.removeLocationUpdates(locationCallback);
             locationCallback = null;
-            Log.d(TAG, "Location updates stopped");
         }
     }
 
-    private boolean shouldUpdateLocation(Location newLocation) {
-        if (lastLocation == null) return true;
-        float distance = lastLocation.distanceTo(newLocation);
-        Log.d(TAG, "Distance moved: " + distance + "m");
-        return distance >= DISTANCE_THRESHOLD;
+    // ================= CORE UPDATE =================
+
+    private void updateLocation(Location location) {
+        lastLocation = location;
+
+        // LiveData for MVVM
+        locationLiveData.postValue(location);
+
+        // manual observers (optional legacy support)
+        for (LocationObserver obs : observers) {
+            obs.onLocationChanged(location);
+        }
     }
 
-    public Location getCachedLocation() {
-        return lastLocation;
+    private boolean shouldUpdate(Location newLocation) {
+        if (lastLocation == null) return true;
+        return lastLocation.distanceTo(newLocation) >= DISTANCE_THRESHOLD;
+    }
+
+    // ================= OPTIONAL OBSERVER API =================
+
+    public void addObserver(LocationObserver observer) {
+        observers.add(observer);
+    }
+
+    public void removeObserver(LocationObserver observer) {
+        observers.remove(observer);
     }
 }

@@ -63,7 +63,8 @@ public class LocationHelper {
      * Khởi tạo fusedLocationClient
      */
     public LocationHelper(Context context) {
-        this.context = context.getApplicationContext();
+        // Use activity context if available for FusedLocationProviderClient to avoid package mismatch issues
+        this.context = context;
         this.fusedLocationClient = LocationServices.getFusedLocationProviderClient(context);
     }
 
@@ -144,20 +145,25 @@ public class LocationHelper {
 
         /**
          * ⚡ Tối ưu UX:
-         * Lấy vị trí cuối cùng ngay lập tức để UI hiển thị nhanh
+         * Chỉ lấy vị trí cuối cùng nếu nó còn "mới" (dưới 60 giây)
          */
         fusedLocationClient.getLastLocation().addOnSuccessListener(location -> {
             if (location != null) {
-                processLocation(new LatLng(location.getLatitude(), location.getLongitude()));
+                long locationAge = System.currentTimeMillis() - location.getTime();
+                if (locationAge < 60000) { // 1 phút
+                    Log.d(TAG, "📍 Dùng vị trí đệm vì còn mới (" + (locationAge/1000) + "s)");
+                    processLocation(new LatLng(location.getLatitude(), location.getLongitude()));
+                } else {
+                    Log.d(TAG, "⏳ Vị trí đệm quá cũ (" + (locationAge/1000) + "s), chờ tín hiệu mới...");
+                }
             }
         });
 
         /**
-         * Tạo request update vị trí liên tục
+         * Tạo request update vị trí liên tục với độ chính xác cao
          */
-        LocationRequest request = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 3000)
-                .setMinUpdateIntervalMillis(1500) // update nhanh nhất
-                .setWaitForAccurateLocation(false) // không chờ GPS cực chuẩn
+        LocationRequest request = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2000)
+                .setMinUpdateIntervalMillis(1000)
                 .build();
 
         /**
@@ -179,11 +185,18 @@ public class LocationHelper {
         };
 
         // Bắt đầu lắng nghe vị trí
-        fusedLocationClient.requestLocationUpdates(
-                request,
-                locationCallback,
-                Looper.getMainLooper()
-        );
+        try {
+            fusedLocationClient.requestLocationUpdates(
+                    request,
+                    locationCallback,
+                    Looper.getMainLooper()
+            );
+        } catch (SecurityException e) {
+            Log.e(TAG, "SecurityException: Lỗi package/uid mismatch hoặc thiếu quyền", e);
+            if (listener != null) listener.onPermissionDenied();
+        } catch (Exception e) {
+            Log.e(TAG, "Lỗi không xác định khi yêu cầu vị trí", e);
+        }
     }
 
 

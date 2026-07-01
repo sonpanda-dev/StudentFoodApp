@@ -28,7 +28,7 @@ public class ResBannerAdapter extends RecyclerView.Adapter<ResBannerAdapter.Imag
     @Override
     public ImageViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(context)
-                .inflate(R.layout.item_img_banner, parent, false);
+                .inflate(R.layout.item_home_banner, parent, false);
         return new ImageViewHolder(view);
     }
 
@@ -41,7 +41,7 @@ public class ResBannerAdapter extends RecyclerView.Adapter<ResBannerAdapter.Imag
                 .placeholder(R.drawable.ic_rice_bowl)   // ảnh tạm
                 .error(R.drawable.ic_setting)        // ảnh lỗi
                 .centerCrop()
-                .into(holder.imageView);
+                .into(holder.imgBanner);
     }
 
     @Override
@@ -50,11 +50,11 @@ public class ResBannerAdapter extends RecyclerView.Adapter<ResBannerAdapter.Imag
     }
 
     static class ImageViewHolder extends RecyclerView.ViewHolder {
-        ImageView imageView;
+        ImageView imgBanner;
 
         public ImageViewHolder(@NonNull View itemView) {
             super(itemView);
-            imageView = itemView.findViewById(R.id.imgSlider);
+            imgBanner = itemView.findViewById(R.id.imgBanner);
         }
     }
 }

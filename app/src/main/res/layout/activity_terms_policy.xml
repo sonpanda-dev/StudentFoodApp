@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/backgroundApp">
+
+    <include
+        android:id="@+id/layoutToolbar"
+        layout="@layout/layout_toolbar" />
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/title_terms"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:textColor="@color/purple_700"
+                android:layout_marginBottom="16dp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Chào mừng bạn đến với Student Food. Bằng việc sử dụng ứng dụng, bạn đồng ý với các điều khoản sau đây: \n\n1. Tài khoản: Bạn có trách nhiệm bảo mật mật khẩu và hoạt động của tài khoản mình.\n\n2. Nội dung: Mọi đánh giá, hình ảnh bạn đăng tải phải phù hợp với thuần phong mỹ tục và không vi phạm bản quyền.\n\n3. Dữ liệu: Chúng tôi cam kết bảo vệ thông tin cá nhân của bạn và chỉ sử dụng cho mục đích cải thiện dịch vụ.\n\n4. Quản lý chi tiêu: Các thông số thống kê chỉ mang tính chất tham khảo.\n\n5. Thay đổi: Chúng tôi có quyền cập nhật điều khoản này bất cứ lúc nào."
+                android:textColor="@color/black"
+                android:lineSpacingExtra="6dp"
+                android:textSize="15sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/menu_privacy_policy"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:textColor="@color/purple_700"
+                android:layout_marginTop="24dp"
+                android:layout_marginBottom="16dp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Chúng tôi thu thập các thông tin sau: \n- Tên và Email để định danh người dùng.\n- Vị trí để gợi ý quán ăn gần bạn.\n- Lịch sử chi tiêu (nếu bạn nhập) để thống kê.\n\nChúng tôi không chia sẻ dữ liệu của bạn cho bên thứ ba vì mục đích quảng cáo."
+                android:textColor="@color/black"
+                android:lineSpacingExtra="6dp"
+                android:textSize="15sp"
+                android:layout_marginBottom="32dp"/>
+
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</LinearLayout>

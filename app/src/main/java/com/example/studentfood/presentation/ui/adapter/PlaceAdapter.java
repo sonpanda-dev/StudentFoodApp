@@ -13,15 +13,12 @@ import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.bumptech.glide.Glide;
-import com.bumptech.glide.load.resource.bitmap.CenterCrop;
-import com.bumptech.glide.load.resource.bitmap.RoundedCorners;
 import com.example.studentfood.R;
 import com.example.studentfood.domain.model.Place;
 import com.example.studentfood.domain.model.Restaurant;
-import androidx.fragment.app.Fragment;
 
 import com.example.studentfood.presentation.ui.activity.PlaceDetailActivity;
+import com.example.studentfood.utils.AppConstants;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -58,6 +55,15 @@ public class PlaceAdapter extends RecyclerView.Adapter<PlaceAdapter.ViewHolder> 
     public void setUserLocation(double lat, double lng) {
         this.userLat = lat;
         this.userLng = lng;
+        
+        // Cập nhật khoảng cách cho tất cả các item hiện có trong danh sách
+        if (items != null && !items.isEmpty()) {
+            for (Place p : items) {
+                p.calculateDistance(lat, lng);
+            }
+            notifyDataSetChanged();
+            android.util.Log.d("PlaceAdapter", "Updated distances for " + items.size() + " items with new location");
+        }
     }
 
     public void updateData(List<? extends Place> data) {
@@ -118,7 +124,7 @@ public class PlaceAdapter extends RecyclerView.Adapter<PlaceAdapter.ViewHolder> 
         holder.txtName.setText(p.getName());
         holder.txtDistance.setText(p.getDistanceDisplay());
         holder.txtRating.setText(String.format(java.util.Locale.getDefault(), "%.1f", p.getRating()));
-        holder.txtTotalReviews.setText(String.format(java.util.Locale.getDefault(), "(%d+)", p.getTotalReviews()));
+        holder.txtTotalReviews.setText(String.format(java.util.Locale.getDefault(), "(%d)", p.getTotalReviews()));
 
         // Description / Address
         String description = (p.getAddress() != null && !p.getAddress().isEmpty())
@@ -143,24 +149,19 @@ public class PlaceAdapter extends RecyclerView.Adapter<PlaceAdapter.ViewHolder> 
         android.util.Log.d("PlaceAdapter", "Price for " + p.getName() + " (" + p.getType() + "): " + priceText);
         holder.txtPriceRange.setText(priceText);
 
-        // Image loading - User's required logic: Default icon, only use image if uploaded
-        java.util.List<String> imageUrls = p.getImageUrls();
-        if (imageUrls != null && !imageUrls.isEmpty()) {
-            // User uploaded image exists - use it
-            String firstImageUrl = imageUrls.get(0);
-            android.util.Log.d("PlaceAdapter", "Using USER IMAGE for: " + p.getName() + " -> " + firstImageUrl);
-            Glide.with(context)
-                    .load(firstImageUrl)
-                    .transform(new CenterCrop(), new RoundedCorners(24))
-                    .placeholder(getCategoryIcon(p.getType()))
-                    .error(getCategoryIcon(p.getType()))
-                    .into(holder.imgIcon);
+        // Category Icon and Styling
+        int padding;
+        if (orientation == TYPE_HORIZONTAL) {
+            padding = (int) (10 * context.getResources().getDisplayMetrics().density);
         } else {
-            // No user uploaded image - use category icon as default
-            int iconRes = getCategoryIcon(p.getType());
-            android.util.Log.d("PlaceAdapter", "Using CATEGORY ICON for: " + p.getName() + " -> " + iconRes + " (type: " + p.getType() + ")");
-            holder.imgIcon.setImageResource(iconRes);
+            padding = (int) (16 * context.getResources().getDisplayMetrics().density);
         }
+        holder.iconContainer.setPadding(padding, padding, padding, padding);
+        holder.imgIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+
+        int iconRes = getCategoryIcon(p.getType());
+        holder.imgIcon.setImageResource(iconRes);
+        applyCategoryStyle(p.getType(), holder.iconContainer, holder.imgIcon);
 
         holder.itemView.setOnClickListener(v -> {
             if (onItemClickListener != null) {
@@ -169,8 +170,6 @@ public class PlaceAdapter extends RecyclerView.Adapter<PlaceAdapter.ViewHolder> 
                 navigateToDetail(p);
             }
         });
-
-        applyCategoryStyle(p.getType(), holder.iconContainer, holder.imgIcon);
     }
 
     /**
@@ -208,7 +207,7 @@ public class PlaceAdapter extends RecyclerView.Adapter<PlaceAdapter.ViewHolder> 
 
             case RESTAURANT:
                 container.setBackground(
-                        ContextCompat.getDrawable(context, R.drawable.bg_gradient_orange)
+                        ContextCompat.getDrawable(context, R.drawable.bg_gradient_bluegreen)
                 );
                 icon.setColorFilter(
                         ContextCompat.getColor(context, R.color.cat_restaurant));
@@ -275,44 +274,44 @@ public class PlaceAdapter extends RecyclerView.Adapter<PlaceAdapter.ViewHolder> 
         Intent intent = new Intent(context, PlaceDetailActivity.class);
 
         // ✅ CHỈ dùng 1 flow duy nhất
-        intent.putExtra(PlaceDetailActivity.DATA_TYPE, PlaceDetailActivity.TYPE_OSM_PLACE);
+        intent.putExtra(AppConstants.DATA_TYPE, AppConstants.TYPE_OSM_PLACE);
 
-        intent.putExtra(PlaceDetailActivity.EXTRA_PLACE_ID, p.getId());
-        intent.putExtra(PlaceDetailActivity.EXTRA_PLACE_NAME, p.getName());
+        intent.putExtra(AppConstants.EXTRA_PLACE_ID, p.getId());
+        intent.putExtra(AppConstants.EXTRA_PLACE_NAME, p.getName());
 
         if (p.getType() != null) {
-            intent.putExtra(PlaceDetailActivity.EXTRA_PLACE_TYPE, p.getType().ordinal());
+            intent.putExtra(AppConstants.EXTRA_PLACE_TYPE, p.getType().ordinal());
         }
 
-        intent.putExtra(PlaceDetailActivity.EXTRA_PLACE_LAT, p.getLatitude());
-        intent.putExtra(PlaceDetailActivity.EXTRA_PLACE_LNG, p.getLongitude());
-        intent.putExtra(PlaceDetailActivity.EXTRA_USER_LAT, userLat);
-        intent.putExtra(PlaceDetailActivity.EXTRA_USER_LNG, userLng);
+        intent.putExtra(AppConstants.EXTRA_PLACE_LAT, p.getLatitude());
+        intent.putExtra(AppConstants.EXTRA_PLACE_LNG, p.getLongitude());
+        intent.putExtra(AppConstants.EXTRA_USER_LAT, userLat);
+        intent.putExtra(AppConstants.EXTRA_USER_LNG, userLng);
         intent.putExtra(
-                PlaceDetailActivity.EXTRA_PLACE_TYPE,
+                AppConstants.EXTRA_PLACE_TYPE,
                 p.getType() != null ? p.getType().ordinal() : Place.PlaceType.RESTAURANT.ordinal()
         );
 
         // Pass additional place data
         if (p.getLocation() != null && p.getLocation().getAddress() != null) {
-            intent.putExtra(PlaceDetailActivity.EXTRA_PLACE_ADDRESS, p.getLocation().getAddress());
+            intent.putExtra(AppConstants.EXTRA_PLACE_ADDRESS, p.getLocation().getAddress());
         }
         if (p.getPhone() != null) {
-            intent.putExtra(PlaceDetailActivity.EXTRA_PLACE_PHONE, p.getPhone());
+            intent.putExtra(AppConstants.EXTRA_PLACE_PHONE, p.getPhone());
         }
         if (p.getOpeningHours() != null) {
-            intent.putExtra(PlaceDetailActivity.EXTRA_PLACE_HOURS, p.getOpeningHours());
+            intent.putExtra(AppConstants.EXTRA_PLACE_HOURS, p.getOpeningHours());
         }
         if (p.getWebsite() != null) {
-            intent.putExtra(PlaceDetailActivity.EXTRA_PLACE_WEBSITE, p.getWebsite());
+            intent.putExtra(AppConstants.EXTRA_PLACE_WEBSITE, p.getWebsite());
         }
         if (p.getBrand() != null) {
-            intent.putExtra(PlaceDetailActivity.EXTRA_PLACE_BRAND, p.getBrand());
+            intent.putExtra(AppConstants.EXTRA_PLACE_BRAND, p.getBrand());
         }
         
         // Pass images if available
         if (p.getImageUrls() != null && !p.getImageUrls().isEmpty()) {
-            intent.putExtra(PlaceDetailActivity.EXTRA_PLACE_IMAGES, p.getImageUrls().toArray(new String[0]));
+            intent.putExtra(AppConstants.EXTRA_PLACE_IMAGES, p.getImageUrls().toArray(new String[0]));
         }
 
         context.startActivity(intent);

@@ -4,9 +4,7 @@
     android:id="@+id/toolbar"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#00C2FF"
-    android:elevation="0dp"
-    android:fitsSystemWindows="true">
+    android:elevation="0dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -107,12 +105,12 @@
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/tabHomeContent"
         android:layout_width="match_parent"
-        android:layout_height="40dp"
+        android:layout_height="48dp"
         android:background="@android:color/white"
         app:tabMode="scrollable"
         app:tabGravity="start"
         app:tabSelectedTextColor="#00DFFF"
-        app:tabTextColor="#444444"
+        app:tabTextColor="@color/gray_800"
         app:tabIndicatorColor="#00DFFF"
         app:tabIndicatorHeight="3dp"
         app:tabTextAppearance="@style/TabTextSmall" />

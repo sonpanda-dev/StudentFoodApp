@@ -12,17 +12,14 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
 import com.example.studentfood.R;
+import com.example.studentfood.domain.model.CategoryFilter;
 
 public class FilterCategoryActivity extends AppCompatActivity {
 
     private EditText edtMin, edtMax;
     private TextView btnConfirm, btnReset;
 
-    private float minPrice = 0;
-    private float maxPrice = Float.MAX_VALUE;
-    private float minRating = 0;
-    private boolean isOpen = false;
-    private int sortMode = 0; // 0=default,1=cheapest,2=rating,3=nearest
+    private CategoryFilter filter;
 
     // Rating buttons
     private LinearLayout btnRating35, btnRating4, btnRating48, btnRating5;
@@ -39,12 +36,11 @@ public class FilterCategoryActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_category_filter);
 
-        // Nhận giá trị cũ từ CategoryActivity
-        isOpen    = getIntent().getBooleanExtra("isOpen", false);
-        minRating = getIntent().getFloatExtra("minRating", 0);
-        minPrice  = getIntent().getFloatExtra("minPrice", 0);
-        maxPrice  = getIntent().getFloatExtra("maxPrice", Float.MAX_VALUE);
-        sortMode  = getIntent().getIntExtra("sortMode", 0);
+        // Nhận đối tượng filter từ CategoryActivity
+        filter = (CategoryFilter) getIntent().getSerializableExtra("FILTER_DATA");
+        if (filter == null) {
+            filter = new CategoryFilter();
+        }
 
         initViews();
         setupToolbar();
@@ -85,10 +81,10 @@ public class FilterCategoryActivity extends AppCompatActivity {
     }
 
     private void restoreState() {
-        if (minPrice > 0) edtMin.setText(String.valueOf((int) minPrice));
-        if (maxPrice < Float.MAX_VALUE) edtMax.setText(String.valueOf((int) maxPrice));
-        updateRatingUI(minRating);
-        updateSortUI(sortMode);
+        if (filter.getMinPrice() > 0) edtMin.setText(String.valueOf((int) filter.getMinPrice()));
+        if (filter.getMaxPrice() < Float.MAX_VALUE) edtMax.setText(String.valueOf((int) filter.getMaxPrice()));
+        updateRatingUI(filter.getMinRating());
+        updateSortUI(filter.getSortMode());
     }
 
     private void setupListeners() {
@@ -99,51 +95,48 @@ public class FilterCategoryActivity extends AppCompatActivity {
         btnPrice100plus.setOnClickListener(v-> setPrice(100000, Float.MAX_VALUE));
 
         // Rating
-        btnRating35.setOnClickListener(v -> { minRating = 3.5f; updateRatingUI(3.5f); });
-        btnRating4.setOnClickListener(v  -> { minRating = 4.0f; updateRatingUI(4.0f); });
-        btnRating48.setOnClickListener(v -> { minRating = 4.8f; updateRatingUI(4.8f); });
-        btnRating5.setOnClickListener(v  -> { minRating = 5.0f; updateRatingUI(5.0f); });
+        btnRating35.setOnClickListener(v -> { filter.setMinRating(3.5f); updateRatingUI(3.5f); });
+        btnRating4.setOnClickListener(v  -> { filter.setMinRating(4.0f); updateRatingUI(4.0f); });
+        btnRating48.setOnClickListener(v -> { filter.setMinRating(4.8f); updateRatingUI(4.8f); });
+        btnRating5.setOnClickListener(v -> { filter.setMinRating(5.0f); updateRatingUI(5.0f); });
 
         // Sort mode: 0=default, 1=cheapest, 2=bestSeller, 3=near, 4=rating
-        layoutSortRecommend.setOnClickListener(v  -> { sortMode = 0; updateSortUI(0); });
-        layoutSortCheapest.setOnClickListener(v   -> { sortMode = 1; updateSortUI(1); });
-        layoutSortBestSeller.setOnClickListener(v -> { sortMode = 2; updateSortUI(2); });
-        layoutSortNear.setOnClickListener(v       -> { sortMode = 3; updateSortUI(3); });
-        layoutSortRating.setOnClickListener(v     -> { sortMode = 4; updateSortUI(4); });
+        layoutSortRecommend.setOnClickListener(v  -> { filter.setSortMode(0); updateSortUI(0); });
+        layoutSortCheapest.setOnClickListener(v   -> { filter.setSortMode(1); updateSortUI(1); });
+        layoutSortBestSeller.setOnClickListener(v -> { filter.setSortMode(2); updateSortUI(2); });
+        layoutSortNear.setOnClickListener(v       -> { filter.setSortMode(3); updateSortUI(3); });
+        layoutSortRating.setOnClickListener(v     -> { filter.setSortMode(4); updateSortUI(4); });
 
         // Reset
         btnReset.setOnClickListener(v -> {
             edtMin.setText("");
             edtMax.setText("");
-            minPrice  = 0;
-            maxPrice  = Float.MAX_VALUE;
-            minRating = 0;
-            isOpen    = false;
-            sortMode  = 0;
+            filter.reset();
+            updateRatingUI(0);
             updateSortUI(0);
+            highlightPriceButton(-1, -1);
         });
 
         // Confirm
         btnConfirm.setOnClickListener(v -> {
             String sMin = edtMin.getText().toString().trim();
             String sMax = edtMax.getText().toString().trim();
-            if (!sMin.isEmpty()) minPrice = Float.parseFloat(sMin);
-            if (!sMax.isEmpty()) maxPrice = Float.parseFloat(sMax);
+            if (!sMin.isEmpty()) filter.setMinPrice(Float.parseFloat(sMin));
+            else filter.setMinPrice(0);
+            
+            if (!sMax.isEmpty()) filter.setMaxPrice(Float.parseFloat(sMax));
+            else filter.setMaxPrice(Float.MAX_VALUE);
 
             Intent result = new Intent();
-            result.putExtra("minPrice",  minPrice);
-            result.putExtra("maxPrice",  maxPrice);
-            result.putExtra("minRating", minRating);
-            result.putExtra("isOpen",    isOpen);
-            result.putExtra("sortMode",  sortMode);
+            result.putExtra("FILTER_DATA", filter);
             setResult(RESULT_OK, result);
             finish();
         });
     }
 
     private void setPrice(float min, float max) {
-        minPrice = min;
-        maxPrice = max;
+        filter.setMinPrice(min);
+        filter.setMaxPrice(max);
         edtMin.setText(min > 0 ? String.valueOf((int) min) : "");
         edtMax.setText(max < Float.MAX_VALUE ? String.valueOf((int) max) : "");
         highlightPriceButton(min, max);
@@ -183,6 +176,7 @@ public class FilterCategoryActivity extends AppCompatActivity {
     }
 
     private void setRatingTextColor(LinearLayout layout, int color) {
+        if (layout == null) return;
         for (int i = 0; i < layout.getChildCount(); i++) {
             View v = layout.getChildAt(i);
             if (v instanceof TextView) ((TextView) v).setTextColor(color);

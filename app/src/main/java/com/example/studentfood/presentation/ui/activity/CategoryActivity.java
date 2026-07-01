@@ -3,7 +3,6 @@ package com.example.studentfood.presentation.ui.activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
-import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -15,52 +14,48 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.studentfood.R;
-import com.example.studentfood.data.remote.repository.OverpassPlacesRepository;
-import com.example.studentfood.domain.model.Place;
-import com.example.studentfood.domain.model.Restaurant;
+import com.example.studentfood.domain.model.CategoryFilter;
+import com.example.studentfood.presentation.state.CategoryUiState;
 import com.example.studentfood.presentation.ui.adapter.PlaceAdapter;
+import com.example.studentfood.presentation.viewmodel.CategoryViewModel;
 import com.example.studentfood.presentation.viewmodel.LocationViewModel;
+import com.facebook.shimmer.ShimmerFrameLayout;
 import com.google.android.gms.maps.model.LatLng;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public class CategoryActivity extends AppCompatActivity {
 
     private RecyclerView rvRestaurant;
     private PlaceAdapter adapter;
-    private TextView txtTitle, txtEmpty;
+    private TextView txtTitle;
+    private TextView txtEmpty;
+    private TextView txtRating;
+    private TextView txtPartner;
+    private TextView txtDistance;
+    private TextView txt30K;
+    private TextView txtOpen;
+    private TextView txtUnder20k;
+    private TextView txtUnder50k;
+    private TextView txtRating4;
+    private TextView txtTopRated;
+    private TextView txtOpenNow;
+    private TextView txtBusy;
+    private TextView txtWifi;
+    private TextView txtDelivery;
+    private TextView txtParking;
+    private TextView txtStudentFav;
+    private TextView txtNightFood;
+    private ShimmerFrameLayout shimmerLayout;
 
-    private final List<Restaurant> originalList = new ArrayList<>();
-    private final List<Restaurant> filteredList = new ArrayList<>();
-
-    // Filter states
-    private boolean isPartner = false;
-    private float minRating = 0, minPrice = 0, maxPrice = Float.MAX_VALUE;
-    private int sortMode = 0; // 0=default, 1=cheapest, 2=bestSeller, 3=nearest, 4=rating
-
-    private String categoryId = "";
-    private String categoryName = "";
-    private double userLat = 0, userLng = 0;
-
-    private TextView txtOpen, txtRating, txtPartner, txtDistance, txt30K;
-
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private CategoryViewModel categoryViewModel;
     private LocationViewModel locationViewModel;
 
     private final ActivityResultLauncher<Intent> filterLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
                 if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                    Intent data = result.getData();
-                    minRating   = data.getFloatExtra("minRating", 0);
-                    minPrice    = data.getFloatExtra("minPrice", 0);
-                    maxPrice    = data.getFloatExtra("maxPrice", Float.MAX_VALUE);
-                    sortMode    = data.getIntExtra("sortMode", 0);
-                    updateFilterChipUI();
-                    applyFilter();
+                    CategoryFilter filter = (CategoryFilter) result.getData().getSerializableExtra("FILTER_DATA");
+                    if (filter != null) {
+                        categoryViewModel.updateFilters(filter);
+                    }
                 }
             });
 
@@ -69,251 +64,184 @@ public class CategoryActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_category);
 
-        categoryId   = getIntent().getStringExtra("category_id");
-        categoryName = getIntent().getStringExtra("category_name");
-        if (categoryName == null) categoryName = getIntent().getStringExtra("CATEGORY_NAME");
-        if (categoryId   == null) categoryId   = getIntent().getStringExtra("CATEGORY_ID");
-
-        // Lấy tọa độ từ Intent (nếu có)
-        userLat = getIntent().getDoubleExtra("user_lat", 0);
-        userLng = getIntent().getDoubleExtra("user_lng", 0);
-
-        // Lấy tọa độ từ LocationViewModel (shared, chính xác hơn)
-        locationViewModel = new ViewModelProvider(this).get(LocationViewModel.class);
-        LatLng savedLatLng = locationViewModel.getCurrentLatLng();
-        if (savedLatLng != null) {
-            userLat = savedLatLng.latitude;
-            userLng = savedLatLng.longitude;
-        }
-
         initViews();
+        initViewModels();
         setupQuickFilters();
-        observeLocation();
-        loadRestaurantsFromDB();
+
+        // Khởi tạo data từ Intent
+        String categoryId = getIntent().getStringExtra("category_id");
+        if (categoryId == null) categoryId = getIntent().getStringExtra("CATEGORY_ID");
+        String categoryName = getIntent().getStringExtra("category_name");
+        if (categoryName == null) categoryName = getIntent().getStringExtra("CATEGORY_NAME");
+        String searchQuery = getIntent().getStringExtra("search_query");
+        if (searchQuery == null) searchQuery = "";
+
+        categoryViewModel.init(categoryId, categoryName, searchQuery);
     }
 
     private void initViews() {
-        rvRestaurant = findViewById(R.id.rvRestaurant);
-        txtRating    = findViewById(R.id.txtRating);
-        txt30K       = findViewById(R.id.txt30K);
-        txtPartner   = findViewById(R.id.txtPartner);
-        txtDistance  = findViewById(R.id.txtDistance);
-        txtTitle     = findViewById(R.id.txtTitle);
-        txtEmpty     = findViewById(R.id.txtEmpty);
+        rvRestaurant = findViewById(R.id.rvVertical);
+        txtRating = findViewById(R.id.txtRating);
+        txt30K = findViewById(R.id.txt30K);
+        txtPartner = findViewById(R.id.txtPartner);
+        txtDistance = findViewById(R.id.txtDistance);
+        txtTitle = findViewById(R.id.txtTitle);
+        txtEmpty = findViewById(R.id.tvEmptyMessage);
+        shimmerLayout = findViewById(R.id.shimmerSection);
 
-        if (txtTitle != null) {
-            txtTitle.setText(categoryName != null && !categoryName.isEmpty() ? categoryName : "Danh mục");
-        }
+        txtOpen = findViewById(R.id.txtOpen);
+        txtUnder20k = findViewById(R.id.txtUnder20k);
+        txtUnder50k = findViewById(R.id.txtUnder50k);
+        txtRating4 = findViewById(R.id.txtRating4);
+        txtTopRated = findViewById(R.id.txtTopRated);
+        txtOpenNow = findViewById(R.id.txtOpenNow);
+        txtBusy = findViewById(R.id.txtBusy);
+        txtWifi = findViewById(R.id.txtWifi);
+        txtDelivery = findViewById(R.id.txtDelivery);
+        txtParking = findViewById(R.id.txtParking);
+        txtStudentFav = findViewById(R.id.txtStudentFav);
+        txtNightFood = findViewById(R.id.txtNightFood);
+
+        TextView tvSectionTitle = findViewById(R.id.tvSectionTitle);
+        if (tvSectionTitle != null) tvSectionTitle.setText("Kết quả tìm kiếm");
 
         rvRestaurant.setLayoutManager(new LinearLayoutManager(this));
         adapter = new PlaceAdapter(this, PlaceAdapter.TYPE_VERTICAL);
-        adapter.setUserLocation(userLat, userLng);
         rvRestaurant.setAdapter(adapter);
 
-        ImageView filterCategory = findViewById(R.id.filterCategory);
-        ImageView btnBack        = findViewById(R.id.btnBack);
-
+        View btnBack = findViewById(R.id.btnBack);
         if (btnBack != null) btnBack.setOnClickListener(v -> finish());
 
-        if (filterCategory != null) {
-            filterCategory.setOnClickListener(v -> {
-                Intent intent = new Intent(this, FilterCategoryActivity.class);
-                intent.putExtra("minRating", minRating);
-                intent.putExtra("minPrice",  minPrice);
-                intent.putExtra("maxPrice",  maxPrice);
-                intent.putExtra("sortMode",  sortMode);
-                filterLauncher.launch(intent);
-            });
+        View filterCategory = findViewById(R.id.filterCategory);
+        if (filterCategory != null) filterCategory.setOnClickListener(v -> openAdvancedFilter());
+    }
+
+    private void initViewModels() {
+        categoryViewModel = new ViewModelProvider(this).get(CategoryViewModel.class);
+        locationViewModel = new ViewModelProvider(this).get(LocationViewModel.class);
+
+        // Observe UI State
+        categoryViewModel.getUiState().observe(this, this::renderUi);
+
+        // Observe Vị trí
+        locationViewModel.getSelectedLatLng().observe(this, latLng -> {
+            if (latLng != null) {
+                adapter.setUserLocation(latLng.latitude, latLng.longitude);
+                categoryViewModel.updateLocation(latLng);
+            }
+        });
+
+        // Tự động start location nếu chưa có
+        if (locationViewModel.getCurrentLatLng() == null) {
+            locationViewModel.startLocationUpdates();
         }
+    }
+
+    private void renderUi(CategoryUiState state) {
+        if (state == null) return;
+
+        // 1. Tiêu đề
+        if (txtTitle != null) txtTitle.setText(state.getCategoryName());
+
+        // 2. Trạng thái Loading / Empty / Error
+        if (shimmerLayout != null) {
+            shimmerLayout.setVisibility(state.isLoading() ? View.VISIBLE : View.GONE);
+            if (state.isLoading()) shimmerLayout.startShimmer();
+            else shimmerLayout.stopShimmer();
+        }
+
+        if (rvRestaurant != null) {
+            rvRestaurant.setVisibility(!state.isLoading() && !state.isEmpty() ? View.VISIBLE : View.GONE);
+        }
+
+        if (txtEmpty != null) {
+            txtEmpty.setVisibility(state.isEmpty() || state.getError() != null ? View.VISIBLE : View.GONE);
+            if (state.getError() != null) {
+                txtEmpty.setText(String.format("Lỗi: %s", state.getError()));
+            } else if (state.isEmpty()) {
+                txtEmpty.setText(getEmptyMessage(state.getSearchQuery()));
+            }
+        }
+
+        // 3. Cập nhật danh sách
+        adapter.updateData(state.getPlaces());
+
+        // 4. Đồng bộ UI của các Filter Chips
+        updateChipsUI(state.getFilter());
+    }
+
+    private String getEmptyMessage(String query) {
+        if (query != null && !query.trim().isEmpty()) {
+            return "Không tìm thấy kết quả cho \"" + query + "\"";
+        }
+        return "Không tìm thấy kết quả nào";
+    }
+
+    private void updateChipsUI(CategoryFilter filter) {
+        setChipActive(txtRating, filter.getMinRating() == 4.5f);
+        setChipActive(txtRating4, filter.getMinRating() == 4.0f);
+        setChipActive(txtTopRated, filter.getMinRating() == 4.8f);
+        setChipActive(txtPartner, filter.isPartner());
+        setChipActive(txtDistance, filter.getSortMode() == 3);
+        setChipActive(txtUnder20k, filter.getMaxPrice() == 20000);
+        setChipActive(txt30K, filter.getMaxPrice() == 30000);
+        setChipActive(txtUnder50k, filter.getMaxPrice() == 50000);
+        setChipActive(txtOpen, filter.isOpenOnly());
+        setChipActive(txtOpenNow, filter.isOpenOnly());
+        setChipActive(txtWifi, filter.isWifiOnly());
+        setChipActive(txtParking, filter.isParkingOnly());
+        setChipActive(txtDelivery, filter.isDeliveryOnly());
+        setChipActive(txtStudentFav, filter.isStudentFavOnly());
+        setChipActive(txtNightFood, filter.isNightFoodOnly());
     }
 
     private void setupQuickFilters() {
-        if (txtRating != null) {
-            txtRating.setOnClickListener(v -> {
-                minRating = (minRating == 0) ? 4.0f : 0;
-                updateFilterChipUI();
-                applyFilter();
-            });
-        }
-        if (txtPartner != null) {
-            txtPartner.setOnClickListener(v -> {
-                isPartner = !isPartner;
-                updateFilterChipUI();
-                applyFilter();
-            });
-        }
-        if (txtDistance != null) {
-            txtDistance.setOnClickListener(v -> {
-                if (sortMode == 3) sortMode = 0;
-                else sortMode = 3;
-                updateFilterChipUI();
-                applyFilter();
-            });
-        }
-        if (txt30K != null) {
-            txt30K.setOnClickListener(v -> {
-                if (minPrice == 0 && maxPrice == 30000) {
-                    minPrice = 0;
-                    maxPrice = Float.MAX_VALUE;
-                } else {
-                    minPrice = 0;
-                    maxPrice = 30000;
-                }
-                updateFilterChipUI();
-                applyFilter();
-            });
+        if (txtRating != null) txtRating.setOnClickListener(v -> toggleFilter(f -> f.setMinRating(f.getMinRating() == 4.5f ? 0 : 4.5f)));
+        if (txtRating4 != null) txtRating4.setOnClickListener(v -> toggleFilter(f -> f.setMinRating(f.getMinRating() == 4.0f ? 0 : 4.0f)));
+        if (txtTopRated != null) txtTopRated.setOnClickListener(v -> toggleFilter(f -> f.setMinRating(f.getMinRating() == 4.8f ? 0 : 4.8f)));
+        if (txtPartner != null) txtPartner.setOnClickListener(v -> toggleFilter(f -> f.setPartner(!f.isPartner())));
+        if (txtDistance != null) txtDistance.setOnClickListener(v -> toggleFilter(f -> f.setSortMode(f.getSortMode() == 3 ? 0 : 3)));
+        if (txtUnder20k != null) txtUnder20k.setOnClickListener(v -> toggleFilter(f -> f.setMaxPrice(f.getMaxPrice() == 20000 ? Float.MAX_VALUE : 20000)));
+        if (txt30K != null) txt30K.setOnClickListener(v -> toggleFilter(f -> f.setMaxPrice(f.getMaxPrice() == 30000 ? Float.MAX_VALUE : 30000)));
+        if (txtUnder50k != null) txtUnder50k.setOnClickListener(v -> toggleFilter(f -> f.setMaxPrice(f.getMaxPrice() == 50000 ? Float.MAX_VALUE : 50000)));
+
+        View.OnClickListener openClick = v -> toggleFilter(f -> f.setOpenOnly(!f.isOpenOnly()));
+        if (txtOpen != null) txtOpen.setOnClickListener(openClick);
+        if (txtOpenNow != null) txtOpenNow.setOnClickListener(openClick);
+        
+        if (txtWifi != null) txtWifi.setOnClickListener(v -> toggleFilter(f -> f.setWifiOnly(!f.isWifiOnly())));
+        if (txtParking != null) txtParking.setOnClickListener(v -> toggleFilter(f -> f.setParkingOnly(!f.isParkingOnly())));
+        if (txtDelivery != null) txtDelivery.setOnClickListener(v -> toggleFilter(f -> f.setDeliveryOnly(!f.isDeliveryOnly())));
+        if (txtStudentFav != null) txtStudentFav.setOnClickListener(v -> toggleFilter(f -> f.setStudentFavOnly(!f.isStudentFavOnly())));
+        if (txtNightFood != null) txtNightFood.setOnClickListener(v -> toggleFilter(f -> f.setNightFoodOnly(!f.isNightFoodOnly())));
+    }
+
+    private void toggleFilter(FilterAction action) {
+        CategoryUiState state = categoryViewModel.getUiState().getValue();
+        if (state != null) {
+            CategoryFilter f = state.getFilter();
+            action.apply(f);
+            categoryViewModel.updateFilters(f);
         }
     }
 
-    private void updateFilterChipUI() {
-        setChipActive(txtRating,   minRating > 0);
-        setChipActive(txtPartner,  isPartner);
-        setChipActive(txtDistance, sortMode == 3);
-        setChipActive(txt30K,      (minPrice == 0 && maxPrice == 30000));
+    private interface FilterAction {
+        void apply(CategoryFilter filter);
+    }
+
+    private void openAdvancedFilter() {
+        CategoryUiState state = categoryViewModel.getUiState().getValue();
+        if (state != null) {
+            Intent intent = new Intent(this, FilterCategoryActivity.class);
+            intent.putExtra("FILTER_DATA", state.getFilter());
+            filterLauncher.launch(intent);
+        }
     }
 
     private void setChipActive(TextView chip, boolean active) {
         if (chip == null) return;
-        chip.setSelected(active); // Quan trọng: Kích hoạt state_selected của Selector
-        
-        if (active) {
-            chip.setBackgroundResource(R.drawable.bg_tag_category); // Dùng Selector chung
-            chip.setTextColor(ContextCompat.getColor(this, android.R.color.white));
-        } else {
-            chip.setBackgroundResource(R.drawable.bg_tag_category); // Dùng Selector chung
-            chip.setTextColor(ContextCompat.getColor(this, android.R.color.black));
-        }
-    }
-
-    /** Lắng nghe thay đổi vị trí người dùng và cập nhật khoảng cách */
-    private void observeLocation() {
-        locationViewModel.getSelectedLatLng().observe(this, latLng -> {
-            if (latLng != null) {
-                userLat = latLng.latitude;
-                userLng = latLng.longitude;
-                // Cập nhật khoảng cách cho tất cả nhà hàng đang hiển thị
-                for (Restaurant r : originalList) {
-                    if (r.getLocation() != null) {
-                        r.getLocation().calculateDistanceFrom(userLat, userLng);
-                    }
-                }
-                adapter.setUserLocation(userLat, userLng);
-                applyFilter();
-            }
-        });
-    }
-
-    /** Load từ Overpass API (OSM) để có dữ liệu thực tế nhất */
-    private void loadRestaurantsFromDB() {
-        if (userLat == 0 || userLng == 0) return;
-
-        txtEmpty.setText("Đang tải dữ liệu...");
-        txtEmpty.setVisibility(View.VISIBLE);
-
-        OverpassPlacesRepository repo = OverpassPlacesRepository.getInstance(getApplicationContext());
-        repo.getUnifiedPois(userLat, userLng, 3000, new OverpassPlacesRepository.PlacesCallback<Place>() {
-            @Override
-            public void onSuccess(List<Place> places) {
-                executor.execute(() -> {
-                    List<Restaurant> converted = new ArrayList<>();
-                    Place.PlaceType targetType = mapCategoryIdToType(categoryId);
-
-                    for (Place p : places) {
-                        // Lọc theo loại hình danh mục
-                        if (targetType != null && p.getType() != targetType) {
-                            // Đặc biệt cho Market/Supermarket/Convenience thường chung nhóm
-                            if (targetType == Place.PlaceType.MARKET && 
-                               (p.getType() == Place.PlaceType.SUPERMARKET || p.getType() == Place.PlaceType.CONVENIENCE)) {
-                                // Cho phép
-                            } else {
-                                continue;
-                            }
-                        }
-
-                        converted.add(repo.convertToRestaurant(p));
-                    }
-
-                    runOnUiThread(() -> {
-                        originalList.clear();
-                        originalList.addAll(converted);
-                        applyFilter();
-                    });
-                });
-            }
-
-            @Override
-            public void onError(String msg) {
-                runOnUiThread(() -> {
-                    txtEmpty.setText("Không thể tải dữ liệu: " + msg);
-                    txtEmpty.setVisibility(View.VISIBLE);
-                });
-            }
-        });
-    }
-
-    private Place.PlaceType mapCategoryIdToType(String id) {
-        if (id == null) return null;
-        switch (id.toLowerCase()) {
-            case "res":
-            case "restaurant": return Place.PlaceType.RESTAURANT;
-            case "cafe": return Place.PlaceType.CAFE;
-            case "fastfood":
-            case "fast_food": return Place.PlaceType.FAST_FOOD;
-            case "market":
-            case "supermarket": return Place.PlaceType.MARKET;
-            case "vending": return Place.PlaceType.VENDING;
-            default: return null;
-        }
-    }
-
-    private void applyFilter() {
-        filteredList.clear();
-
-        for (Restaurant r : originalList) {
-            if (r.getRating() < minRating) continue;
-            if (r.getMinPrice() < minPrice) continue;
-            if (maxPrice < Float.MAX_VALUE && r.getMaxPrice() > maxPrice) continue;
-            if (isPartner && !r.isPartner()) continue;
-            filteredList.add(r);
-        }
-
-        // Sắp xếp
-        switch (sortMode) {
-            case 1: // Giá rẻ nhất
-                Collections.sort(filteredList, (a, b) -> Double.compare(a.getMinPrice(), b.getMinPrice()));
-                break;
-            case 2: // Bán chạy
-                Collections.sort(filteredList, (a, b) -> Integer.compare(b.getTotalReviews(), a.getTotalReviews()));
-                break;
-            case 3: // Gần nhất
-                Collections.sort(filteredList, (a, b) -> {
-                    double dA = (a.getLocation() != null) ? a.getLocation().getDistance() : Double.MAX_VALUE;
-                    double dB = (b.getLocation() != null) ? b.getLocation().getDistance() : Double.MAX_VALUE;
-                    return Double.compare(dA, dB);
-                });
-                break;
-            case 4: // Đánh giá tốt
-                Collections.sort(filteredList, (a, b) -> Float.compare(b.getRating(), a.getRating()));
-                break;
-            default: // Đề xuất (0): rating * log(reviews)
-                Collections.sort(filteredList, (a, b) -> {
-                    double sA = a.getRating() * Math.log10(a.getTotalReviews() + 5);
-                    double sB = b.getRating() * Math.log10(b.getTotalReviews() + 5);
-                    return Double.compare(sB, sA);
-                });
-        }
-
-        adapter.setUserLocation(userLat, userLng);
-        adapter.updateData(new ArrayList<>(filteredList));
-
-        if (txtEmpty != null) {
-            txtEmpty.setVisibility(filteredList.isEmpty() ? View.VISIBLE : View.GONE);
-        }
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        executor.shutdown();
+        chip.setSelected(active);
+        int color = active ? android.R.color.white : android.R.color.black;
+        chip.setTextColor(ContextCompat.getColor(this, color));
     }
 }

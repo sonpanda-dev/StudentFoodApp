@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/headerContainer"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/white"
+    android:paddingBottom="12dp">
+
+    <!-- LOGO TEXT -->
+    <TextView
+        android:id="@+id/txt_logo"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="26dp"
+
+        android:fontFamily="@font/font_logo"
+        android:text="PandaFood"
+        android:textColor="@color/light_blue_400"
+        android:textSize="30sp"
+        android:textStyle="bold"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- NOTIFICATION BUTTON -->
+    <ImageView
+        android:id="@+id/btn_notification"
+        android:layout_width="30dp"
+        android:layout_height="30dp"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/bg_gradient_border_circle"
+        android:contentDescription="Notifications"
+        android:padding="5dp"
+        android:src="@drawable/ic_notification"
+        app:layout_constraintBottom_toBottomOf="@+id/txt_logo"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="@+id/txt_logo" />
+
+    <View
+        android:id="@+id/notification_dot"
+        android:layout_width="9dp"
+        android:layout_height="9dp"
+        android:layout_marginTop="-1dp"
+        android:layout_marginEnd="-1dp"
+        android:background="@drawable/bg_notification_dot"
+        android:backgroundTint="@color/red"
+        android:elevation="4dp"
+        app:layout_constraintEnd_toEndOf="@+id/btn_notification"
+        app:layout_constraintTop_toTopOf="@+id/btn_notification" />
+
+    <!-- SEARCH BUTTON -->
+    <ImageView
+        android:id="@+id/btn_search"
+        android:layout_width="30dp"
+        android:layout_height="30dp"
+        android:layout_marginEnd="10dp"
+        android:background="@drawable/bg_gradient_border_circle"
+        android:contentDescription="Search"
+        android:padding="5dp"
+        android:src="@drawable/ic_search"
+        app:layout_constraintBottom_toBottomOf="@+id/txt_logo"
+        app:layout_constraintEnd_toStartOf="@+id/btn_notification"
+        app:layout_constraintTop_toTopOf="@+id/txt_logo" />
+
+    <!-- ROULETTE BUTTON -->
+    <ImageButton
+        android:id="@+id/btn_roulette"
+        android:layout_width="30dp"
+        android:layout_height="30dp"
+        android:layout_marginEnd="10dp"
+        android:background="@drawable/bg_gradient_border_circle"
+        android:padding="7dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_help"
+        app:layout_constraintBottom_toBottomOf="@+id/txt_logo"
+        app:layout_constraintEnd_toStartOf="@+id/btn_search"
+        app:layout_constraintTop_toTopOf="@+id/txt_logo"/>
+
+    <!-- LOCATION BAR (SECOND ROW) -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/location_bar"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/bg_overlay_location"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/txt_logo">
+
+        <ImageView
+            android:id="@+id/btn_location"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:background="@drawable/bg_gradient_border_circle"
+            android:contentDescription="Location icon"
+            android:padding="5dp"
+            android:src="@drawable/ic_location"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <TextView
+            android:id="@+id/txt_location"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="4dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Đang chờ lấy vị trí"
+            android:textColor="#222222"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@+id/btn_edit_location"
+            app:layout_constraintStart_toEndOf="@+id/btn_location"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ImageView
+            android:id="@+id/btn_edit_location"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="Edit location"
+            android:padding="2dp"
+            android:src="@drawable/ic_edit_location"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="#444444" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

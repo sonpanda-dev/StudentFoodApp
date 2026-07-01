@@ -1,9 +1,7 @@
 package com.example.studentfood.presentation.ui.fragment;
 
 import android.os.Bundle;
-import android.util.Log;
 import android.view.View;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -14,34 +12,34 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.example.studentfood.R;
+import com.example.studentfood.databinding.FragmentHomePlaceBinding;
 import com.example.studentfood.domain.model.Place;
-import com.example.studentfood.presentation.ui.adapter.PlaceAdapter;
+import com.example.studentfood.presentation.ui.adapter.fastfood.FastFoodItem;
+import com.example.studentfood.presentation.ui.adapter.fastfood.FastFoodMultiAdapter;
 import com.example.studentfood.presentation.viewmodel.LocationViewModel;
 import com.example.studentfood.presentation.viewmodel.PlaceViewModel;
-import com.facebook.shimmer.ShimmerFrameLayout;
+import com.example.studentfood.utils.ViewStateUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * FastFoodFragment - Hiển thị danh sách quán ăn nhanh
- * Tuân thủ chuẩn MVVM và sử dụng unified PlaceAdapter.
+ * FastFoodFragment - Hiển thị danh sách quán ăn nhanh chuẩn Production
+ * Sử dụng Multi-View Type RecyclerView để tối ưu performance.
  */
 public class FastFoodFragment extends Fragment {
 
     private PlaceViewModel placeViewModel;
     private LocationViewModel locationViewModel;
+    private FragmentHomePlaceBinding binding;
     
-    private PlaceAdapter adapter;
-    private SwipeRefreshLayout swipeRefresh;
-    private ShimmerFrameLayout shimmerViewContainer;
-    private TextView txtEmptyFastFood;
-    private RecyclerView rvFastFood;
+    private FastFoodMultiAdapter adapter;
     
     private double currentLat = 0.0;
     private double currentLng = 0.0;
 
     public FastFoodFragment() {
-        super(R.layout.fragment_fastfood);
+        super(R.layout.fragment_home_place);
     }
 
     @Override
@@ -51,42 +49,45 @@ public class FastFoodFragment extends Fragment {
         locationViewModel = new ViewModelProvider(requireActivity()).get(LocationViewModel.class);
     }
 
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull android.view.LayoutInflater inflater, @Nullable android.view.ViewGroup container, @Nullable Bundle savedInstanceState) {
+        binding = FragmentHomePlaceBinding.inflate(inflater, container, false);
+        return binding.getRoot();
+    }
+
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        initViews(view);
+        ViewStateUtils.disableViewStateSaving(binding.getRoot());
         setupRecyclerView();
         setupListeners();
         observeViewModels();
     }
 
-    private void initViews(View view) {
-        swipeRefresh = view.findViewById(R.id.swipeRefresh);
-        shimmerViewContainer = view.findViewById(R.id.shimmerViewContainer);
-        txtEmptyFastFood = view.findViewById(R.id.txtEmptyFastFood);
-        rvFastFood = view.findViewById(R.id.rvFastFood);
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        binding = null;
     }
 
     private void setupRecyclerView() {
-        adapter = new PlaceAdapter(requireContext(), PlaceAdapter.TYPE_VERTICAL);
-        adapter.setOnItemClickListener(place -> {
-            // Set user location before navigation
-            adapter.setUserLocation(currentLat, currentLng);
-            
-            // Navigate to PlaceDetailActivity
-            android.util.Log.d("FastFoodFragment", "Navigating to detail: " + place.getName());
-            adapter.navigateToDetail(place);
-        });
-        rvFastFood.setLayoutManager(new LinearLayoutManager(requireContext()));
-        rvFastFood.setAdapter(adapter);
+        adapter = new FastFoodMultiAdapter(requireContext());
+        binding.rvPlace.setLayoutManager(new LinearLayoutManager(requireContext()));
+        binding.rvPlace.setAdapter(adapter);
+        binding.rvPlace.setHasFixedSize(false);
+
+        // Kết nối với MainActivity để ẩn/hiện BottomNav khi cuộn
+        if (requireActivity() instanceof com.example.studentfood.presentation.ui.activity.MainActivity) {
+            ((com.example.studentfood.presentation.ui.activity.MainActivity) requireActivity())
+                    .attachBottomNavToRecyclerView(binding.rvPlace);
+        }
     }
 
     private void setupListeners() {
-        if (swipeRefresh != null) {
-            swipeRefresh.setOnRefreshListener(() -> {
-                placeViewModel.forceLoadPlaces(currentLat, currentLng);
-            });
-        }
+        binding.swipeRefresh.setOnRefreshListener(() -> {
+            placeViewModel.forceLoadPlaces(currentLat, currentLng);
+        });
     }
 
     private void observeViewModels() {
@@ -94,57 +95,55 @@ public class FastFoodFragment extends Fragment {
             if (latLng != null) {
                 currentLat = latLng.latitude;
                 currentLng = latLng.longitude;
-                if (adapter != null) {
-                    adapter.setUserLocation(currentLat, currentLng);
-                }
+                adapter.setUserLocation(currentLat, currentLng);
             }
         });
 
         placeViewModel.getIsLoading().observe(getViewLifecycleOwner(), isLoading -> {
             if (Boolean.TRUE.equals(isLoading)) {
-                if (shimmerViewContainer != null) {
-                    shimmerViewContainer.setVisibility(View.VISIBLE);
-                    shimmerViewContainer.startShimmer();
-                }
-                rvFastFood.setVisibility(View.GONE);
+                showLoadingState();
             } else {
-                if (shimmerViewContainer != null) {
-                    shimmerViewContainer.stopShimmer();
-                    shimmerViewContainer.setVisibility(View.GONE);
+                if (binding != null) {
+                    binding.swipeRefresh.setRefreshing(false);
                 }
-                if (swipeRefresh != null) swipeRefresh.setRefreshing(false);
+                updateUI(placeViewModel.getFastFoodLiveData().getValue());
             }
         });
 
-        placeViewModel.getFastFoodLiveData().observe(getViewLifecycleOwner(), places -> {
-            android.util.Log.d("FastFoodFragment", "=== FASTFOOD DATA RECEIVED ===");
-            android.util.Log.d("FastFoodFragment", "Places count: " + (places != null ? places.size() : 0));
-            android.util.Log.d("FastFoodFragment", "Adapter null: " + (adapter == null));
-            
-            if (adapter != null) {
-                adapter.updateData(places);
-                android.util.Log.d("FastFoodFragment", "Adapter updated with data");
-            } else {
-                android.util.Log.e("FastFoodFragment", "ADAPTER IS NULL!");
-            }
-            updateEmptyState(placeViewModel.getIsLoading().getValue(), places);
-        });
+        placeViewModel.getFastFoodLiveData().observe(getViewLifecycleOwner(), this::updateUI);
     }
 
-    private void updateEmptyState(Boolean isLoading, List<Place> places) {
-        boolean loading = Boolean.TRUE.equals(isLoading);
-        boolean empty = (places == null || places.isEmpty());
-        
-        if (!loading) {
-            rvFastFood.setVisibility(empty ? View.GONE : View.VISIBLE);
-            if (txtEmptyFastFood != null) {
-                txtEmptyFastFood.setVisibility(empty ? View.VISIBLE : View.GONE);
-            }
+    private void showLoadingState() {
+        List<FastFoodItem> loadingItems = new ArrayList<>();
+        loadingItems.add(FastFoodItem.stats(0));
+        loadingItems.add(FastFoodItem.title("Đang tìm quán..."));
+        for (int i = 0; i < 5; i++) {
+            loadingItems.add(FastFoodItem.shimmer());
+        }
+        adapter.setItems(loadingItems);
+    }
+
+    private void updateUI(List<Place> places) {
+        if (Boolean.TRUE.equals(placeViewModel.getIsLoading().getValue())) return;
+
+        List<FastFoodItem> uiItems = new ArrayList<>();
+        int count = (places != null) ? places.size() : 0;
+
+        // 1. Header Stats
+        uiItems.add(FastFoodItem.stats(count));
+
+        // 2. Section Title
+        uiItems.add(FastFoodItem.title("Danh sách quán ăn nhanh"));
+
+        // 3. Data or Empty
+        if (places == null || places.isEmpty()) {
+            uiItems.add(FastFoodItem.empty());
         } else {
-            rvFastFood.setVisibility(View.GONE);
-            if (txtEmptyFastFood != null) {
-                txtEmptyFastFood.setVisibility(View.GONE);
+            for (Place place : places) {
+                uiItems.add(FastFoodItem.item(place));
             }
         }
+
+        adapter.setItems(uiItems);
     }
 }

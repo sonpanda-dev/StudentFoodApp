@@ -12,6 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
@@ -44,6 +45,7 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.ViewHolder> {
         void onCommentClick(Post post);
         void onShareClick(Post post);
         void onPostClick(Post post);
+        void onAvatarClick(Post post);
     }
 
     public PostAdapter(Context context, List<Post> list) {
@@ -122,7 +124,7 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.ViewHolder> {
     // Main Post ViewHolder
     public class PostViewHolder extends ViewHolder {
         ImageView imgAvatar, imgLike, imgLocation, imgComment;
-        TextView txtUser, txtTime, txtLocation, txtContent, txtSeeMore;
+        TextView txtUser, txtTime, txtLocation, txtContent, txtSeeMore, txtBadge;
         TextView txtLikeCount, txtCommentCountStats, txtShareCountStats;
         TextView txtLike, txtCommentCount, txtShareCount;
         LinearLayout btnLike, btnComment, btnShare, layoutImages;
@@ -131,6 +133,7 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.ViewHolder> {
         public PostViewHolder(@NonNull View itemView) {
             super(itemView);
             imgAvatar = itemView.findViewById(R.id.imgAvatar);
+            txtBadge = itemView.findViewById(R.id.txtBadge);
             imgLike = itemView.findViewById(R.id.imgLike);
             imgLocation = itemView.findViewById(R.id.imgLocation);
             imgComment = itemView.findViewById(R.id.imgComment);
@@ -153,9 +156,17 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.ViewHolder> {
         }
 
         void bind(Post post) {
-            txtTime.setText(TimeUtils.getTimeAgo(post.getTime()));
+            txtTime.setText(TimeUtils.getTimeAgo(post.getCreatedAt()));
             txtContent.setText(post.getContent());
             txtUser.setText(post.getUserName() != null ? post.getUserName() : "User");
+
+            // Badge
+            if (post.getUserBadge() != null && !post.getUserBadge().isEmpty()) {
+                txtBadge.setText(post.getUserBadge());
+                txtBadge.setVisibility(View.VISIBLE);
+            } else {
+                txtBadge.setVisibility(View.GONE);
+            }
 
             // Location
             if (post.getLocation() != null && !post.getLocation().isEmpty()) {
@@ -212,9 +223,13 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.ViewHolder> {
             // Avatar
             Glide.with(context)
                 .load(post.getUserAvatar())
-                .placeholder(R.drawable.ic_person)
+                .placeholder(R.drawable.ic_user)
                 .circleCrop()
                 .into(imgAvatar);
+
+            imgAvatar.setOnClickListener(v -> {
+                if (listener != null) listener.onAvatarClick(post);
+            });
 
             // Images Logic
             List<String> urls = post.getImageUrls();
@@ -295,7 +310,7 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.ViewHolder> {
             // Click Listeners
             btnLike.setOnClickListener(v -> {
                 // Không tự toggle ở đây, để Repository xử lý và báo về qua LiveData
-                if (listener != null) listener.onLikeClick(post, getAdapterPosition() - 1);
+                if (listener != null) listener.onLikeClick(post, getBindingAdapterPosition() - 1);
             });
 
             btnComment.setOnClickListener(v -> {
@@ -316,10 +331,10 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.ViewHolder> {
     private void updateLikeUI(PostViewHolder h, Post post) {
         if (post.isLiked()) {
             h.imgLike.setImageResource(R.drawable.ic_like_filled);
-            h.txtLike.setTextColor(context.getResources().getColor(R.color.light_blue_600));
+            h.txtLike.setTextColor(ContextCompat.getColor(context, R.color.light_blue_600));
         } else {
             h.imgLike.setImageResource(R.drawable.ic_like);
-            h.txtLike.setTextColor(context.getResources().getColor(R.color.gray_600));
+            h.txtLike.setTextColor(ContextCompat.getColor(context, R.color.gray_600));
         }
     }
 

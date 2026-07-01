@@ -12,32 +12,30 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.example.studentfood.R;
-import com.example.studentfood.domain.model.Restaurant;
-import com.example.studentfood.domain.model.Image;
-import com.example.studentfood.utils.IconMapper;
+import com.example.studentfood.domain.model.Place;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * RecyclerView adapter for Restaurant items in horizontal layout
+ * RecyclerView adapter for Restaurant (Place) items in horizontal layout
  */
 public class RestaurantHorizontalAdapter extends RecyclerView.Adapter<RestaurantHorizontalAdapter.ViewHolder> {
 
     public interface OnRestaurantClickListener {
-        void onRestaurantClick(Restaurant restaurant);
+        void onRestaurantClick(Place place);
     }
 
     private final Context context;
-    private final List<Restaurant> items = new ArrayList<>();
+    private final List<Place> items = new ArrayList<>();
     private OnRestaurantClickListener listener;
 
-    public RestaurantHorizontalAdapter(Context context) {
+    public RestaurantHorizontalAdapter(Context context, List<Place> list) {
         this.context = context;
+        this.items.addAll(list);
     }
 
-    public RestaurantHorizontalAdapter(Context context, OnRestaurantClickListener listener) {
-        this.context = context;
+    public void setOnPlaceClickListener(OnRestaurantClickListener listener) {
         this.listener = listener;
     }
 
@@ -45,7 +43,7 @@ public class RestaurantHorizontalAdapter extends RecyclerView.Adapter<Restaurant
         this.listener = listener;
     }
 
-    public void updateRestaurants(List<Restaurant> restaurants) {
+    public void updateRestaurants(List<Place> restaurants) {
         items.clear();
         if (restaurants != null) {
             items.addAll(restaurants);
@@ -53,59 +51,78 @@ public class RestaurantHorizontalAdapter extends RecyclerView.Adapter<Restaurant
         notifyDataSetChanged();
     }
 
+    @Override
+    public int getItemViewType(int position) {
+        return items.get(position) == null ? 1 : 0;
+    }
+
     @NonNull
     @Override
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        View view = LayoutInflater.from(context).inflate(R.layout.item_place_hori, parent, false);
+        int layoutId = (viewType == 1) ? R.layout.item_shimmer_hori : R.layout.item_place_hori;
+        View view = LayoutInflater.from(context).inflate(layoutId, parent, false);
         return new ViewHolder(view);
     }
 
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-        Restaurant restaurant = items.get(position);
+        Place place = items.get(position);
+        if (place == null) return;
         
         // Set restaurant name
-        holder.txtRestaurantName.setText(restaurant.getRestaurantName());
+        if (holder.txtRestaurantName != null) {
+            holder.txtRestaurantName.setText(place.getPlaceName());
+        }
         
         // Set rating
-        holder.txtRating.setText(String.format("%.1f", restaurant.getRating()));
+        if (holder.txtRating != null) {
+            holder.txtRating.setText(String.format("%.1f", place.getRating()));
+        }
         
         // Set total reviews if available
-        if (restaurant.getTotalReviews() > 0) {
-            holder.txtTotalReviews.setText("(+" + restaurant.getTotalReviews() + ")");
-        } else {
-            holder.txtTotalReviews.setText("(+0)");
+        if (holder.txtTotalReviews != null) {
+            if (place.getTotalReviews() > 0) {
+                holder.txtTotalReviews.setText("(+" + place.getTotalReviews() + ")");
+            } else {
+                holder.txtTotalReviews.setText("(+0)");
+            }
         }
         
         // Set distance if available
-        if (restaurant.getLocation() != null && restaurant.getLocation().getDistance() > 0) {
-            holder.txtDistance.setText(String.format("%.1f km", restaurant.getLocation().getDistance()));
-        } else {
-            holder.txtDistance.setText("N/A");
+        if (holder.txtDistance != null) {
+            if (place.getDistance() > 0) {
+                holder.txtDistance.setText(String.format("%.1f km", place.getDistance()));
+            } else {
+                holder.txtDistance.setText("N/A");
+            }
         }
         
         // Set price range if available
-        if (restaurant.getMinPrice() > 0 && restaurant.getMaxPrice() > 0) {
-            holder.txtPriceRange.setText(String.format("%,dđ - %,dđ", 
-                (int)restaurant.getMinPrice(), (int)restaurant.getMaxPrice()));
-        } else {
-            holder.txtPriceRange.setText("Chưa cập nhật giá");
+        if (holder.txtPriceRange != null) {
+            if (place.getMinPrice() > 0 && place.getMaxPrice() > 0) {
+                holder.txtPriceRange.setText(String.format("%,dđ - %,dđ", 
+                    (int)place.getMinPrice(), (int)place.getMaxPrice()));
+            } else {
+                holder.txtPriceRange.setText("Chưa cập nhật giá");
+            }
         }
         
         // Load restaurant image
-        loadRestaurantImage(holder.imgRestaurant, restaurant);
+        if (holder.imgRestaurant != null) {
+            loadRestaurantImage(holder.imgRestaurant, place);
+        }
         
         // Set click listener
         holder.itemView.setOnClickListener(v -> {
             if (listener != null) {
-                listener.onRestaurantClick(restaurant);
+                listener.onRestaurantClick(place);
             }
         });
     }
 
-    private void loadRestaurantImage(ImageView imageView, Restaurant restaurant) {
+    private void loadRestaurantImage(ImageView imageView, Place place) {
         // User's required logic: Default icon, only use image if uploaded
-        java.util.List<String> imageUrls = restaurant.getImageUrls();
+        java.util.List<String> imageUrls = place.getImageUrls();
         if (imageUrls != null && !imageUrls.isEmpty()) {
             // User uploaded image exists - use it
             String firstImageUrl = imageUrls.get(0);
@@ -129,7 +146,7 @@ public class RestaurantHorizontalAdapter extends RecyclerView.Adapter<Restaurant
     /**
      * Get restaurant at position
      */
-    public Restaurant getRestaurant(int position) {
+    public Place getRestaurant(int position) {
         if (position >= 0 && position < items.size()) {
             return items.get(position);
         }
@@ -139,9 +156,10 @@ public class RestaurantHorizontalAdapter extends RecyclerView.Adapter<Restaurant
     /**
      * Get all restaurants
      */
-    public List<Restaurant> getAllRestaurants() {
+    public List<Place> getAllRestaurants() {
         return new ArrayList<>(items);
     }
+
 
     static class ViewHolder extends RecyclerView.ViewHolder {
         ImageView imgRestaurant;

@@ -6,8 +6,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -17,11 +15,12 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.example.studentfood.R;
-import com.example.studentfood.data.local.manager.UserManager;
-import com.example.studentfood.data.local.repository.CommentRepository;
+import com.example.studentfood.data.manager.UserManager;
+import com.example.studentfood.data.repository.CommentRepository;
 import com.example.studentfood.domain.model.Comment;
 import com.example.studentfood.domain.model.Review;
 import com.example.studentfood.domain.model.User;
+import com.example.studentfood.presentation.ui.adapter.CommentAdapter;
 import com.example.studentfood.presentation.viewmodel.CommentViewModel;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 
@@ -29,7 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * CommentBottomSheet cho Reviews - Tương tự CommentBottomSheet_Enhanced nhưng cho reviews
+ * CommentBottomSheet cho Reviews - Tương tự CommentBottomSheet nhưng cho reviews
  */
 public class ReviewCommentBottomSheet extends BottomSheetDialogFragment {
 
@@ -61,7 +60,7 @@ public class ReviewCommentBottomSheet extends BottomSheetDialogFragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
-        return inflater.inflate(R.layout.bottom_sheet_comments, container, false);
+        return inflater.inflate(R.layout.bs_community_comment, container, false);
     }
 
     @Override
@@ -96,7 +95,7 @@ public class ReviewCommentBottomSheet extends BottomSheetDialogFragment {
         if (user != null && imgAvatar != null) {
             Glide.with(this)
                 .load(user.getAvatarUrl())
-                .placeholder(R.drawable.ic_person)
+                .placeholder(R.drawable.ic_user)
                 .circleCrop()
                 .into(imgAvatar);
         }
@@ -115,6 +114,11 @@ public class ReviewCommentBottomSheet extends BottomSheetDialogFragment {
                         requireContext().getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
                     imm.showSoftInput(edtComment, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
                 });
+            }
+
+            @Override
+            public void onLikeClick(Comment comment) {
+                commentViewModel.toggleLike(comment);
             }
         });
         rvComments.setLayoutManager(new LinearLayoutManager(requireContext()));
@@ -152,7 +156,7 @@ public class ReviewCommentBottomSheet extends BottomSheetDialogFragment {
             Comment newComment = new Comment();
             newComment.setCommentId("CMT_" + System.currentTimeMillis());
             newComment.setTargetId(currentReviewId);
-            newComment.setTargetType(Comment.TargetType.REVIEW);
+            newComment.setTargetType(Comment.TargetType.REVIEW.name());
             newComment.setUserId(user != null ? user.getUserId() : "");
             newComment.setContent(text);
             newComment.setTimestamp(System.currentTimeMillis());
@@ -212,144 +216,5 @@ public class ReviewCommentBottomSheet extends BottomSheetDialogFragment {
     @Override
     public void onDestroyView() {
         super.onDestroyView();
-    }
-
-    // ===================== ADAPTER ======================================
-    // Sử dụng lại CommentAdapter từ CommentBottomSheet_Enhanced
-    static class CommentAdapter extends RecyclerView.Adapter<CommentAdapter.VH> {
-        private final List<Comment> list;
-        
-        CommentAdapter(List<Comment> list) { 
-            this.list = list; 
-        }
-
-        @NonNull
-        @Override
-        public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            View v = LayoutInflater.from(parent.getContext())
-                .inflate(R.layout.item_comment_threaded, parent, false);
-            return new VH(v);
-        }
-
-        @Override
-        public void onBindViewHolder(@NonNull VH h, int position) {
-            Comment comment = list.get(position);
-            
-            // Set indentation for replies
-            int indentLevel = getIndentLevel(comment);
-            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) h.indentationSpace.getLayoutParams();
-            params.width = indentLevel * 48; // 48dp per level
-            h.indentationSpace.setLayoutParams(params);
-            
-            // Set user name and content
-            h.txtUserName.setText(comment.getUserName() != null ? comment.getUserName() : "Nội dung");
-            
-            // Handle reply info
-            if (comment.getReplyToUserId() != null && !comment.getReplyToUserId().isEmpty()) {
-                h.txtReplyInfo.setText("Trả lời " + comment.getReplyToUserId());
-                h.txtReplyInfo.setVisibility(View.VISIBLE);
-                
-                // Create bold reply text
-                android.text.SpannableString replyText = new android.text.SpannableString(comment.getReplyToUserId() + " " + comment.getContent());
-                replyText.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, comment.getReplyToUserId().length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                h.txtContent.setText(replyText);
-            } else {
-                h.txtReplyInfo.setVisibility(View.GONE);
-                h.txtContent.setText(comment.getContent());
-            }
-            
-            h.txtTime.setText(formatTime(comment.getTimestamp()));
-            
-            // Cài đặt văn bản và trạng thái nút thích
-            String likeText = comment.isLiked() ? "Đã thích" : "Thích";
-            if (comment.getLikeCount() > 0) {
-                likeText += " (" + comment.getLikeCount() + ")";
-            }
-            h.btnLike.setText(likeText);
-            h.btnLike.setTextColor(comment.isLiked() ? 
-                h.btnLike.getContext().getResources().getColor(android.R.color.holo_blue_dark) : 
-                h.btnLike.getContext().getResources().getColor(android.R.color.darker_gray));
-            
-            // Tải avatar nếu có
-            if (comment.getUserAvatar() != null && !comment.getUserAvatar().isEmpty()) {
-                Glide.with(h.imgAvatar.getContext())
-                    .load(comment.getUserAvatar())
-                    .placeholder(R.drawable.ic_person)
-                    .circleCrop()
-                    .into(h.imgAvatar);
-            }
-            
-            // Xử lý click nút thích
-            h.btnLike.setOnClickListener(v -> {
-                // Bình thường sẽ dùng callback để thông báo cho fragment
-                // Tạm thời chỉ cập nhật UI
-                comment.setLiked(!comment.isLiked());
-                comment.setLikeCount(comment.isLiked() ? 
-                    comment.getLikeCount() + 1 : 
-                    Math.max(0, comment.getLikeCount() - 1));
-                notifyItemChanged(position);
-            });
-            
-            // Xử lý click nút trả lời
-            h.btnReply.setOnClickListener(v -> {
-                // Set reply mode
-                if (callback != null) {
-                    callback.onReplyClick(comment);
-                }
-            });
-        }
-
-        @Override
-        public int getItemCount() { 
-            return list.size(); 
-        }
-
-        private static String formatTime(long timestamp) {
-            long now = System.currentTimeMillis();
-            long diff = now - timestamp;
-            
-            if (diff < 60000) return "Vừa xong";
-            if (diff < 3600000) return (diff / 60000) + " phút trước";
-            if (diff < 86400000) return (diff / 3600000) + " giờ trước";
-            return (diff / 86400000) + " ngày trước";
-        }
-
-        static class VH extends RecyclerView.ViewHolder {
-            TextView txtUserName, txtContent, txtTime, btnLike, btnReply, txtReplyInfo;
-            ImageView imgAvatar, imgComment;
-            View indentationSpace;
-            
-            VH(View v) {
-                super(v);
-                txtUserName = v.findViewById(R.id.txtUserName);
-                txtContent = v.findViewById(R.id.txtContent);
-                txtTime = v.findViewById(R.id.txtTime);
-                btnLike = v.findViewById(R.id.btnLike);
-                btnReply = v.findViewById(R.id.btnReply);
-                txtReplyInfo = v.findViewById(R.id.txtReplyInfo);
-                imgAvatar = v.findViewById(R.id.imgUserAvatar);
-                imgComment = v.findViewById(R.id.imgComment);
-                indentationSpace = v.findViewById(R.id.indentationSpace);
-            }
-        }
-        
-        // Helper method to get indentation level
-        private int getIndentLevel(Comment comment) {
-            if (comment.getParentCommentId() == null || comment.getParentCommentId().isEmpty()) {
-                return 0; // Top-level comment
-            }
-            return 1; // Reply (can be extended for deeper nesting)
-        }
-        
-        // Callback interface
-        public interface CommentCallback {
-            void onReplyClick(Comment comment);
-        }
-        
-        private CommentCallback callback;
-        
-        public void setCallback(CommentCallback callback) {
-            this.callback = callback;
-        }
     }
 }

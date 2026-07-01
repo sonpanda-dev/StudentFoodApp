@@ -1,0 +1,229 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@color/white"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp">
+
+        <ImageView
+            android:id="@+id/filterCategory"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/bg_btn_shadow"
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_filter"
+            app:tint="@android:color/white" />
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingEnd="8dp">
+
+                <!-- EXISTING -->
+                <TextView
+                    android:id="@+id/txtOpen"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_tag_category"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="Đang mở"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/txt30K"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_tag_category"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="Dưới 30K"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/txtRating"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_tag_category"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="Đánh giá"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/txtPartner"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_tag_category"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="Đối tác"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/txtDistance"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_tag_category"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="Gần nhất"
+                    android:textSize="13sp" />
+
+                <!-- PRICE EXTENDED -->
+                <TextView
+                    android:id="@+id/txtUnder20k"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_tag_category"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:text="≤ 20K"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/txtUnder50k"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_tag_category"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:text="≤ 50K"
+                    android:textSize="13sp" />
+
+                <!-- RATING EXTENDED -->
+                <TextView
+                    android:id="@+id/txtRating4"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_tag_category"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:text="⭐ 4.0+"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/txtTopRated"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_tag_category"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:text="Top quán"
+                    android:textSize="13sp" />
+
+                <!-- STATUS -->
+                <TextView
+                    android:id="@+id/txtOpenNow"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_tag_category"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:text="Mở ngay"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/txtBusy"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_tag_category"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:text="Đông khách"
+                    android:textSize="13sp" />
+
+                <!-- FEATURES -->
+                <TextView
+                    android:id="@+id/txtWifi"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_tag_category"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:text="WiFi"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/txtDelivery"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_tag_category"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:text="Giao hàng"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/txtParking"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_tag_category"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:text="Gửi xe"
+                    android:textSize="13sp" />
+
+                <!-- STUDENT STYLE -->
+                <TextView
+                    android:id="@+id/txtStudentFav"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_tag_category"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:text="Sinh viên hay ăn"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/txtNightFood"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_tag_category"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:text="Ăn đêm"
+                    android:textSize="13sp" />
+
+            </LinearLayout>
+        </HorizontalScrollView>
+    </LinearLayout>
+</LinearLayout>

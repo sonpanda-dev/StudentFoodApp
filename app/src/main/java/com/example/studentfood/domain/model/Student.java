@@ -9,33 +9,30 @@ import java.util.List;
 public class Student extends User {
 
     // ================== PERSISTENCE PROPERTIES (DB) ==================
-    private String universityName;
-    private float rewardPoints;
-    private int totalReviews; // Cache
-    
-    // Relationship IDs
+    private String university;
+    private int rewardPoints;
+
+    // Runtime / Join fields (Not directly in students table)
+    private int totalReviews;
+
+    // Relationship IDs (Join tables)
     private List<String> favoriteShopIds = new ArrayList<>();
     private List<String> searchHistory = new ArrayList<>();
 
     public Student() {
         super();
-        setRole(Role.STUDENT);
     }
 
     // ================== GETTERS & SETTERS ==================
 
-    public String getStudentId() { return studentId; }
-    public void setStudentId(String studentId) { this.studentId = studentId; }
-    private String studentId;
+    public String getUniversity() { return university; }
+    public void setUniversity(String university) { this.university = university; }
 
-    public String getUniversityName() { return universityName; }
-    public void setUniversityName(String universityName) { this.universityName = universityName; }
+    public int getRewardPoints() { return rewardPoints; }
+    public void setRewardPoints(int rewardPoints) { this.rewardPoints = rewardPoints; }
 
     public List<String> getFavoriteShopIds() { return favoriteShopIds; }
     public void setFavoriteShopIds(List<String> favoriteShopIds) { this.favoriteShopIds = favoriteShopIds; }
-
-    public float getRewardPoints() { return rewardPoints; }
-    public void setRewardPoints(float rewardPoints) { this.rewardPoints = rewardPoints; }
 
     public int getTotalReviews() { return totalReviews; }
     public void setTotalReviews(int totalReviews) { this.totalReviews = totalReviews; }
@@ -44,12 +41,7 @@ public class Student extends User {
     public void setSearchHistory(List<String> searchHistory) { this.searchHistory = searchHistory; }
 
     @Override
-    public void displayRoleSpecificMenu() {
-        // TODO: Implement UI logic for Student menu
-    }
-
-    @Override
     public String toString() {
-        return "Student{" + "university='" + universityName + '\'' + ", points=" + rewardPoints + '}';
+        return "Student{" + "university='" + university + '\'' + ", points=" + rewardPoints + '}';
     }
 }
