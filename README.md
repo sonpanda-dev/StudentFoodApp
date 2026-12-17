@@ -19,9 +19,13 @@
 
 > *Đặt ảnh chụp màn hình vào thư mục `docs/screenshots/` để hiển thị tại đây.*
 
-| Trang chủ & Thời tiết | Bản đồ & Quán vỉa hè | Chi tiết & Đánh giá | Cộng đồng & Hội ăn | Đổi màu chủ đề |
-| :---: | :---: | :---: | :---: | :---: |
-| ![Home](docs/screenshots/home.png) | ![Nearby](docs/screenshots/nearby.png) | ![Detail](docs/screenshots/detail.png) | ![Community](docs/screenshots/community.png) | ![Themes](docs/screenshots/themes.png) |
+| Trang chủ | Bản đồ & Quán vỉa hè | Chi tiết & Đánh giá |
+| :---: | :---: | :---: |
+| ![Home](docs/screenshots/home.png) | ![Nearby](docs/screenshots/nearby.png) | ![Detail](docs/screenshots/detail.png) |
+
+| Cộng đồng & Hội ăn | Chủ quán (Owner) | Quản trị (Admin) |
+| :---: | :---: | :---: |
+| ![Community](docs/screenshots/community.png) | ![Owner](docs/screenshots/owner.png) | ![Admin](docs/screenshots/admin.png) |
 
 ---
 
