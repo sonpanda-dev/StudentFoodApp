@@ -145,4 +145,4 @@ docker compose up -d mysql redis
 ## 👤 Author
 
 **Nguyen Viet Son** — Android Developer Intern Candidate  
-- GitHub: [@sonbanda11](https://github.com/sonbanda11)
+- GitHub: [@sonpanda-dev](https://github.com/sonpanda-dev)
