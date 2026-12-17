@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- BRAND COLORS - Student PALETTE (GREEN, BLACK & WHITE) -->
+    <color name="Student_green">#43A018</color>
+    <color name="Student_green_light">#56BA1F</color>
+    <color name="Student_green_dark">#2F7D12</color>
+    <color name="Student_green_soft">#EAF6E2</color>
+    <color name="Student_black">#121212</color>
+    <color name="Student_white">#FFFFFF</color>
+    <color name="Student_gray_light">#F5F5F5</color>
+    <color name="Student_gray_dark">#424242</color>
+    <color name="black">#000000</color>
+    <color name="white">#FFFFFF</color>
+
+    <!-- ==================== MATERIAL 3 - LIGHT ==================== -->
+    <color name="md_theme_light_primary">#43A018</color>
+    <color name="md_theme_light_onPrimary">#FFFFFF</color>
+    <color name="md_theme_light_primaryContainer">#E4F4DA</color>
+    <color name="md_theme_light_onPrimaryContainer">#1A430A</color>
+
+    <color name="md_theme_light_secondary">#222422</color>
+    <color name="md_theme_light_onSecondary">#FFFFFF</color>
+    <color name="md_theme_light_secondaryContainer">#F0F4EE</color>
+    <color name="md_theme_light_onSecondaryContainer">#181A18</color>
+
+    <!-- Tertiary - Deep Leaf Green -->
+    <color name="md_theme_light_tertiary">#2F7D12</color>
+    <color name="md_theme_light_onTertiary">#FFFFFF</color>
+    <color name="md_theme_light_tertiaryContainer">#DDF5CC</color>
+    <color name="md_theme_light_onTertiaryContainer">#16380B</color>
+
+
+    <color name="md_theme_light_error">#BA1A1A</color>
+    <color name="md_theme_light_onError">#FFFFFF</color>
+    <color name="md_theme_light_errorContainer">#FFDAD6</color>
+    <color name="md_theme_light_onErrorContainer">#410002</color>
+
+    <!-- Background & Surface -->
+    <color name="md_theme_light_background">#FFFFFF</color>
+    <color name="md_theme_light_onBackground">#161816</color>
+
+    <color name="md_theme_light_surface">#FFFFFF</color>
+    <color name="md_theme_light_bottom_sheet">#FAFAFA</color>
+    <color name="md_theme_light_onSurface">#161816</color>
+
+    <color name="md_theme_light_surfaceVariant">#F2F4F1</color>
+    <color name="md_theme_light_onSurfaceVariant">#4A4E4A</color>
+
+    <!-- Border & Divider -->
+    <color name="md_theme_light_outline">#BFC6BC</color>
+    <color name="md_theme_light_outlineVariant">#E2E7E0</color>
+
+    <!-- Shimmer -->
+    <color name="md_theme_light_shimmer_silver_highlight">#E0E0E0</color>
+    <color name="md_theme_light_shimmer_silver_base">#F5F5F5</color>
+
+
+    <!-- ==================== MATERIAL 3 - DARK ==================== -->
+    <color name="md_theme_dark_primary">#72CF43</color>
+    <color name="md_theme_dark_onPrimary">#0E2605</color>
+    <color name="md_theme_dark_primaryContainer">#254B14</color>
+    <color name="md_theme_dark_onPrimaryContainer">#D9F7C6</color>
+
+    <color name="md_theme_dark_secondary">#D0D5CE</color>
+    <color name="md_theme_dark_onSecondary">#141714</color>
+    <color name="md_theme_dark_secondaryContainer">#252925</color>
+    <color name="md_theme_dark_onSecondaryContainer">#E6EBE4</color>
+
+    <color name="md_theme_dark_tertiary">#9EE075</color>
+    <color name="md_theme_dark_onTertiary">#15320A</color>
+    <color name="md_theme_dark_tertiaryContainer">#2C4A1E</color>
+    <color name="md_theme_dark_onTertiaryContainer">#DDF5CC</color>
+
+    <color name="md_theme_dark_error">#FFB4AB</color>
+    <color name="md_theme_dark_onError">#690005</color>
+    <color name="md_theme_dark_errorContainer">#93000A</color>
+    <color name="md_theme_dark_onErrorContainer">#FFDAD6</color>
+
+    <!-- Background & Surface -->
+    <color name="md_theme_dark_background">#121412</color>
+    <color name="md_theme_dark_onBackground">#FFFFFF</color>
+
+    <color name="md_theme_dark_surface">#1D201D</color>
+    <color name="md_theme_dark_bottom_sheet">#171A17</color>
+    <color name="md_theme_dark_onSurface">#FFFFFF</color>
+
+    <color name="md_theme_dark_surfaceVariant">#2A2E2A</color>
+    <color name="md_theme_dark_onSurfaceVariant">#BDC4BB</color>
+
+    <color name="md_theme_dark_outline">#6F776E</color>
+    <color name="md_theme_dark_outlineVariant">#393F39</color>
+
+    <!-- Shimmer Dark Mode -->
+    <color name="md_theme_dark_shimmer_silver_base">#212121</color>
+    <color name="md_theme_dark_shimmer_silver_highlight">#303030</color>
+
+
+    <!-- ==================== RESTAURANT OPEN STATUS ==================== -->
+    <!-- Giữ nguyên hệ thống màu cảnh báo này làm "Pop of color" trên nền đen trắng -->
+
+    <!-- Đang mở cửa (Xanh lá tươi) -->
+    <color name="status_open">#4CAF50</color>
+    <color name="status_open_container">#E8F5E9</color>
+    <color name="status_open_card">#F1F8E9</color>
+
+    <!-- Sắp đóng cửa (Cam ấm) -->
+    <color name="status_closing_soon">#FF9800</color>
+    <color name="status_closing_soon_container">#FFF3E0</color>
+    <color name="status_closing_soon_card">#FFF8E1</color>
+
+    <!-- Còn ít phút nữa đóng (Đỏ cam cảnh báo) -->
+    <color name="status_closing_in_minutes">#FF5722</color>
+    <color name="status_closing_in_minutes_container">#FBE9E7</color>
+    <color name="status_closing_in_minutes_card">#FFCCBC</color>
+
+    <!-- Đóng cửa (Đỏ) -->
+    <color name="status_closed">#F44336</color>
+    <color name="status_closed_container">#FFEBEE</color>
+    <color name="status_closed_card">#FFCDD2</color>
+
+    <!-- Không rõ / Chưa cập nhật (Trắng xám) -->
+    <color name="status_unknown">#9E9E9E</color>
+    <color name="status_unknown_container">#F5F5F5</color>
+    <color name="status_unknown_card">#FAFAFA</color>
+
+    <!-- Ngoại lệ / Tạm ngừng phục vụ (Xám tối) -->
+    <color name="status_unavailable">#607D8B</color>
+    <color name="status_unavailable_container">#ECEFF1</color>
+    <color name="status_unavailable_card">#CFD8DC</color>
+
+    <!-- ==================== RESTAURANT OPEN STATUS - DARK ==================== -->
+    <color name="status_open_dark">#81C784</color>
+    <color name="status_open_container_dark">#1B5E20</color>
+    <color name="status_open_card_dark">#2E7D32</color>
+
+    <color name="status_closing_soon_dark">#FFB74D</color>
+    <color name="status_closing_soon_container_dark">#E65100</color>
+    <color name="status_closing_soon_card_dark">#EF6C00</color>
+
+    <color name="status_closing_in_minutes_dark">#FF8A65</color>
+    <color name="status_closing_in_minutes_container_dark">#BF360C</color>
+    <color name="status_closing_in_minutes_card_dark">#D84315</color>
+
+    <color name="status_closed_dark">#E57373</color>
+    <color name="status_closed_container_dark">#B71C1C</color>
+    <color name="status_closed_card_dark">#C62828</color>
+
+    <color name="status_unknown_dark">#BDBDBD</color>
+    <color name="status_unknown_container_dark">#424242</color>
+    <color name="status_unknown_card_dark">#616161</color>
+
+    <color name="status_unavailable_dark">#90A4AE</color>
+    <color name="status_unavailable_container_dark">#263238</color>
+    <color name="status_unavailable_card_dark">#37474F</color>
+
+    <!-- Semantic Status Helpers -->
+    <color name="success">#4CAF50</color>
+    <color name="warning">#FF9800</color>
+    <color name="error">#F44336</color>
+</resources>

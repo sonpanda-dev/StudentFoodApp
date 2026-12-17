@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ==================== SPACING / MARGIN / PADDING ==================== -->
+    <dimen name="spacing_none">0dp</dimen>
+    <dimen name="spacing_3xs">2dp</dimen>
+    <dimen name="spacing_2xs">4dp</dimen>
+    <dimen name="spacing_xs">6dp</dimen>
+    <dimen name="spacing_s">8dp</dimen>
+    <dimen name="spacing_sm">10dp</dimen>
+    <dimen name="spacing_m">12dp</dimen>
+    <dimen name="spacing_l">16dp</dimen>
+    <dimen name="spacing_xl">20dp</dimen>
+    <dimen name="spacing_2xl">24dp</dimen>
+    <dimen name="spacing_3xl">32dp</dimen>
+    <dimen name="spacing_4xl">40dp</dimen>
+    <dimen name="spacing_5xl">48dp</dimen>
+    <dimen name="spacing_6xl">64dp</dimen>
+    <dimen name="spacing_7xl">80dp</dimen>
+    <dimen name="spacing_8xl">96dp</dimen>
+
+    <!-- Login Specific -->
+    <dimen name="login_logo_size">88dp</dimen>
+    <dimen name="login_social_button_size">56dp</dimen>
+
+    <!-- ==================== TYPOGRAPHY (TEXT SIZE) ==================== -->
+    <!-- Display -->
+    <dimen name="text_size_display_large">57sp</dimen>
+    <dimen name="text_size_display_medium">45sp</dimen>
+    <dimen name="text_size_display_small">36sp</dimen>
+
+    <!-- Headline -->
+    <dimen name="text_size_headline_large">32sp</dimen>
+    <dimen name="text_size_headline_medium">28sp</dimen>
+    <dimen name="text_size_headline_small">24sp</dimen>
+
+    <!-- Title -->
+    <dimen name="text_size_title_large">22sp</dimen>
+    <dimen name="text_size_title_normal">18sp</dimen>
+    <dimen name="text_size_title_medium">16sp</dimen>
+    <dimen name="text_size_title_small">14sp</dimen>
+
+    <!-- Body -->
+    <dimen name="text_size_body_large">16sp</dimen>
+    <dimen name="text_size_body_medium">14sp</dimen>
+    <dimen name="text_size_body_small">12sp</dimen>
+
+    <!-- Label & Caption -->
+    <dimen name="text_size_label_large">14sp</dimen>
+    <dimen name="text_size_label_medium">12sp</dimen>
+    <dimen name="text_size_label_small">11sp</dimen>
+    <dimen name="text_size_caption">11sp</dimen>
+
+    <!-- ==================== CORNER RADIUS (BO GÓC) ==================== -->
+    <dimen name="radius_xs">4dp</dimen>
+    <dimen name="radius_s">8dp</dimen>
+    <dimen name="radius_sm">10dp</dimen>
+    <dimen name="radius_m">12dp</dimen>
+    <dimen name="radius_l">16dp</dimen>
+    <dimen name="radius_xl">24dp</dimen>
+    <dimen name="radius_2xl">32dp</dimen>
+    <dimen name="radius_full">999dp</dimen> <!-- Bo tròn hoàn toàn (Pill shape/Circle) -->
+
+    <!-- ==================== ELEVATION (ĐỘ NỔI/BÓNG MỜ) ==================== -->
+    <dimen name="elevation_none">0dp</dimen>
+    <dimen name="elevation_s">1dp</dimen>
+    <dimen name="elevation_m">3dp</dimen>
+    <dimen name="elevation_l">6dp</dimen>
+    <dimen name="elevation_xl">8dp</dimen>
+
+    <!-- ==================== ICON SIZES ==================== -->
+    <dimen name="icon_size_3xs">10dp</dimen>
+    <dimen name="icon_size_2xs">12dp</dimen>
+    <dimen name="icon_size_xs">14dp</dimen>
+    <dimen name="icon_size_s">16dp</dimen>
+    <dimen name="icon_size_m">20dp</dimen>
+    <dimen name="icon_size_l">24dp</dimen> <!-- Kích thước tiêu chuẩn cho Action Bar / Navigation -->
+    <dimen name="icon_size_xl">34dp</dimen>
+    <dimen name="icon_size_2xl">40dp</dimen>
+    <dimen name="icon_size_3xl">46dp</dimen>
+
+    <dimen name="icon_container_l">40dp</dimen>
+    <dimen name="icon_container_m">36dp</dimen>
+    <dimen name="icon_container_s">32dp</dimen>
+    <dimen name="icon_container_xs">30dp</dimen>
+    <dimen name="icon_container_2xs">24dp</dimen>
+
+    <!-- ==================== COMPONENT SIZES ==================== -->
+    <!-- Buttons & Touch Targets -->
+    <dimen name="button_height_default">48dp</dimen>
+    <dimen name="button_height_xs">30dp</dimen>
+    <dimen name="button_height_s">36dp</dimen>
+    <dimen name="button_height_m">44dp</dimen>
+    <dimen name="button_height_l">56dp</dimen>
+
+    <dimen name="input_field_height">48dp</dimen>
+
+    <!-- Avatars & Thumbnails -->
+    <dimen name="avatar_size_xs">32dp</dimen>
+    <dimen name="avatar_size_s">38dp</dimen>
+    <dimen name="avatar_size_m">40dp</dimen>
+    <dimen name="avatar_size_l">44dp</dimen>
+    <dimen name="avatar_size_md_lg">48dp</dimen>
+    <dimen name="avatar_size_xl">56dp</dimen>
+    <dimen name="avatar_size_2xl">76dp</dimen>
+    <dimen name="avatar_size_3xl">100dp</dimen>
+    <dimen name="avatar_size_4xl">120dp</dimen>
+
+    <dimen name="fab_m">56dp</dimen>
+
+    <dimen name="thumbnail_width_h">200dp</dimen>
+    <dimen name="thumbnail_height_h">100dp</dimen>
+    <dimen name="thumbnail_size_v">84dp</dimen>
+
+    <!-- Content Alignment -->
+    <dimen name="content_margin_start_with_avatar">56dp</dimen>
+
+    <!-- Divider / Border Width -->
+    <dimen name="divider_height">1dp</dimen>
+
+    <dimen name="border_none">0dp</dimen>
+    <dimen name="border_width_s">1dp</dimen>
+    <dimen name="border_width_m">2dp</dimen>
+    <dimen name="border_width_l">3dp</dimen>
+
+
+    <!-- Specific App/Component Sizes -->
+    <dimen name="text_size_app_logo">40sp</dimen>
+    <dimen name="text_size_badge">9sp</dimen>
+
+    <dimen name="upload_box_size">88dp</dimen>
+    <dimen name="card_highlight_width">160dp</dimen>
+    <dimen name="card_highlight_height">110dp</dimen>
+    <dimen name="banner_height_expanded">210dp</dimen>
+    <dimen name="banner_height_default">160dp</dimen>
+    <dimen name="banner_height_dialog">120dp</dimen>
+    <dimen name="banner_preview_height">340dp</dimen>
+    <dimen name="empty_illustration_size">120dp</dimen>
+    <dimen name="empty_illustration_size_sm">104dp</dimen>
+    <dimen name="empty_illustration_size_xs">96dp</dimen>
+    <dimen name="illustration_size_l">140dp</dimen>
+    <dimen name="license_upload_height">180dp</dimen>
+    <dimen name="place_detail_header_height">240dp</dimen>
+    <dimen name="bottom_sheet_image_height">200dp</dimen>
+    <dimen name="bottom_sheet_min_list_height">160dp</dimen>
+    <dimen name="card_friend_suggestion_width">144dp</dimen>
+    <dimen name="card_food_buddy_width">290dp</dimen>
+    <dimen name="card_squad_width">168dp</dimen>
+    <dimen name="video_card_height">230dp</dimen>
+    <dimen name="place_card_hori_width">150dp</dimen>
+    <dimen name="bottom_nav_height">68dp</dimen>
+    <dimen name="handle_width">32dp</dimen>
+    <dimen name="handle_height">4dp</dimen>
+    <dimen name="icon_container_close">26dp</dimen>
+    <dimen name="bottom_bar_spacer">80dp</dimen>
+    <dimen name="bottom_bar_spacer_large">100dp</dimen>
+    <!-- Navigation Drawer & Bars -->
+    <dimen name="nav_drawer_width">280dp</dimen>
+    <dimen name="nav_drawer_header_height">180dp</dimen>
+    <dimen name="banner_slider_height">180dp</dimen>
+    <dimen name="doc_preview_height">500dp</dimen>
+    <dimen name="tab_height">45dp</dimen>
+    <dimen name="unread_dot_size">10dp</dimen>
+    <dimen name="avatar_size_drawer">64dp</dimen>
+
+    <!-- Onboarding -->
+    <dimen name="onboarding_illustration_size">192dp</dimen>
+    <dimen name="onboarding_circle_size">144dp</dimen>
+    <dimen name="onboarding_stage_height">268dp</dimen>
+    <dimen name="onboarding_card_width">260dp</dimen>
+    <dimen name="onboarding_indicator_active_width">28dp</dimen>
+    <dimen name="onboarding_indicator_inactive_width">8dp</dimen>
+    <dimen name="onboarding_indicator_height">8dp</dimen>
+
+    <!-- Map Markers -->
+    <dimen name="map_marker_width">50dp</dimen>
+    <dimen name="map_marker_height">60dp</dimen>
+    <dimen name="map_marker_icon_size">35dp</dimen>
+    <dimen name="map_marker_stem_height">6dp</dimen>
+
+    <!-- Tablet / Responsive Dimensions Defaults for Phone -->
+    <dimen name="navigation_rail_width">0dp</dimen>
+    <dimen name="content_max_width_tablet">0dp</dimen>
+    <dimen name="content_max_width_dialog">0dp</dimen>
+    <dimen name="content_max_width_chat">0dp</dimen>
+    <dimen name="bottom_sheet_max_width">0dp</dimen>
+    <dimen name="search_bar_max_width">0dp</dimen>
+    <dimen name="form_auth_max_width">0dp</dimen>
+
+    <!-- Dialog Width Defaults for Phone -->
+    <item name="dialog_min_width_minor" type="dimen">100%</item>
+    <item name="dialog_min_width_major" type="dimen">65%</item>
+</resources>

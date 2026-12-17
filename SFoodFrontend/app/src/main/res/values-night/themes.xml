@@ -1,0 +1,78 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base Application Theme for Dark Mode -->
+    <style name="Theme.StudentFood" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- Primary Accent -->
+        <item name="colorPrimary">@color/md_theme_dark_primary</item>
+        <item name="colorOnPrimary">@color/md_theme_dark_onPrimary</item>
+        <item name="colorPrimaryContainer">@color/md_theme_dark_primaryContainer</item>
+        <item name="colorOnPrimaryContainer">@color/md_theme_dark_onPrimaryContainer</item>
+
+        <!-- Secondary Accent -->
+        <item name="colorSecondary">@color/md_theme_dark_secondary</item>
+        <item name="colorOnSecondary">@color/md_theme_dark_onSecondary</item>
+        <item name="colorSecondaryContainer">@color/md_theme_dark_secondaryContainer</item>
+        <item name="colorOnSecondaryContainer">@color/md_theme_dark_onSecondaryContainer</item>
+
+        <!-- Tertiary Accent -->
+        <item name="colorTertiary">@color/md_theme_dark_tertiary</item>
+        <item name="colorOnTertiary">@color/md_theme_dark_onTertiary</item>
+        <item name="colorTertiaryContainer">@color/md_theme_dark_tertiaryContainer</item>
+        <item name="colorOnTertiaryContainer">@color/md_theme_dark_onTertiaryContainer</item>
+
+        <!-- Errors -->
+        <item name="colorError">@color/md_theme_dark_error</item>
+        <item name="colorOnError">@color/md_theme_dark_onError</item>
+        <item name="colorErrorContainer">@color/md_theme_dark_errorContainer</item>
+        <item name="colorOnErrorContainer">@color/md_theme_dark_onErrorContainer</item>
+
+        <!-- Background & Surface -->
+        <item name="android:windowBackground">@drawable/bg_app_ambient_glow</item>
+        <item name="android:colorBackground">@color/md_theme_dark_background</item>
+        <item name="colorOnBackground">@color/md_theme_dark_onBackground</item>
+        <item name="colorSurface">@color/md_theme_dark_surface</item>
+        <item name="colorBottomSheetSurface">@color/md_theme_dark_bottom_sheet</item>
+        <item name="colorOnSurface">@color/md_theme_dark_onSurface</item>
+        <item name="colorSurfaceVariant">@color/md_theme_dark_surfaceVariant</item>
+        <item name="colorOnSurfaceVariant">@color/md_theme_dark_onSurfaceVariant</item>
+        <item name="colorOutline">@color/md_theme_dark_outline</item>
+
+        <!-- Restaurant Open Status (Dark Mode) -->
+        <item name="colorStatusOpen">@color/status_open_dark</item>
+        <item name="colorStatusOpenContainer">@color/status_open_container_dark</item>
+        <item name="colorStatusOpenCard">@color/status_open_card_dark</item>
+
+        <item name="colorStatusClosingSoon">@color/status_closing_soon_dark</item>
+        <item name="colorStatusClosingSoonContainer">@color/status_closing_soon_container_dark</item>
+        <item name="colorStatusClosingSoonCard">@color/status_closing_soon_card_dark</item>
+
+        <item name="colorStatusClosingInMinutes">@color/status_closing_in_minutes_dark</item>
+        <item name="colorStatusClosingInMinutesContainer">@color/status_closing_in_minutes_container_dark</item>
+        <item name="colorStatusClosingInMinutesCard">@color/status_closing_in_minutes_card_dark</item>
+
+        <item name="colorStatusClosed">@color/status_closed_dark</item>
+        <item name="colorStatusClosedContainer">@color/status_closed_container_dark</item>
+        <item name="colorStatusClosedCard">@color/status_closed_card_dark</item>
+
+        <item name="colorStatusUnknown">@color/status_unknown_dark</item>
+        <item name="colorStatusUnknownContainer">@color/status_unknown_container_dark</item>
+        <item name="colorStatusUnknownCard">@color/status_unknown_card_dark</item>
+
+        <item name="colorStatusUnavailable">@color/status_unavailable_dark</item>
+        <item name="colorStatusUnavailableContainer">@color/status_unavailable_container_dark</item>
+        <item name="colorStatusUnavailableCard">@color/status_unavailable_card_dark</item>
+
+        <!-- Shimmer (Dark Mode) -->
+        <item name="colorShimmerBase">@color/md_theme_dark_shimmer_silver_base</item>
+        <item name="colorShimmerHighlight">@color/md_theme_dark_shimmer_silver_highlight</item>
+
+        <!-- Default TabLayout Style (Material 3 Elastic Capsule Indicator) -->
+        <item name="tabStyle">@style/TabLayoutStyle</item>
+
+        <!-- Default BottomSheetDialog Theme -->
+        <item name="bottomSheetDialogTheme">@style/StudentBottomSheetDialogTheme</item>
+
+        <!-- Default AlertDialog & MaterialAlertDialog Themes -->
+        <item name="alertDialogTheme">@style/StudentAlertDialogTheme</item>
+        <item name="materialAlertDialogTheme">@style/StudentMaterialAlertDialogTheme</item>
+    </style>
+</resources>

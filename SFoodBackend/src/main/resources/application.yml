@@ -1,0 +1,83 @@
+spring:
+  application:
+    name: pandafood-backend
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:./PandaFoodBackend/.env[.properties]
+  profiles:
+    active: dev
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 30MB
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:123456}
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
+
+app:
+  mail:
+    from-name: ${MAIL_FROM_NAME:SFood}
+
+server:
+  port: 8888
+  servlet:
+    context-path: /
+
+# OpenAPI / Swagger
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: method
+
+# Security JWT
+jwt:
+  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  expiration: 86400000       # 1 day (ms)
+  refresh-expiration: 604800000 # 7 days (ms)
+
+# External System Integrations (SRS Actors)
+# 1. SYS-STORAGE (Cloudinary / R2)
+cloudinary:
+  cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+  api-key: ${CLOUDINARY_API_KEY:}
+  api-secret: ${CLOUDINARY_API_SECRET:}
+
+# 2. SYS-WEATHER (OpenWeatherMap API)
+weather:
+  api-key: ${WEATHER_API_KEY:}
+  url: https://api.openweathermap.org/data/2.5/weather
+
+# 3. SYS-GEMINI (Google Gemini AI Engine)
+gemini:
+  api-key: ${GEMINI_API_KEY:}
+  model: gemini-1.5-flash
+
+# 4. SYS-OSM (OpenStreetMap & Overpass API)
+osm:
+  overpass-url: ${OSM_OVERPASS_URL:https://overpass-api.de/api/interpreter}
+
+# 5. SYS-FCM (Firebase Cloud Messaging)
+fcm:
+  credentials-path: ${FIREBASE_CREDENTIALS_PATH:firebase-service-account.json}

@@ -1,0 +1,8 @@
+name = "Studentfood-r2-presign"
+main = "src/index.js"
+compatibility_date = "2024-09-01"
+
+[vars]
+R2_ACCOUNT_ID = "0abcb0d4dbd6a6c4004855c7bfc07e0c"
+R2_BUCKET = "Student-food-app"
+PUBLIC_BASE_URL = "https://pub-ec185dc8c9dd464b97a99f0e97abe861.r2.dev"

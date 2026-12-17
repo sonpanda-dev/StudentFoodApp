@@ -1,0 +1,80 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base Application Theme for Light Mode -->
+    <style name="Theme.StudentFood" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- Primary Accent -->
+        <item name="colorPrimary">@color/md_theme_light_primary</item>
+        <item name="colorOnPrimary">@color/md_theme_light_onPrimary</item>
+        <item name="colorPrimaryContainer">@color/md_theme_light_primaryContainer</item>
+        <item name="colorOnPrimaryContainer">@color/md_theme_light_onPrimaryContainer</item>
+
+        <!-- Secondary Accent -->
+        <item name="colorSecondary">@color/md_theme_light_secondary</item>
+        <item name="colorOnSecondary">@color/md_theme_light_onSecondary</item>
+        <item name="colorSecondaryContainer">@color/md_theme_light_secondaryContainer</item>
+        <item name="colorOnSecondaryContainer">@color/md_theme_light_onSecondaryContainer</item>
+
+        <!-- Tertiary Accent -->
+        <item name="colorTertiary">@color/md_theme_light_tertiary</item>
+        <item name="colorOnTertiary">@color/md_theme_light_onTertiary</item>
+        <item name="colorTertiaryContainer">@color/md_theme_light_tertiaryContainer</item>
+        <item name="colorOnTertiaryContainer">@color/md_theme_light_onTertiaryContainer</item>
+
+        <!-- Errors -->
+        <item name="colorError">@color/md_theme_light_error</item>
+        <item name="colorOnError">@color/md_theme_light_onError</item>
+        <item name="colorErrorContainer">@color/md_theme_light_errorContainer</item>
+        <item name="colorOnErrorContainer">@color/md_theme_light_onErrorContainer</item>
+
+        <!-- Background & Surface -->
+        <item name="android:windowBackground">@drawable/bg_app_ambient_glow</item>
+        <item name="android:colorBackground">@color/md_theme_light_background</item>
+        <item name="colorOnBackground">@color/md_theme_light_onBackground</item>
+        <item name="colorSurface">@color/md_theme_light_surface</item>
+        <item name="colorBottomSheetSurface">@color/md_theme_light_bottom_sheet</item>
+        <item name="colorOnSurface">@color/md_theme_light_onSurface</item>
+        <item name="colorSurfaceVariant">@color/md_theme_light_surfaceVariant</item>
+        <item name="colorOnSurfaceVariant">@color/md_theme_light_onSurfaceVariant</item>
+        <item name="colorOutline">@color/md_theme_light_outline</item>
+
+        <!-- Restaurant Open Status (Light Mode) -->
+        <item name="colorStatusOpen">@color/status_open</item>
+        <item name="colorStatusOpenContainer">@color/status_open_container</item>
+        <item name="colorStatusOpenCard">@color/status_open_card</item>
+
+        <item name="colorStatusClosingSoon">@color/status_closing_soon</item>
+        <item name="colorStatusClosingSoonContainer">@color/status_closing_soon_container</item>
+        <item name="colorStatusClosingSoonCard">@color/status_closing_soon_card</item>
+
+        <item name="colorStatusClosingInMinutes">@color/status_closing_in_minutes</item>
+        <item name="colorStatusClosingInMinutesContainer">@color/status_closing_in_minutes_container</item>
+        <item name="colorStatusClosingInMinutesCard">@color/status_closing_in_minutes_card</item>
+
+        <item name="colorStatusClosed">@color/status_closed</item>
+        <item name="colorStatusClosedContainer">@color/status_closed_container</item>
+        <item name="colorStatusClosedCard">@color/status_closed_card</item>
+
+        <item name="colorStatusUnknown">@color/status_unknown</item>
+        <item name="colorStatusUnknownContainer">@color/status_unknown_container</item>
+        <item name="colorStatusUnknownCard">@color/status_unknown_card</item>
+
+        <item name="colorStatusUnavailable">@color/status_unavailable</item>
+        <item name="colorStatusUnavailableContainer">@color/status_unavailable_container</item>
+        <item name="colorStatusUnavailableCard">@color/status_unavailable_card</item>
+
+        <!-- Shimmer (Light Mode) -->
+        <item name="colorShimmerBase">@color/md_theme_light_shimmer_silver_base</item>
+        <item name="colorShimmerHighlight">@color/md_theme_light_shimmer_silver_highlight</item>
+
+        <!-- Default TabLayout Style (Material 3 Elastic Capsule Indicator) -->
+        <item name="tabStyle">@style/TabLayoutStyle</item>
+
+        <!-- Default BottomSheetDialog Theme -->
+        <item name="bottomSheetDialogTheme">@style/StudentBottomSheetDialogTheme</item>
+
+        <!-- Default AlertDialog & MaterialAlertDialog Themes -->
+        <item name="alertDialogTheme">@style/StudentAlertDialogTheme</item>
+        <item name="materialAlertDialogTheme">@style/StudentMaterialAlertDialogTheme</item>
+    </style>
+
+    <style name="Theme.App" parent="Theme.StudentFood" />
+</resources>

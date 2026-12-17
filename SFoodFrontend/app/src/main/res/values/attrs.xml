@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Restaurant Open Status Attributes -->
+    <attr name="colorStatusOpen" format="color" />
+    <attr name="colorStatusOpenContainer" format="color" />
+    <attr name="colorStatusOpenCard" format="color" />
+
+    <attr name="colorStatusClosingSoon" format="color" />
+    <attr name="colorStatusClosingSoonContainer" format="color" />
+    <attr name="colorStatusClosingSoonCard" format="color" />
+
+    <attr name="colorStatusClosingInMinutes" format="color" />
+    <attr name="colorStatusClosingInMinutesContainer" format="color" />
+    <attr name="colorStatusClosingInMinutesCard" format="color" />
+
+    <attr name="colorStatusClosed" format="color" />
+    <attr name="colorStatusClosedContainer" format="color" />
+    <attr name="colorStatusClosedCard" format="color" />
+
+    <attr name="colorStatusUnknown" format="color" />
+    <attr name="colorStatusUnknownContainer" format="color" />
+    <attr name="colorStatusUnknownCard" format="color" />
+
+    <attr name="colorStatusUnavailable" format="color" />
+    <attr name="colorStatusUnavailableContainer" format="color" />
+    <attr name="colorStatusUnavailableCard" format="color" />
+
+    <!-- Shimmer Attributes -->
+    <attr name="colorShimmerBase" format="color" />
+    <attr name="colorShimmerHighlight" format="color" />
+
+    <!-- Progress Attributes -->
+    <attr name="colorPrimary" format="color" />
+    <attr name="colorSurface" format="color" />
+    <attr name="colorBottomSheetSurface" format="color" />
+    <attr name="colorOutlineVariant" format="color" />
+    <attr name="colorOnSurface" format="color" />
+    <attr name="colorPrimaryContainer" format="color" />
+    <attr name="colorOnSurfaceVariant" format="color" />
+</resources>

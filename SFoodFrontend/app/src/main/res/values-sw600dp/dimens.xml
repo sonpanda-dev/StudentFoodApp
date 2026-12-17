@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tablet Spacing & Insets -->
+    <dimen name="fab_margin">24dp</dimen>
+    <dimen name="navigation_rail_width">80dp</dimen>
+
+    <!-- Khoảng đệm đáy màn hình khi chuyển từ BottomNav (80dp) sang Navigation Rail bên hông -->
+    <dimen name="bottom_bar_spacer">24dp</dimen>
+    <dimen name="bottom_bar_spacer_large">32dp</dimen>
+
+    <!-- Giới hạn chiều rộng tối đa (Max Widths) để chống tràn và vỡ tỷ lệ trên màn hình lớn -->
+    <dimen name="content_max_width_tablet">720dp</dimen>
+    <dimen name="content_max_width_dialog">520dp</dimen>
+    <dimen name="content_max_width_chat">680dp</dimen>
+    <dimen name="bottom_sheet_max_width">640dp</dimen>
+    <dimen name="search_bar_max_width">600dp</dimen>
+    <dimen name="form_auth_max_width">480dp</dimen>
+
+    <!-- Kích thước banner & ảnh trên Tablet -->
+    <dimen name="banner_slider_height">230dp</dimen>
+    <dimen name="banner_height_default">210dp</dimen>
+    <dimen name="place_detail_header_height">320dp</dimen>
+    <dimen name="empty_illustration_size">160dp</dimen>
+    <dimen name="empty_illustration_size_sm">140dp</dimen>
+
+    <!-- Onboarding trên Tablet -->
+    <dimen name="onboarding_stage_height">320dp</dimen>
+    <dimen name="onboarding_card_width">310dp</dimen>
+
+    <!-- Dialog Width Defaults for Tablet -->
+    <item name="dialog_min_width_minor" type="dimen">65%</item>
+    <item name="dialog_min_width_major" type="dimen">55%</item>
+</resources>

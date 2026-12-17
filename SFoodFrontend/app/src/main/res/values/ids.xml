@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="tag_bs_initial_padding_bottom" type="id" />
+    <item name="progressBar" type="id" />
+    <item name="chipAll" type="id" />
+    <item name="chipRestaurant" type="id" />
+    <item name="chipCafe" type="id" />
+    <item name="chipFastFood" type="id" />
+    <item name="chipMarket" type="id" />
+</resources>

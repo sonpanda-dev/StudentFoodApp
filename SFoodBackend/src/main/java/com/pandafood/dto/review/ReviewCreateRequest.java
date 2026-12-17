@@ -1,0 +1,54 @@
+package com.pandafood.dto.review;
+
+import com.fasterxml.jackson.annotation.JsonAlias;
+import jakarta.validation.constraints.*;
+import lombok.*;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class ReviewCreateRequest {
+
+    @NotNull(message = "Điểm đánh giá không được để trống.")
+    @DecimalMin(value = "1.0", message = "Điểm đánh giá tối thiểu là 1.0 sao.")
+    @DecimalMax(value = "5.0", message = "Điểm đánh giá tối đa là 5.0 sao.")
+    private BigDecimal rating;
+
+    @Size(max = 255, message = "Tiêu đề tối đa 255 ký tự.")
+    private String title;
+
+    @NotBlank(message = "Nội dung đánh giá không được để trống.")
+    @Size(min = 5, max = 2000, message = "Nội dung đánh giá phải từ 5 đến 2.000 ký tự.")
+    private String content;
+
+    private String tags;
+
+    @JsonAlias({"images", "media_urls"})
+    private List<String> mediaUrls;
+
+    @DecimalMin(value = "1.0", message = "Điểm hương vị tối thiểu là 1.0.")
+    @DecimalMax(value = "5.0", message = "Điểm hương vị tối đa là 5.0.")
+    private BigDecimal tasteRating;
+
+    @DecimalMin(value = "1.0", message = "Điểm giá cả tối thiểu là 1.0.")
+    @DecimalMax(value = "5.0", message = "Điểm giá cả tối đa là 5.0.")
+    private BigDecimal priceRating;
+
+    @DecimalMin(value = "1.0", message = "Điểm không gian tối thiểu là 1.0.")
+    @DecimalMax(value = "5.0", message = "Điểm không gian tối đa là 5.0.")
+    private BigDecimal spaceRating;
+
+    @DecimalMin(value = "1.0", message = "Điểm phục vụ tối thiểu là 1.0.")
+    @DecimalMax(value = "5.0", message = "Điểm phục vụ tối đa là 5.0.")
+    private BigDecimal serviceRating;
+
+    @DecimalMin(value = "0.0", message = "Chi phí không hợp lệ.")
+    private BigDecimal spentAmount;
+
+    private List<String> orderedItems;
+}

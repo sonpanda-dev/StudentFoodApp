@@ -1,0 +1,20 @@
+[
+  { "categoryId": "cat_001", "name": "Cơm sinh viên", "icon": "ic_food_rice", "sortOrder": 1, "active": true },
+  { "categoryId": "cat_002", "name": "Bún, Phở, Mì", "icon": "ic_food_noodle", "sortOrder": 2, "active": true },
+  { "categoryId": "cat_003", "name": "Trà sữa & Đồ uống", "icon": "ic_food_milk_tea", "sortOrder": 3, "active": true },
+  { "categoryId": "cat_004", "name": "Ăn vặt cổng trường", "icon": "ic_food_snack", "sortOrder": 4, "active": true },
+  { "categoryId": "cat_005", "name": "Lẩu & Nướng sinh viên", "icon": "ic_food_hotpot", "sortOrder": 5, "active": true },
+  { "categoryId": "cat_006", "name": "Bánh mì & Bữa sáng", "icon": "ic_food_breakfast", "sortOrder": 6, "active": true },
+  { "categoryId": "cat_007", "name": "Gà rán & Fast food", "icon": "ic_food_fastfood", "sortOrder": 7, "active": true },
+  { "categoryId": "cat_008", "name": "Cafe học bài & Deadline", "icon": "ic_food_coffee", "sortOrder": 8, "active": true },
+  { "categoryId": "cat_009", "name": "Chè & Tráng miệng", "icon": "ic_food_sweet", "sortOrder": 9, "active": true },
+  { "categoryId": "cat_010", "name": "Bún đậu mắm tôm", "icon": "ic_food_bun", "sortOrder": 10, "active": true },
+  { "categoryId": "cat_011", "name": "Ốc & Ăn vỉa hè", "icon": "ic_food_seafood", "sortOrder": 11, "active": true },
+  { "categoryId": "cat_012", "name": "Món Hàn sinh viên", "icon": "ic_food_korean", "sortOrder": 12, "active": true },
+  { "categoryId": "cat_013", "name": "Món Nhật & Sushi", "icon": "ic_food_japanese", "sortOrder": 13, "active": true },
+  { "categoryId": "cat_014", "name": "Eat Clean & Healthy", "icon": "ic_food_healthy", "sortOrder": 14, "active": true },
+  { "categoryId": "cat_015", "name": "Pizza & Mì Ý", "icon": "ic_food_pizza", "sortOrder": 15, "active": true },
+  { "categoryId": "cat_016", "name": "Cơm chay & Đồ chay", "icon": "ic_food_vegan", "sortOrder": 16, "active": true },
+  { "categoryId": "cat_017", "name": "Tiệm bánh ngọt", "icon": "ic_food_cake", "sortOrder": 17, "active": true },
+  { "categoryId": "cat_018", "name": "Nhậu & Tụ tập bạn bè", "icon": "ic_food_beer", "sortOrder": 18, "active": true }
+]

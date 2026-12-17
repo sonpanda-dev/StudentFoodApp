@@ -1,0 +1,468 @@
+<resources>
+    <!--    splash-->
+    <string name="app_name">SFood</string>
+    <string name="slogan">Sân chơi ẩm thực cho sinh viên toàn quốc</string>
+    <string name="version">Version 1.0.0</string>
+
+
+    <!--    faq-->
+    <string name="title_contact">Liên hệ trực tiếp</string>
+    <string name="content_contact">Gửi email hoặc chat với chúng tôi</string>
+
+
+    <string name="action_home">Trang chủ</string>
+    <string name="action_nearby">Gần đây</string>
+    <string name="action_community">Cộng đồng</string>
+    <string name="action_user">Hồ sơ</string>
+    <string name="action_saved">Đã lưu</string>
+    <string name="action_admin">Phê duyệt</string>
+    <string name="action_owner">Quản lý</string>
+
+    <string name="navigation_drawer_open">Open navigation drawer</string>
+    <string name="navigation_drawer_close">Close navigation drawer</string>
+    <string name="nav_header_title">Android Studio</string>
+    <string name="nav_header_subtitle">android.studio@android.com</string>
+    <string name="nav_header_desc">Navigation header</string>
+    <string name="action_settings">Settings</string>
+
+    <string name="menu_home">Home</string>
+    <string name="title_statistic">Thống kê cá nhân</string>
+    <string name="msg_statistic_dev">Chức năng thống kê đang được phát triển</string>
+    <string name="share">Chia sẻ</string>
+    <string name="directions">Đường đi</string>
+    <string name="remove_favorite_confirm">Bạn có chắc muốn xóa \"%1$s\" khỏi danh sách yêu thích?</string>
+    <string name="remove">Xóa</string>
+    <string name="cancel">Hủy</string>
+    <string name="filter">Bộ lọc</string>
+    <string name="delete_favorite_title">Xóa Quán Yêu Thích</string>
+
+    <string name="all_categories">Tất cả danh mục</string>
+    <string name="category_title">Danh mục</string>
+    <string name="view_all">Tất cả</string>
+    <string name="weather_suggestion_title">Gợi ý theo thời tiết</string>
+    <string name="like">Thích</string>
+    <string name="comment">Bình luận</string>
+    <string name="collapse">Thu gọn</string>
+    <string name="nearby_sheet_handle_expand">Mở rộng danh sách gần đây</string>
+    <string name="nearby_sheet_handle_collapse">Thu gọn danh sách gần đây</string>
+    <string name="nearby_sheet_handle_open">Mở danh sách gần đây</string>
+    <string name="see_more">Xem thêm</string>
+    <string name="likes_count">%1$s lượt thích</string>
+    <string name="comments_count">%1$s bình luận</string>
+    <string name="leaderboard_title">Bảng xếp hạng</string>
+    <string name="user_leaderboard">Người dùng</string>
+    <string name="restaurant_leaderboard">Quán ăn</string>
+    <string name="desc_notifications">Thông báo</string>
+    <string name="desc_search">Tìm kiếm</string>
+    <string name="desc_location_icon">Vị trí hiện tại</string>
+    <string name="desc_edit_location">Chỉnh sửa vị trí</string>
+    <string name="waiting_location">Đang lấy vị trí...</string>
+    <string name="category_icon">Biểu tượng danh mục</string>
+    <string name="or_text">Hoặc</string>
+    <string name="google_text">Google</string>
+    <string name="facebook_text">Facebook</string>
+    <string name="guest_text">Khách</string>
+    <string name="no_account_prompt">Chưa có tài khoản? </string>
+
+
+    <!-- Edit Restaurant Strings -->
+    <string name="title_edit_restaurant">Chỉnh sửa nhà hàng</string>
+    <string name="hint_no_banner">Chưa có ảnh bìa</string>
+    <string name="btn_manage_banner">Quản lý ảnh bìa</string>
+    <string name="title_basic_info">Thông tin cơ bản</string>
+    <string name="hint_restaurant_name">Tên nhà hàng</string>
+    <string name="hint_cuisine_type">Loại hình (VD: Món Việt, Cafe, Lẩu...)</string>
+    <string name="title_introduction">Giới thiệu nhà hàng</string>
+    <string name="btn_add_media">Thêm hình ảnh</string>
+    <string name="hint_description">Mô tả quán</string>
+    <string name="media_count_template">%1$d/%2$d (Ảnh &amp; Video)</string>
+    <string name="title_contact_info">Thông tin liên hệ</string>
+    <string name="hint_phone">Số điện thoại</string>
+    <string name="hint_email">Email</string>
+    <string name="hint_website">Website</string>
+    <string name="title_operating_hours">Giờ hoạt động</string>
+    <string name="label_open_time">Mở cửa</string>
+    <string name="label_close_time">Đóng cửa</string>
+    <string name="title_amenities">Tiện ích &amp; Dịch vụ</string>
+    <string name="hint_price_range">Mức giá (VD: 20.000đ - 100.000đ)</string>
+    <string name="hint_wifi">Wifi (VD: Miễn phí, Không có)</string>
+    <string name="hint_delivery">Giao hàng (VD: Có, ShopeeFood...)</string>
+    <string name="hint_capacity">Sức chứa (VD: 50 người)</string>
+    <string name="hint_payment">Thanh toán (VD: Tiền mặt, Thẻ, MoMo)</string>
+    <string name="btn_save_restaurant">Lưu thay đổi</string>
+    <string name="view_reviews">Xem đánh giá khách hàng</string>
+    <string name="delete_restaurant">Xóa nhà hàng</string>
+
+    <!-- Login & Register -->
+    <string name="login_title">Đăng nhập</string>
+    <string name="register_title">Đăng ký</string>
+    <string name="welcome_register">Tham gia cùng cộng đồng P.Food!</string>
+    <string name="full_name_hint">Họ và tên</string>
+    <string name="username_hint">Tên đăng nhập</string>
+    <string name="email_hint">Email</string>
+    <string name="phone_hint">Số điện thoại</string>
+    <string name="select_role">Chọn vai trò</string>
+    <string name="uni_hint">Tên trường đại học</string>
+    <string name="license_hint">Mã giấy phép kinh doanh</string>
+    <string name="login_button">ĐĂNG NHẬP</string>
+    <string name="register_button">ĐĂNG KÝ</string>
+    <string name="guest_mode">TƯ CÁCH KHÁCH</string>
+    <string name="login_redirect">Đã có tài khoản? Đăng nhập</string>
+
+
+    <!-- OTP Verification Fragment -->
+    <string name="auth_otp_title">Xác thực email</string>
+    <string name="auth_otp_invalid">Mã OTP không đúng, vui lòng thử lại</string>
+    <string name="auth_resend_otp">Gửi lại mã</string>
+    <string name="auth_otp_resend_label">Không nhận được mã? Gửi lại mã OTP</string>
+    <string name="auth_otp_locked_format">Bạn đã nhập sai quá 5 lần. Vui lòng thử lại sau %1$ds</string>
+    <string name="auth_phone_hint">Email</string>
+    <string name="auth_otp_hint">Mã xác thực OTP</string>
+    <string name="auth_send_otp">Gửi mã OTP</string>
+    <string name="auth_verify_otp">Xác nhận</string>
+    <string name="auth_otp_not_received">Không nhận được mã?</string>
+    <string name="auth_phone_verified_format">%1$s đã xác thực</string>
+    <string name="auth_otp_subtitle_format">Nhập mã OTP đã gửi đến %1$s</string>
+    <string name="auth_resend_otp_countdown_format">Gửi lại mã sau %1$ds</string>
+    <string name="msg_otp_sent_success">Đã gửi mã OTP thành công!</string>
+    <string name="msg_otp_verified_success">Xác thực OTP thành công!</string>
+    <string name="msg_otp_resend_success">Mã OTP mới đã được gửi!</string>
+
+    <!-- Register Steps -->
+    <string name="register_step1_title">Thông tin cá nhân</string>
+    <string name="register_step1_desc">Hãy nhập tên thật và tên người dùng của bạn.</string>
+    <string name="register_step2_title">Thông tin liên lạc</string>
+    <string name="register_step2_desc">Thông tin này dùng để bảo mật tài khoản của bạn.</string>
+    <string name="register_step3_title">Vai trò &amp; Xác thực</string>
+    <string name="register_step3_desc">Chọn vai trò của bạn để tiếp tục.</string>
+    <string name="role_user">Người dùng</string>
+    <string name="role_owner">Chủ cửa hàng</string>
+
+    <!-- ===== BUTTON LABELS (chuẩn hóa toàn app) ===== -->
+    <string name="btn_confirm">Xác nhận</string>
+    <string name="btn_cancel">Hủy</string>
+    <string name="btn_back">Quay lại</string>
+    <string name="btn_next">Tiếp theo</string>
+    <string name="btn_reset">Đặt lại</string>
+    <string name="btn_save_changes">Lưu thay đổi</string>
+    <string name="btn_save">Lưu lại</string>
+    <string name="btn_save_dish">Lưu món</string>
+    <string name="btn_send">Gửi đi</string>
+    <string name="btn_submit_review">Gửi đánh giá</string>
+    <string name="btn_reject">Từ chối</string>
+    <string name="btn_approve">Phê duyệt</string>
+    <string name="btn_done">HOÀN TẤT</string>
+    <string name="btn_post">Đăng</string>
+    <string name="btn_confirm_location">Xác nhận vị trí</string>
+    <string name="btn_login_now">Đăng nhập ngay</string>
+    <string name="btn_download">Tải ảnh</string>
+
+    <!-- Settings & Profile -->
+    <string name="title_settings">Cài đặt</string>
+    <string name="section_account">Tài khoản</string>
+    <string name="section_preferences">Tùy chỉnh</string>
+    <string name="section_support">Hỗ trợ</string>
+    <string name="menu_privacy_policy">Chính sách bảo mật</string>
+    <string name="menu_notifications">Thông báo đẩy</string>
+    <string name="menu_dark_mode">Chế độ tối (Dark Mode)</string>
+    <string name="menu_feedback">Gửi phản hồi</string>
+    <string name="menu_about">Về chúng tôi</string>
+    <string name="about_app_description">Student Food là ứng dụng kết nối cộng đồng sinh viên, giúp tìm kiếm các quán ăn ngon - bổ - rẻ, quản lý chi tiêu và chia sẻ kinh nghiệm ẩm thực quanh khu vực đại học.</string>
+    <string name="about_version">Phiên bản %1$s</string>
+    <string name="about_copyright">© 2024 Student Food Team</string>
+    <string name="title_website">Trang web của chúng tôi</string>
+    <string name="menu_activity_history">Lịch sử hoạt động</string>
+    <string name="menu_all_categories">Tất cả danh mục</string>
+    <string name="menu_category">Kết quả tìm kiếm</string>
+    <string name="menu_settings">Cài đặt</string>
+    <string name="menu_help_center">Trung tâm trợ giúp</string>
+    <string name="menu_leader_board">Bảng xếp hạng</string>
+
+    <!-- Additional Screen Titles -->
+    <string name="title_faq">Câu hỏi thường gặp</string>
+    <string name="title_help_center">Trung tâm trợ giúp</string>
+    <string name="title_terms">Điều khoản sử dụng</string>
+    <string name="title_voucher_wallet">Ví Voucher</string>
+    <string name="title_student_verify">Xác minh sinh viên</string>
+
+    <!-- Activity History Tabs -->
+    <string name="tab_posts">Bài đăng</string>
+    <string name="tab_comments">Bình luận</string>
+    <string name="tab_saved">Đã lưu</string>
+
+    <!-- Tab Titles for Home -->
+    <string name="tab_restaurant">Nhà hàng</string>
+    <string name="tab_market">Chợ &amp; Siêu thị</string>
+    <string name="tab_cafe">Quán nước</string>
+    <string name="tab_vending">Máy bán hàng</string>
+    <string name="tab_fastfood">Ăn vặt</string>
+
+    <!-- Empty States for History -->
+    <string name="empty_posts_msg">Bạn chưa có bài đăng nào. Những bài viết bạn chia sẻ sẽ hiện ở đây.</string>
+    <string name="empty_comments_title">Chưa có bình luận</string>
+    <string name="empty_comments_msg">Các bình luận của bạn sẽ xuất hiện tại đây.</string>
+    <string name="empty_saved_msg">Các bài viết bạn đã lưu sẽ hiện ở đây.</string>
+
+    <!-- Feedback Strings -->
+    <string name="label_feedback_type">Loại phản hồi</string>
+    <string name="admin_dashboard_tab">Tổng quan</string>
+    <string name="admin_active_users">Thành viên</string>
+    <string name="admin_profile_tab">Cá nhân</string>
+    <string name="feedback_type_bug">Báo lỗi</string>
+    <string name="feedback_type_feature">Góp ý tính năng</string>
+    <string name="feedback_type_data">Dữ liệu quán ăn</string>
+    <string name="hint_feedback_content">Nội dung phản hồi</string>
+    <string name="btn_submit_feedback">Gửi phản hồi</string>
+    <string name="msg_feedback_intro">Chúng tôi luôn lắng nghe bạn!</string>
+    <string name="msg_feedback_sub">Hãy chia sẻ trải nghiệm hoặc báo cáo lỗi để chúng tôi hoàn thiện Student Food tốt hơn.</string>
+
+    <!-- Security -->
+    <string name="msg_updating_ellipsis">Đang cập nhật...</string>
+
+    <!-- Food Roulette -->
+    <string name="roulette_title">Hôm nay ăn gì?</string>
+    <string name="roulette_hint_start">Hãy để Student Food chọn hộ bạn!</string>
+    <string name="roulette_hint_spinning">Đang chọn món ngon cho bạn...</string>
+    <string name="roulette_hint_result">Kết quả đây nè!</string>
+    <string name="roulette_btn_spin">QUAY NGAY</string>
+    <string name="roulette_btn_retry">QUAY LẠI</string>
+    <string name="roulette_btn_view_detail">Xem chi tiết địa điểm</string>
+    <string name="roulette_loading">Đang tải dữ liệu quán ăn...</string>
+    <string name="roulette_error">Không thể tải danh sách quán</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_skip">Bỏ qua</string>
+    <string name="onboarding_next">Tiếp theo</string>
+    <string name="onboarding_start">Bắt đầu ngay</string>
+    <string name="onboarding_step_format">%1$d / %2$d</string>
+
+    <string name="onboarding_title_1">Khám phá ẩm thực</string>
+    <string name="onboarding_desc_1">Tìm kiếm những món ăn ngon nhất quanh khu vực trường học của bạn.</string>
+    <string name="onboarding_eyebrow_1">Khám phá quanh trường</string>
+    <string name="onboarding_highlight_1a">Bản đồ trực quan</string>
+    <string name="onboarding_highlight_1b">Giá sinh viên rõ ràng</string>
+    <string name="onboarding_card1_status">Đang mở cửa</string>
+    <string name="onboarding_card1_distance">250 m</string>
+    <string name="onboarding_card1_title">Cơm Tấm &amp; Bún Đậu Student</string>
+    <string name="onboarding_card1_rating">4.9 ★ (328)</string>
+    <string name="onboarding_card1_price">25K – 45K</string>
+    <string name="onboarding_card1_float_top">Trà sữa 18K</string>
+    <string name="onboarding_card1_float_bottom">Cách khu ĐH 2 phút</string>
+
+    <string name="onboarding_title_2">Cộng đồng sinh viên</string>
+    <string name="onboarding_desc_2">Chia sẻ đánh giá và kinh nghiệm ăn uống cùng bạn bè.</string>
+    <string name="onboarding_eyebrow_2">Review thật • Chất sinh viên</string>
+    <string name="onboarding_highlight_2a">Review xác thực GPS</string>
+    <string name="onboarding_highlight_2b">Hội bạn cùng gu</string>
+    <string name="onboarding_card2_author">Minh Anh • K66</string>
+    <string name="onboarding_card2_verified">Đã check-in tại quán</string>
+    <string name="onboarding_card2_quote">Quán tủ tụi mình mỗi trưa, đồ lên nhanh mà giá siêu sinh viên!</string>
+    <string name="onboarding_card2_likes">142</string>
+    <string name="onboarding_card2_comments">28 bình luận</string>
+    <string name="onboarding_card2_float_top">+1.2K sinh viên</string>
+    <string name="onboarding_card2_float_bottom">100% ảnh thật tại quán</string>
+
+    <string name="onboarding_title_3">Ưu đãi đặc quyền</string>
+    <string name="onboarding_desc_3">Nhận voucher và khuyến mãi dành riêng cho sinh viên.</string>
+    <string name="onboarding_eyebrow_3">Đặc quyền thẻ sinh viên</string>
+    <string name="onboarding_highlight_3a">Voucher độc quyền</string>
+    <string name="onboarding_highlight_3b">Check-in tích điểm</string>
+    <string name="onboarding_card3_brand">Student STUDENT PASS</string>
+    <string name="onboarding_card3_badge">XÁC THỰC SV</string>
+    <string name="onboarding_card3_discount">-30%</string>
+    <string name="onboarding_card3_offer">Giảm đến 30% hóa đơn</string>
+    <string name="onboarding_card3_suboffer">Áp dụng 120+ quán liên kết quanh khu vực trường học</string>
+    <string name="onboarding_card3_footer">Check-in &amp; review để đổi thêm quà</string>
+    <string name="onboarding_card3_float_top">+150 điểm thưởng</string>
+    <string name="onboarding_card3_float_bottom">Freeship &amp; Tặng trà đá</string>
+
+
+    <!-- Personal Info Screen -->
+    <string name="label_birth_date">Ngày sinh</string>
+    <string name="label_gender">Giới tính</string>
+    <string name="gender_male">Nam</string>
+    <string name="gender_female">Nữ</string>
+    <string name="gender_other">Khác</string>
+    <string name="label_address">Địa chỉ</string>
+    <string name="label_business_license">Giấy phép kinh doanh</string>
+
+    <string name="msg_address_loading">Đang lấy địa chỉ...</string>
+
+    <string name="label_bio">Giới thiệu bản thân</string>
+
+    <!-- Place Detail Bottom Sheet -->
+    <string name="label_reviews_count_suffix">đánh giá</string>
+    <string name="status_open">Đang mở cửa</string>
+    <string name="title_images_description">Hình ảnh &amp; Mô tả</string>
+    <string name="title_map">Bản đồ</string>
+    <string name="title_menu">Thực đơn</string>
+    <string name="msg_no_phone">Chưa có số điện thoại</string>
+    <string name="msg_no_website">Chưa có website</string>
+    <string name="label_price_range_prefix">Mức giá: Đang cập nhật</string>
+    <string name="label_wifi_prefix">Wifi: Không xác định</string>
+    <string name="label_delivery_prefix">Giao hàng: Không xác định</string>
+    <string name="label_capacity_prefix">Chỗ ngồi: Không xác định</string>
+    <string name="label_payment_prefix">Thanh toán: Không xác định</string>
+    <string name="msg_updating">Đang cập nhật...</string>
+    <string name="updating">Đang cập nhật</string>
+
+    <!-- Community Food Group Item -->
+    <string name="label_members_count">%1$s thành viên</string>
+    <string name="label_posts_per_week">%1$s bài/tuần</string>
+    <string name="btn_join_group">Tham gia</string>
+
+    <!-- Home Header (Using existing strings) -->
+    <string name="title_personal_info">Thông tin cá nhân</string>
+    <string name="title_edit_profile">Chỉnh sửa hồ sơ</string>
+    <string name="ai_assistant_title">AI Assistant</string>
+    <string name="ai_hint">Hỏi tôi về quán ăn...</string>
+    <string name="ai_chip_price">Theo giá</string>
+    <string name="ai_chip_type">Theo loại món</string>
+    <string name="ai_chip_context">Theo ngữ cảnh</string>
+    <string name="ai_chip_budget">Tư vấn ngân sách</string>
+    <string name="ai_chip_compare">So sánh quán</string>
+
+    <!-- Chat Items -->
+    <string name="ai_view_detail">Xem chi tiết</string>
+    <string name="ai_action_sample">Action</string>
+    <string name="logout">Đăng xuất</string>
+    <string name="profile_guest_title">Bạn chưa đăng nhập</string>
+    <string name="profile_guest_desc">Hãy đăng nhập để xem thông tin cá nhân và quản lý các bài review của bạn.</string>
+    <string name="profile_email_hint">sample@gmail.com</string>
+    <string name="profile_phone_hint">0123456789</string>
+    <string name="profile_name_hint">Nguyễn Văn A</string>
+    <string name="search_hint">Tìm quán ăn, món ăn...</string>
+    <string name="search_history_title">Lịch sử tìm kiếm</string>
+    <string name="search_clear_all">Xóa tất cả</string>
+    <string name="search_category_suggest">Danh mục món ăn</string>
+    <string name="chat_last_message_hint">Hôm nay đi ăn cơm tấm không bạn ơi?</string>
+    <string name="chat_time_hint">10:30</string>
+    <string name="chat_status_online">Đang hoạt động</string>
+    <string name="chat_input_hint">Soạn tin nhắn...</string>
+    <string name="review_title">Đánh giá</string>
+    <string name="review_label_tags">Bạn thích điều gì?</string>
+    <string name="review_input_hint">Chia sẻ trải nghiệm của bạn...</string>
+    <string name="review_media_hint">Tải ảnh/video (Tối đa 6 ảnh &amp; video)</string>
+    <string name="menu_item_media_hint">Tải ảnh món ăn (Tối đa 1 ảnh)</string>
+    <string name="review_media_add">Thêm</string>
+    <string name="chat_msg_left_hint">Chào bạn, quán còn mở cửa không ạ?</string>
+    <string name="chat_msg_right_hint">Dạ quán vẫn mở cửa ạ!</string>
+    <string name="label_owner_reply">Phản hồi của chủ quán:</string>
+    <string name="label_reply">Phản hồi</string>
+    <string name="label_edited">Đã chỉnh sửa</string>
+    <string name="label_use">Dùng</string>
+    <string name="label_discount">GIẢM</string>
+    <string name="label_expiry_prefix">HSD: </string>
+    <string name="title_add_menu_item">Thêm món ăn mới</string>
+    <string name="hint_dish_name">Tên món ăn</string>
+    <string name="hint_dish_price">Giá bán (VNĐ)</string>
+    <string name="hint_dish_original_price">Giá gốc (tuỳ chọn)</string>
+    <string name="hint_dish_description">Mô tả món ăn</string>
+    <string name="hint_dish_image">Link hình ảnh</string>
+    <string name="label_available">Đang kinh doanh</string>
+    <string name="label_reply_to">Trả lời %1$s</string>
+
+
+    <string name="label_additional_notes">Ghi chú thêm</string>
+    <string name="hint_enter_note">Nhập ghi chú...</string>
+
+    <string name="msg_update_profile_desc">Cập nhật thông tin để hồ sơ của bạn luôn chính xác</string>
+    <string name="hint_university">Trường đại học/ Cao đẳng</string>
+    <string name="label_change_photo">Đổi ảnh</string>
+    <string name="label_edit_profile_desc">Quản lý thông tin cá nhân của bạn</string>
+
+    <string name="post_hint">Viết cảm nhận của bạn</string>
+
+
+    <string name="view_more">Xem tất cả</string>
+
+    <!-- Notifications -->
+    <string name="title_notifications">Thông báo</string>
+    <string name="title_notification_detail">Chi tiết thông báo</string>
+    <string name="noti_empty_title">Chưa có thông báo nào</string>
+    <string name="noti_empty_desc">Chúng tôi sẽ thông báo cho bạn\nkhi có tin mới từ Student Food!</string>
+    <string name="delete_notification_title">Xóa thông báo</string>
+    <string name="delete_notification_message">Bạn có chắc chắn muốn xóa thông báo này?</string>
+    <string name="error_load_notifications">Không thể tải thông báo</string>
+    <string name="error_mark_notification_read">Không thể cập nhật trạng thái đọc</string>
+    <string name="error_delete_notification">Không thể xóa thông báo</string>
+
+    <!-- Menu management -->
+    <string name="title_manage_menu">Quản lý thực đơn</string>
+    <string name="title_menu_promotion">Khuyến mãi món ăn</string>
+    <string name="menu_add_subtitle">Tạo menu hấp dẫn cho nhà hàng</string>
+    <string name="error_missing_place_id">Thiếu ID quán ăn</string>
+    <string name="promotion_mode_hint">Chọn món để chỉnh giá gốc/giá bán khuyến mãi</string>
+    <string name="title_edit_menu_item">Sửa món ăn</string>
+    <string name="title_edit_promotion">Sửa khuyến mãi</string>
+    <string name="delete_menu_item_title">Xóa món ăn</string>
+    <string name="delete_menu_item_message">Bạn có chắc muốn xóa %1$s?</string>
+    <string name="fallback_menu_item">món này</string>
+    <string name="fallback_dish_name">Món ăn</string>
+    <string name="fallback_dish_desc">Chưa có mô tả Chưa có mô tả Chưa có mô tả Chưa có mô tả Chưa có mô tả Chưa có mô tả Chưa có mô tả</string>
+    <string name="status_selling">Đang bán</string>
+    <string name="status_out_of_stock">• Tạm hết</string>
+    <string name="error_dish_name_required">Tên món không được để trống</string>
+    <string name="error_price_invalid">Giá bán phải là số lớn hơn 0</string>
+    <string name="error_original_price_invalid">Giá gốc không hợp lệ</string>
+    <string name="error_original_price_low">Giá gốc phải lớn hơn hoặc bằng giá bán</string>
+    <string name="error_load_menu">Không thể tải thực đơn</string>
+    <string name="error_save_menu_item">Không thể lưu món ăn</string>
+    <string name="error_update_menu_item">Không thể cập nhật món ăn</string>
+    <string name="error_delete_menu_item">Không thể xóa món ăn</string>
+    <string name="error_update_availability">Không thể cập nhật trạng thái</string>
+    <string name="price_original_format">%1$s  (gốc %2$sđ)</string>
+
+    <!-- Video Feed -->
+    <string name="video_default_caption">Caption video...</string>
+    <string name="video_default_location">Địa điểm</string>
+    <string name="video_default_user_name">@Người dùng</string>
+
+    <!-- Avatar BottomSheet -->
+    <string name="choose_avatar_title">Chọn ảnh đại diện</string>
+    <string name="choose_avatar_subtitle">Chọn một avatar có sẵn hoặc ảnh từ điện thoại</string>
+    <string name="available_avatars_title">Avatar có sẵn</string>
+    <string name="other_images_title">Ảnh khác</string>
+    <string name="pick_from_phone_title">Chọn từ điện thoại</string>
+    <string name="pick_from_phone_subtitle">Chọn ảnh trong thư viện của bạn</string>
+
+    <!-- Action Buttons -->
+    <string name="action_cancel">Hủy</string>
+    <string name="action_confirm">Xác nhận</string>
+
+
+    <string name="comments_title">Bình luận</string>
+    <string name="review_count_format">%1$d đánh giá</string>
+
+    <string name="selected_media_count">Đã chọn %1$d ảnh</string>
+    <string name="create_post_title">Tạo bài đăng</string>
+    <string name="default_username">Tên người dùng</string>
+    <string name="add_location_hint">Thêm vị trí</string>
+    <string name="create_post_hint">Bạn đang nghĩ gì?</string>
+    <string name="add_to_post_label">Thêm vào bài viết:</string>
+
+    <!-- Visibility -->
+    <string name="visibility_public">Công khai</string>
+    <string name="visibility_friends">Bạn bè</string>
+    <string name="visibility_private">Chỉ mình tôi</string>
+    <string name="visibility_title">Ai có thể xem bài viết này?</string>
+
+    <!-- Check-in -->
+    <string name="btn_check_in">Check-in tại quán</string>
+    <string name="check_in_success">Check-in thành công!</string>
+
+    <!-- Login Saved Account -->
+    <string name="login_saved_welcome_title">Chào mừng quay trở lại</string>
+    <string name="login_saved_welcome_subtitle">Đăng nhập nhanh để tiếp tục trải nghiệm ẩm thực</string>
+    <string name="login_saved_switch_account">Đăng nhập bằng tài khoản khác</string>
+    <string name="login_saved_biometric_title">Đăng nhập bằng sinh trắc học</string>
+    <string name="login_saved_biometric_subtitle">Đặt ngón tay lên cảm biến để đăng nhập vào Student Food</string>
+    <string name="login_saved_biometric_negative">Sử dụng mật khẩu</string>
+    <string name="login_saved_password_empty">Vui lòng nhập mật khẩu</string>
+    <string name="login_saved_security_notice">🔒 Bảo mật bởi Student Food Security</string>
+    <string name="login_saved_contact_help">Cần trợ giúp?</string>
+    <string name="login_saved_contact_support">Liên hệ hỗ trợ</string>
+    <string name="login_saved_continue_with_google">Tiếp tục với Google</string>
+    <string name="login_saved_google_desc">Tài khoản liên kết Google. Chạm nút bên dưới hoặc sử dụng vân tay để đăng nhập nhanh.</string>
+
+</resources>

@@ -1,15 +1,44 @@
-*.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+# ==================== SECRETS & LOCAL CONFIGS ====================
+.env
+.env.*
+!.env.example
 local.properties
+google-services.json
+*.jks
+*.keystore
+
+# ==================== BUILD & GRADLE ====================
+.gradle/
+build/
+*/build/
+**/build/
+.cxx/
+.kotlin/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# ==================== IDE & OS ====================
+.idea/
+*/.idea/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp
+
+# ==================== NODE / CLOUDFLARE WORKER ====================
+node_modules/
+**/node_modules/
+.wrangler/
+**/.wrangler/
+
+# ==================== LOGS & DB DUMPS ====================
+*.log
+*.err
+*.sql
