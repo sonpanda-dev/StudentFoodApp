@@ -34,6 +34,7 @@ sealed class AppRootRoute(val route: String) {
         const val ARG_ACTION = "action"
         const val ACTION_SPLASH = "SPLASH"
         const val ACTION_LOGIN = "LOGIN"
+        const val ACTION_LOGIN_SAVED = "LOGIN_SAVED"
         const val ACTION_REGISTER = "REGISTER"
         const val ACTION_SELECT_UNIVERSITY = "SELECT_UNIVERSITY"
 
@@ -108,7 +109,12 @@ fun AppRootNavGraph(
     }
 
     val navigateToLogin: () -> Unit = {
-        rootNavController.navigate(AppRootRoute.Auth.createRoute(AppRootRoute.Auth.ACTION_LOGIN)) {
+        val targetAction = if (deps.userRepository.getSavedAccount() != null) {
+            AppRootRoute.Auth.ACTION_LOGIN_SAVED
+        } else {
+            AppRootRoute.Auth.ACTION_LOGIN
+        }
+        rootNavController.navigate(AppRootRoute.Auth.createRoute(targetAction)) {
             popUpTo(0) { inclusive = true }
             launchSingleTop = true
         }
@@ -170,6 +176,7 @@ fun AppRootNavGraph(
 
                 val authStartDest = when (action) {
                     AppRootRoute.Auth.ACTION_LOGIN -> AuthRoute.Login.createRoute(registerMode = false)
+                    AppRootRoute.Auth.ACTION_LOGIN_SAVED -> AuthRoute.LoginSaved.route
                     AppRootRoute.Auth.ACTION_REGISTER -> AuthRoute.Login.createRoute(registerMode = true)
                     AppRootRoute.Auth.ACTION_SELECT_UNIVERSITY -> AuthRoute.SelectUniversity.route
                     else -> AuthRoute.Splash.route

@@ -49,6 +49,7 @@ public class UserLocalDataSource {
                 .putString(KEY_CURRENT_USER_ID, user.userId)
                 .putBoolean(KEY_IS_LOGGED_IN, true)
                 .apply();
+        syncSavedAccountIfMatches(user);
     }
 
     @Nullable
@@ -100,7 +101,11 @@ public class UserLocalDataSource {
             return null;
         }
         try {
-            return gson.fromJson(json, SavedAccountData.class);
+            SavedAccountData data = gson.fromJson(json, SavedAccountData.class);
+            if (data != null && data.userId != null) {
+                data.isBiometricEnabled = isBiometricEnabled(data.userId);
+            }
+            return data;
         } catch (Exception e) {
             return null;
         }
@@ -113,6 +118,50 @@ public class UserLocalDataSource {
         }
         String json = gson.toJson(data);
         prefs.edit().putString(KEY_SAVED_ACCOUNT, json).apply();
+    }
+
+    public void saveOrUpdateSavedAccountFromUser(@Nullable User user, @Nullable Boolean isGoogleAccount) {
+        if (user == null || user.email == null || user.email.trim().isEmpty()) {
+            return;
+        }
+        SavedAccountData existing = getSavedAccount();
+        boolean sameAccount = existing != null && (
+                (user.userId != null && user.userId.equals(existing.userId))
+                        || (existing.email != null && user.email.equalsIgnoreCase(existing.email))
+        );
+
+        boolean resolvedGoogle = isGoogleAccount != null
+                ? isGoogleAccount
+                : (sameAccount && existing.isGoogleAccount());
+
+        SavedAccountData data = new SavedAccountData();
+        data.userId = user.userId;
+        data.email = user.email.trim();
+        data.fullName = user.fullName;
+        data.avatarUrl = user.avatarUrl;
+        data.role = user.role;
+        data.universityName = (user.universityName != null && !user.universityName.trim().isEmpty())
+                ? user.universityName
+                : user.universityShortName;
+        data.setGoogleAccount(resolvedGoogle);
+        data.isBiometricEnabled = isBiometricEnabled(user.userId);
+        data.savedAt = System.currentTimeMillis();
+        saveSavedAccount(data);
+    }
+
+    private void syncSavedAccountIfMatches(@Nullable User user) {
+        if (user == null || user.email == null || user.email.trim().isEmpty()) {
+            return;
+        }
+        SavedAccountData existing = getSavedAccount();
+        if (existing == null) {
+            return;
+        }
+        boolean sameAccount = (user.userId != null && user.userId.equals(existing.userId))
+                || (existing.email != null && user.email.equalsIgnoreCase(existing.email));
+        if (sameAccount) {
+            saveOrUpdateSavedAccountFromUser(user, null);
+        }
     }
 
     public void clearSavedAccount() {
@@ -129,5 +178,10 @@ public class UserLocalDataSource {
     public void setBiometricEnabled(@Nullable String userId, boolean enabled) {
         if (userId == null) return;
         prefs.edit().putBoolean(KEY_BIOMETRIC_PREFIX + userId, enabled).apply();
+        SavedAccountData saved = getSavedAccount();
+        if (saved != null && userId.equals(saved.userId)) {
+            saved.isBiometricEnabled = enabled;
+            saveSavedAccount(saved);
+        }
     }
 }

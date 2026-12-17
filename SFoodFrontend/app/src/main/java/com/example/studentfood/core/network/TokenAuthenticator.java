@@ -54,7 +54,7 @@ public class TokenAuthenticator implements Authenticator {
         }
 
         AppStateRepository appState = appStateRepositoryProvider.get();
-        if (appState == null) return null;
+        if (appState == null || !appState.isLoggedIn()) return null;
 
         String currentRefreshToken = appState.getRefreshToken();
         if (currentRefreshToken == null || currentRefreshToken.trim().isEmpty()) {

@@ -11,4 +11,6 @@ public interface AppStateRepository {
     boolean isLoggedIn();
 
     void clearSession();
+
+    void clearAuthSessionKeepRefreshToken();
 }

@@ -95,7 +95,7 @@ public class AuthRepositoryImpl implements AuthRepository {
     @Override
     public Single<User> loginWithEmailPassword(String email, String password) {
         return authRemoteDataSource.login(email, password)
-                .flatMap(authResponse -> handleAuthResponseSuccess(authResponse, false))
+                .flatMap(authResponse -> handleAuthResponseSuccess(authResponse, false, false))
                 .subscribeOn(Schedulers.io());
     }
 
@@ -143,12 +143,12 @@ public class AuthRepositoryImpl implements AuthRepository {
                 .flatMap(registerResp -> {
                     String accessToken = DtoMapUtils.str(registerResp, "accessToken");
                     if (accessToken != null && !accessToken.trim().isEmpty()) {
-                        return handleAuthResponseSuccess(registerResp, true);
+                        return handleAuthResponseSuccess(registerResp, true, false);
                     }
                     // Backend /api/v1/auth/register trả RegisterResponse không kèm JWT token,
                     // tự động đăng nhập ngay sau khi tạo tài khoản để nhận accessToken & refreshToken.
                     return authRemoteDataSource.login(email, password)
-                            .flatMap(loginResp -> handleAuthResponseSuccess(loginResp, true));
+                            .flatMap(loginResp -> handleAuthResponseSuccess(loginResp, true, false));
                 })
                 .subscribeOn(Schedulers.io());
     }
@@ -158,7 +158,7 @@ public class AuthRepositoryImpl implements AuthRepository {
         return authRemoteDataSource.googleLogin(idToken)
                 .flatMap(authResponse -> {
                     boolean isNew = DtoMapUtils.boolVal(authResponse, "isNewUser", false);
-                    return handleAuthResponseSuccess(authResponse, isNew);
+                    return handleAuthResponseSuccess(authResponse, isNew, true);
                 })
                 .subscribeOn(Schedulers.io());
     }
@@ -195,17 +195,35 @@ public class AuthRepositoryImpl implements AuthRepository {
 
     @Override
     public Completable logout() {
-        String refreshToken = appStateRepository.getRefreshToken();
-        return authRemoteDataSource.logout(refreshToken)
+        User currentUser = userLocalDataSource.getUserSession();
+        boolean keepRefreshTokenForBiometric = currentUser != null
+                && currentUser.userId != null
+                && userLocalDataSource.isBiometricEnabled(currentUser.userId);
+        String refreshTokenToRevoke = keepRefreshTokenForBiometric
+                ? null
+                : appStateRepository.getRefreshToken();
+
+        return authRemoteDataSource.logout(refreshTokenToRevoke)
                 .andThen(Completable.fromAction(() -> {
+                    if (currentUser != null) {
+                        userLocalDataSource.saveOrUpdateSavedAccountFromUser(currentUser, null);
+                    }
                     userLocalDataSource.clearSession();
-                    appStateRepository.clearSession();
+                    if (keepRefreshTokenForBiometric) {
+                        appStateRepository.clearAuthSessionKeepRefreshToken();
+                    } else {
+                        appStateRepository.clearSession();
+                    }
                     sharedPreferences.edit().remove("selected_role").apply();
                 }))
                 .subscribeOn(Schedulers.io());
     }
 
-    private Single<User> handleAuthResponseSuccess(Map<String, Object> authResponse, boolean isNewRegistration) {
+    private Single<User> handleAuthResponseSuccess(
+            Map<String, Object> authResponse,
+            boolean isNewRegistration,
+            boolean isGoogleLogin
+    ) {
         String accessToken = DtoMapUtils.str(authResponse, "accessToken");
         if (authResponse == null || accessToken == null) {
             return Single.error(new Exception("Xác thực backend thất bại: Phản hồi trống"));
@@ -249,7 +267,10 @@ public class AuthRepositoryImpl implements AuthRepository {
 
         return saveToLocal(user)
                 .andThen(welcomeNotiCompletable)
-                .doOnComplete(() -> userLocalDataSource.saveUserSession(user))
+                .doOnComplete(() -> {
+                    userLocalDataSource.saveUserSession(user);
+                    userLocalDataSource.saveOrUpdateSavedAccountFromUser(user, isGoogleLogin);
+                })
                 .toSingleDefault(user);
     }
 }

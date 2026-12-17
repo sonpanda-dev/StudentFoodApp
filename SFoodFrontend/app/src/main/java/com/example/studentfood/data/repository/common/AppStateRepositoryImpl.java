@@ -56,4 +56,12 @@ public class AppStateRepositoryImpl implements com.example.studentfood.domain.re
     public void clearSession() {
         prefs.edit().clear().apply();
     }
+
+    @Override
+    public void clearAuthSessionKeepRefreshToken() {
+        prefs.edit()
+                .remove(KEY_AUTH_TOKEN)
+                .putBoolean(KEY_IS_LOGGED_IN, false)
+                .apply();
+    }
 }
