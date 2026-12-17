@@ -17,15 +17,81 @@
 
 ## 📱 Ảnh chụp màn hình / Screenshots
 
-> *Đặt ảnh chụp màn hình vào thư mục `docs/screenshots/` để hiển thị tại đây.*
+> *Đặt ảnh chụp màn hình vào đúng thư mục con trong `docs/screenshots/` để tự động hiển thị trên GitHub.*
+
+### ⭐ Giao diện nổi bật (Highlights)
 
 | Trang chủ | Bản đồ & Quán vỉa hè | Chi tiết & Đánh giá |
 | :---: | :---: | :---: |
-| ![Home](docs/screenshots/home.png) | ![Nearby](docs/screenshots/nearby.png) | ![Detail](docs/screenshots/detail.png) |
+| <img src="docs/screenshots/student/home.png" width="240" alt="Trang chủ" /> | <img src="docs/screenshots/student/nearby.png" width="240" alt="Bản đồ & Quán vỉa hè" /> | <img src="docs/screenshots/student/detail.png" width="240" alt="Chi tiết & Đánh giá" /> |
 
 | Cộng đồng & Hội ăn | Chủ quán (Owner) | Quản trị (Admin) |
 | :---: | :---: | :---: |
-| ![Community](docs/screenshots/community.png) | ![Owner](docs/screenshots/owner.png) | ![Admin](docs/screenshots/admin.png) |
+| <img src="docs/screenshots/community/feed.png" width="240" alt="Cộng đồng" /> | <img src="docs/screenshots/owner/dashboard.png" width="240" alt="Chủ quán" /> | <img src="docs/screenshots/admin/dashboard.png" width="240" alt="Quản trị" /> |
+
+<details>
+<summary><b>🔐 Xác thực & Khởi động (Auth & Onboarding — 4 màn hình)</b></summary>
+<br />
+
+| Splash | Onboarding | Đăng nhập / Vân tay | Chọn trường đại học |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/auth/splash.png" width="200" alt="Splash" /> | <img src="docs/screenshots/auth/onboarding.png" width="200" alt="Onboarding" /> | <img src="docs/screenshots/auth/login.png" width="200" alt="Đăng nhập" /> | <img src="docs/screenshots/auth/university.png" width="200" alt="Chọn trường" /> |
+
+</details>
+
+<details>
+<summary><b>🎓 Sinh viên — Khám phá, Bản đồ & Đánh giá (8 màn hình)</b></summary>
+<br />
+
+| Gợi ý theo thời tiết | Tìm kiếm & Bộ lọc | Trợ lý AI Chatbot | Ghim quán vỉa hè |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/student/weather.png" width="200" alt="Thời tiết" /> | <img src="docs/screenshots/student/search.png" width="200" alt="Tìm kiếm" /> | <img src="docs/screenshots/student/chatbot.png" width="200" alt="AI Chatbot" /> | <img src="docs/screenshots/student/pin_street_food.png" width="200" alt="Ghim vỉa hè" /> |
+
+| Thực đơn & Ưu đãi | Viết đánh giá | Đã lưu & Voucher | Bảng xếp hạng |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/student/menu.png" width="200" alt="Thực đơn" /> | <img src="docs/screenshots/student/write_review.png" width="200" alt="Viết đánh giá" /> | <img src="docs/screenshots/student/saved.png" width="200" alt="Đã lưu" /> | <img src="docs/screenshots/student/leaderboard.png" width="200" alt="Bảng xếp hạng" /> |
+
+</details>
+
+<details>
+<summary><b>💬 Sinh viên — Cộng đồng, Video ngắn & Đi ăn cùng (4 màn hình)</b></summary>
+<br />
+
+| Video ẩm thực ngắn | Đi ăn cùng (Food Buddy) | Nhóm chat tạm thời | Bình luận & Tương tác |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/community/video.png" width="200" alt="Video ngắn" /> | <img src="docs/screenshots/community/food_buddy.png" width="200" alt="Đi ăn cùng" /> | <img src="docs/screenshots/community/chat.png" width="200" alt="Nhóm chat" /> | <img src="docs/screenshots/community/comments.png" width="200" alt="Bình luận" /> |
+
+</details>
+
+<details>
+<summary><b>👤 Hồ sơ, Điểm danh hiệu & Chủ đề màu sắc (4 màn hình)</b></summary>
+<br />
+
+| Hồ sơ sinh viên | Điểm & Danh hiệu | Đổi màu chủ đề | Chế độ tối (Dark Mode) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/profile/profile.png" width="200" alt="Hồ sơ" /> | <img src="docs/screenshots/profile/points_titles.png" width="200" alt="Điểm & Danh hiệu" /> | <img src="docs/screenshots/profile/theme_picker.png" width="200" alt="Đổi màu chủ đề" /> | <img src="docs/screenshots/profile/dark_mode.png" width="200" alt="Dark Mode" /> |
+
+</details>
+
+<details>
+<summary><b>🏪 Cổng Chủ quán — Owner Portal (4 màn hình)</b></summary>
+<br />
+
+| Quản lý quán | Chỉnh sửa quán & Menu | Tạo ưu đãi sinh viên | Quản lý đánh giá |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/owner/manage_place.png" width="200" alt="Quản lý quán" /> | <img src="docs/screenshots/owner/edit_menu.png" width="200" alt="Sửa quán & Menu" /> | <img src="docs/screenshots/owner/voucher.png" width="200" alt="Tạo ưu đãi" /> | <img src="docs/screenshots/owner/reviews.png" width="200" alt="Phản hồi đánh giá" /> |
+
+</details>
+
+<details>
+<summary><b>🛡️ Quản trị viên — Admin Dashboard (4 màn hình)</b></summary>
+<br />
+
+| Trung tâm kiểm duyệt | Duyệt quán & Hồ sơ chủ quán | Quản lý Banner / Danh mục (Kéo-thả) | Quản trị Cộng đồng & Người dùng |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/admin/approvals.png" width="200" alt="Kiểm duyệt" /> | <img src="docs/screenshots/admin/claims.png" width="200" alt="Duyệt hồ sơ" /> | <img src="docs/screenshots/admin/master_data.png" width="200" alt="Quản lý danh mục" /> | <img src="docs/screenshots/admin/community_users.png" width="200" alt="Quản trị cộng đồng" /> |
+
+</details>
 
 ---
 
