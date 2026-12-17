@@ -21,4 +21,4 @@ COPY --from=builder --chown=pandafood:pandafood /app/build/libs/*.jar app.jar
 USER pandafood
 
 EXPOSE 8080
-ENTRYPOINT ["java", "-Djava.security.egd=file:/dev/./urandom", "-jar", "app.jar"]
+ENTRYPOINT ["sh", "-c", "java -XX:MaxRAMPercentage=70.0 -XX:+UseSerialGC -Djava.security.egd=file:/dev/./urandom -jar app.jar"]
