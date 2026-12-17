@@ -1,5 +1,11 @@
 # 🐼 SFood — Student Food Discovery & Review Platform
 
+<p align="center">
+  <a href="#-english">🇬🇧 English</a> • <a href="#-tiếng-việt">🇻🇳 Tiếng Việt</a>
+</p>
+
+## 🇬🇧 English
+
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.1-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Hilt](https://img.shields.io/badge/DI-Dagger%20Hilt-2E7D32)](https://dagger.dev/hilt/)
@@ -145,4 +151,54 @@ docker compose up -d mysql redis
 ## 👤 Author
 
 **Nguyen Viet Son** — Android Developer Intern Candidate  
+- GitHub: [@sonpanda-dev](https://github.com/sonpanda-dev)
+
+---
+
+## 🇻🇳 Tiếng Việt
+
+**SFood** là ứng dụng Android full-stack dành riêng cho **sinh viên đại học** giúp khám phá quán ăn ngon giá rẻ quanh trường, ghim quán vỉa hè/xe đẩy kèm trạng thái bán hàng thời gian thực kiểu Waze, chia sẻ bài đánh giá, rủ bạn đi ăn cùng và tích điểm đổi danh hiệu.
+
+Dự án được xây dựng với **100% giao diện Jetpack Compose**, kiến trúc **MVVM + Clean Architecture**, **Kotlin Coroutines & StateFlow**, **Dagger Hilt**, **Google Maps SDK**, kết nối Backend **Spring Boot + MySQL + Redis**.
+
+### ✨ Tính năng nổi bật
+
+#### 🎓 Dành cho Sinh viên (Student)
+- **Trang chủ thông minh**: Banner động, danh mục món ăn, ưu đãi sinh viên, món đang hot quanh trường, bảng xếp hạng và **gợi ý món ăn theo thời tiết**.
+- **Bản đồ quán ăn sinh viên & Ghim quán vỉa hè**:
+  - Lọc bỏ các địa điểm không phù hợp (siêu thị, khách sạn/quán sang trọng) trên Google Maps + OSM Overpass, hỗ trợ gom cụm marker (Clustering).
+  - **Thêm quán vỉa hè / xe đẩy**: Lấy địa chỉ nhanh qua GPS (reverse-geocoding), nhập khung giờ bán, tầm giá sinh viên, mốc nhận diện — gửi **Admin duyệt** trước khi hiển thị công khai.
+  - **Trạng thái trực tiếp kiểu Waze**: Báo cáo 1 chạm (*Đang bán / Hết hàng / Nghỉ hôm nay*) có tự động hết hạn theo TTL.
+- **Cộng đồng, Video ngắn & Hội đi ăn cùng (Food Buddy)**:
+  - Đăng bài viết & video ẩm thực ngắn (nén và tải lên Cloudflare R2 / Cloudinary), bình luận nhiều cấp, thích, lưu bài.
+  - **Đi ăn cùng**: Tạo kèo ăn uống, duyệt thành viên xin tham gia và mở **nhóm chat tạm thời** để hẹn nhau.
+- **Tích điểm & Danh hiệu**: Tích điểm qua đánh giá, check-in, báo trạng thái quán và ghim quán được duyệt; mở khóa và trang bị danh hiệu theo mốc điểm.
+- **Đổi màu chủ đề toàn app kiểu Messenger**: 8 bảng màu chủ đạo chuyển màu mượt mà (`animateColorAsState`) cho cả Light & Dark Mode, kết hợp đăng nhập nhanh bằng **Vân tay / Sinh trắc học**.
+
+#### 🏪 Dành cho Chủ quán (Owner)
+- Gửi yêu cầu xác nhận chủ quán (kèm ảnh giấy phép), quản lý thông tin quán, giờ mở cửa, thực đơn, tạo khuyến mãi sinh viên và phản hồi đánh giá khách hàng.
+
+#### 🛡️ Dành cho Quản trị viên (Admin)
+- Kiểm duyệt tập trung: quán đề xuất, yêu cầu chỉnh sửa, hồ sơ chủ quán, báo cáo vi phạm, đóng góp thực đơn và ưu đãi.
+- Quản lý dữ liệu hệ thống (Banner, Danh mục, Trường đại học, Nhãn) hỗ trợ **nhấn giữ kéo-thả sắp xếp vị trí**, quản trị cộng đồng và người dùng.
+
+### 🏗️ Điểm nhấn kỹ thuật (Android)
+- **100% Kotlin + Jetpack Compose** cho toàn bộ tầng UI (`269` file `.kt`), loại bỏ hoàn toàn XML layout và ViewBinding cũ; thiết kế phẳng (`0.dp` card elevation) với bộ Design System riêng (`StudentTheme`).
+- **100% Coroutines & StateFlow** ở toàn bộ `64` ViewModel (chuyển đổi hoàn toàn từ RxJava `CompositeDisposable` sang `viewModelScope`, `async/await`, `Flow`).
+- **Kiến trúc Thin-Client theo Backend**: Gỡ bỏ ~94 file Room DB dư thừa, đồng bộ 100% dữ liệu thời gian thực qua REST API kết hợp cache nhẹ bằng RAM / `SharedPreferences`.
+- **Tự động làm mới JWT Token**: Dùng OkHttp `Authenticator` & `Interceptor` tự refresh access token khi hết hạn mà không gián đoạn trải nghiệm người dùng.
+- **Tầng Domain tinh gọn**: Chuẩn hóa theo Google Android Architecture Guide — giữ 13 UseCase cốt lõi cho nghiệp vụ phức tạp/dùng chung, ViewModel gọi trực tiếp Repository với thao tác đơn giản.
+
+### 🚀 Hướng dẫn chạy nhanh
+1. **Chạy Backend (`SFoodBackend`)**:
+   - Sao chép `.env.example` thành `.env` và điền thông tin DB, Mail, Cloudinary.
+   - Khởi động MySQL (cổng `3307`) và Redis (`6379`): `docker compose up -d mysql redis`.
+   - Chạy server Spring Boot: `./gradlew bootRun`.
+2. **Chạy App Android (`SFoodFrontend`)**:
+   - Sao chép `local.properties.example` → `local.properties` và `app/google-services.json.example` → `app/google-services.json` rồi điền khóa API của bạn.
+   - Mở thư mục `SFoodFrontend/` bằng **Android Studio**, đồng bộ Gradle và chạy.
+   - Nếu chạy trên máy thật qua ADB với Backend ở cổng `8888`, chạy thêm: `adb reverse tcp:8888 tcp:8888`.
+
+### 👤 Tác giả
+**Nguyễn Viết Sơn** — Ứng viên vị trí Android Developer Intern  
 - GitHub: [@sonpanda-dev](https://github.com/sonpanda-dev)
