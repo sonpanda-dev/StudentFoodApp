@@ -58,6 +58,7 @@ class SavedViewModel @Inject constructor(
     private var loadJob: Job? = null
 
     private var initialFilterApplied = false
+    private var hasLoadedOnce = false
 
     init {
         observeInteractionSync()
@@ -69,7 +70,7 @@ class SavedViewModel @Inject constructor(
         val initial = SavedFilter.fromKey(filterKey)
         if (_uiState.value.selectedFilter != initial) {
             _uiState.update { it.copy(selectedFilter = initial) }
-            loadSavedItems(initial)
+            loadSavedItems(initial, showLoading = true)
         }
     }
 
@@ -78,20 +79,24 @@ class SavedViewModel @Inject constructor(
             return
         }
         _uiState.update { it.copy(selectedFilter = filter) }
-        loadSavedItems(filter)
+        loadSavedItems(filter, showLoading = _uiState.value.items.isEmpty())
     }
 
     fun refresh() {
-        loadSavedItems(_uiState.value.selectedFilter)
+        loadSavedItems(_uiState.value.selectedFilter, showLoading = !hasLoadedOnce)
     }
 
-    fun loadSavedItems(filter: SavedFilter = _uiState.value.selectedFilter) {
+    fun loadSavedItems(
+        filter: SavedFilter = _uiState.value.selectedFilter,
+        showLoading: Boolean = !hasLoadedOnce
+    ) {
         loadJob?.cancel()
+        hasLoadedOnce = true
 
         _uiState.update {
             it.copy(
                 selectedFilter = filter,
-                isLoading = true,
+                isLoading = showLoading,
                 errorMessage = null
             )
         }

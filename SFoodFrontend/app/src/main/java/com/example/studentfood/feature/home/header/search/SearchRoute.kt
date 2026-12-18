@@ -56,6 +56,21 @@ fun SearchRoute(
             onNavigateToSearchResult(keyword)
         },
         onCategoryClick = onNavigateToCategory,
+        onFeaturedDishClick = { dish ->
+            val dishName = dish.name.trim()
+            if (dishName.isNotEmpty()) {
+                viewModel.saveSearch(dishName)
+            }
+            if (dish.placeId.isNotBlank()) {
+                val targetPlace = Place().apply {
+                    placeId = dish.placeId
+                    name = dish.placeName.ifBlank { dishName }
+                }
+                onNavigateToPlaceDetail(targetPlace, uiState.userLat, uiState.userLng)
+            } else if (dishName.isNotEmpty()) {
+                onNavigateToSearchResult(dishName)
+            }
+        },
         onPlaceClick = { place ->
             val name = PlaceUiMapper.getName(place).takeIf { it.isNotBlank() } ?: uiState.query.trim()
             if (name.isNotBlank()) {

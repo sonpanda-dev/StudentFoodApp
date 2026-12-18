@@ -54,7 +54,7 @@ import coil.compose.AsyncImage
 import com.example.studentfood.R
 import com.example.studentfood.domain.model.user.University
 import com.example.studentfood.domain.model.user.User
-import com.example.studentfood.core.ui.theme.StudentAmbientBackground
+import com.example.studentfood.core.ui.theme.StudentAuthBackground
 import com.example.studentfood.core.ui.theme.StudentPrimaryButton
 import com.example.studentfood.core.ui.theme.StudentSearchField
 import com.example.studentfood.core.ui.theme.StudentSelectableCard
@@ -130,7 +130,7 @@ fun SelectUniversityScreen(
     val dimens = StudentTheme.dimens
     val selectedUniversity = uiState.selectedUniversity
 
-    StudentAmbientBackground {
+    StudentAuthBackground {
         Column(
             modifier = Modifier
                 .fillMaxSize()

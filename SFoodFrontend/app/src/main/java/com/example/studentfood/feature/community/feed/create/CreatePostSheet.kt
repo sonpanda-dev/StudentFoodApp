@@ -101,25 +101,33 @@ fun CreatePostSheet(
     var showLocationDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(targetUniversityId, targetUniversityName, targetUniversityShortName, postToEdit) {
+        viewModel.refreshCurrentUser()
         if (postToEdit != null) {
             viewModel.setEditPost(postToEdit)
-        } else if (!targetUniversityId.isNullOrBlank()) {
-            viewModel.setTargetUniversity(
-                targetUniversityId,
-                targetUniversityName,
-                targetUniversityShortName
-            )
+        } else {
+            viewModel.resetForCreate()
+            if (!targetUniversityId.isNullOrBlank()) {
+                viewModel.setTargetUniversity(
+                    targetUniversityId,
+                    targetUniversityName,
+                    targetUniversityShortName
+                )
+            } else {
+                viewModel.setTargetUniversity(null, null, null)
+            }
         }
     }
 
     LaunchedEffect(toastMsg) {
         if (!toastMsg.isNullOrBlank()) {
             Toast.makeText(context, toastMsg, Toast.LENGTH_SHORT).show()
+            viewModel.consumeToastMessage()
         }
     }
 
     LaunchedEffect(createdPost) {
         val post = createdPost ?: return@LaunchedEffect
+        viewModel.consumePostCreated()
         onPostCreated(post)
         onDismiss()
     }

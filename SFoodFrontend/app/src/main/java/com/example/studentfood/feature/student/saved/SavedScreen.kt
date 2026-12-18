@@ -161,9 +161,9 @@ fun SavedScreen(
 
             Spacer(modifier = Modifier.height(dimens.spacingXs))
 
-            // Nội dung chính: Shimmer / Lỗi / Trống / Grid responsive
+            // Nội dung chính: Shimmer (chỉ khi chưa có dữ liệu) / Lỗi / Trống / Grid responsive
             when {
-                uiState.isLoading -> {
+                uiState.isLoading && uiState.items.isEmpty() -> {
                     HomePlaceVerticalShimmer(
                         count = 5,
                         modifier = Modifier.padding(top = dimens.spacingS)

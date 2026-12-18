@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -643,38 +644,94 @@ fun StudentBrandSwoosh(
     }
 }
 
-/** Nền xanh minh họa đồng bộ cho toàn bộ luồng Auth (Login, SavedLogin, VerifyEmail, PersonalInfo) */
+/** Nền gradient + vầng sáng ambient đồng bộ Splash cho toàn bộ luồng Auth (Splash, Onboarding, Login, SavedLogin, VerifyEmail, PersonalInfo, SelectUniversity) */
 @Composable
 fun StudentAuthBackground(
     modifier: Modifier = Modifier,
     blockUnderlyingTouches: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val colors = StudentTheme.colors
+    val studentColors = StudentTheme.colors
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = studentColors.isDark
+
+    val bgColors = remember(isDark, colorScheme.background, colorScheme.surface, studentColors.brandSoftContainer) {
+        if (isDark) {
+            listOf(
+                colorScheme.background,
+                colorScheme.surface,
+                studentColors.brandSoftContainer.copy(alpha = 0.28f)
+            )
+        } else {
+            listOf(
+                studentColors.brandSoftContainer.copy(alpha = 0.55f),
+                colorScheme.background,
+                studentColors.brandSoftContainer.copy(alpha = 0.70f)
+            )
+        }
+    }
+
+    val accent = studentColors.brandAccent
+    val accentLight = studentColors.brandAccentLight
+    val warmGlow = if (isDark) studentColors.brandAccentDark else studentColors.brandSoftContainer
+
     val rootModifier = if (blockUnderlyingTouches) {
         modifier
             .fillMaxSize()
+            .background(Brush.verticalGradient(bgColors))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {}
             )
     } else {
-        modifier.fillMaxSize()
+        modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(bgColors))
     }
 
     Box(modifier = rootModifier) {
-        Image(
-            painter = painterResource(R.drawable.bg_auth_green),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-        if (colors.isDark) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(colors.authDarkScrim)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            // Vầng sáng xanh lục góc trên trái (đồng bộ Splash)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        accentLight.copy(alpha = if (isDark) 0.22f else 0.20f),
+                        Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.18f, size.height * 0.14f),
+                    radius = size.width * 0.72f
+                ),
+                radius = size.width * 0.72f,
+                center = Offset(size.width * 0.18f, size.height * 0.14f)
+            )
+
+            // Hào quang dịu ở vùng giữa màn hình
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        accent.copy(alpha = if (isDark) 0.20f else 0.14f),
+                        Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.50f, size.height * 0.43f),
+                    radius = size.width * 0.62f
+                ),
+                radius = size.width * 0.62f,
+                center = Offset(size.width * 0.50f, size.height * 0.43f)
+            )
+
+            // Điểm nhấn góc dưới phải
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        warmGlow.copy(alpha = if (isDark) 0.22f else 0.34f),
+                        Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.88f, size.height * 0.84f),
+                    radius = size.width * 0.65f
+                ),
+                radius = size.width * 0.65f,
+                center = Offset(size.width * 0.88f, size.height * 0.84f)
             )
         }
         content()

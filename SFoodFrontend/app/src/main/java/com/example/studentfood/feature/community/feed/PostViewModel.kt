@@ -77,8 +77,11 @@ class PostViewModel @Inject constructor(
         }
     }
 
-    fun loadAllPosts() {
-        isLoadingLiveData.value = true
+    @JvmOverloads
+    fun loadAllPosts(showLoading: Boolean = true) {
+        if (showLoading) {
+            isLoadingLiveData.value = true
+        }
         viewModelScope.launch {
             try {
                 val posts = withContext(Dispatchers.IO) {
@@ -92,7 +95,9 @@ class PostViewModel @Inject constructor(
                 throw e
             } catch (error: Exception) {
                 Log.e(TAG, "Error loading posts: ${error.message}")
-                postsLiveData.value = ArrayList()
+                if (postsLiveData.value.isNullOrEmpty()) {
+                    postsLiveData.value = ArrayList()
+                }
                 errorMessageLiveData.value = "Không tải được bài viết cộng đồng"
                 isLoadingLiveData.value = false
             }

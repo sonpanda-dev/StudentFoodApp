@@ -114,6 +114,10 @@ public class CommunityService {
         if (request.getVideoUrl() != null && !request.getVideoUrl().isBlank() && !mediaList.contains(request.getVideoUrl())) {
             mediaList.add(request.getVideoUrl());
         }
+        String safeContent = request.getContent() != null ? request.getContent().trim() : "";
+        if (safeContent.isEmpty() && mediaList.isEmpty()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Vui lòng nhập nội dung hoặc đính kèm ảnh/video.");
+        }
         String mediaJson = serializeList(mediaList);
         String postId = UUID.randomUUID().toString();
 
@@ -123,7 +127,7 @@ public class CommunityService {
                 .restaurant(restaurant)
                 .university(university)
                 .title(request.getTitle())
-                .content(request.getContent())
+                .content(safeContent)
                 .mediaUrls(mediaJson)
                 .likeCount(0)
                 .commentCount(0)

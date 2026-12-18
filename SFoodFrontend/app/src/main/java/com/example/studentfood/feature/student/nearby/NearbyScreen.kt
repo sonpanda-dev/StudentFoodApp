@@ -621,8 +621,8 @@ fun NearbyScreen(
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
-                                start = dimens.spacingL,
-                                end = dimens.spacingL,
+                                start = dimens.spacingS,
+                                end = dimens.spacingS,
                                 top = dimens.spacingXs,
                                 bottom = bottomListPaddingDp
                             ),

@@ -309,7 +309,7 @@ fun HomeScreen(
                             card = card,
                             onClick = { onPlaceClick(card.id) },
                             modifier = Modifier.padding(
-                                horizontal = dimens.spacingL,
+                                horizontal = dimens.spacingS,
                                 vertical = 5.dp
                             )
                         )
@@ -349,7 +349,7 @@ private fun HomePlaceHorizontalSection(
         } else {
             LazyRow(
                 state = rowState,
-                contentPadding = PaddingValues(horizontal = dimens.spacingL),
+                contentPadding = PaddingValues(horizontal = dimens.spacingS),
                 horizontalArrangement = Arrangement.spacedBy(dimens.spacingM)
             ) {
                 items(

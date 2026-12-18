@@ -59,6 +59,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -67,17 +70,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.studentfood.R
 import com.example.studentfood.domain.model.common.SearchHistory
+import com.example.studentfood.domain.model.common.TrendingDish
 import com.example.studentfood.domain.model.place.Category
 import com.example.studentfood.domain.model.place.Place
-import com.example.studentfood.feature.home.category.CategoryGridItem
-import com.example.studentfood.feature.home.common.components.HomeCategoryShimmer
 import com.example.studentfood.feature.home.common.components.HomePlaceVerticalCard
 import com.example.studentfood.feature.home.common.components.HomePlaceVerticalShimmer
 import com.example.studentfood.core.ui.theme.StudentAmbientBackground
 import com.example.studentfood.core.ui.theme.StudentOutlinedSmallButton
 import com.example.studentfood.core.ui.theme.StudentTheme
+import java.text.DecimalFormat
 
 private val SEARCH_BORDER_GRADIENT = listOf(
     Color(0xFF00C2FF),
@@ -98,6 +104,7 @@ fun SearchScreen(
     onClearAllHistoryClick: () -> Unit,
     onTrendingClick: (String) -> Unit,
     onCategoryClick: (Category) -> Unit,
+    onFeaturedDishClick: (TrendingDish) -> Unit = {},
     onPlaceClick: (Place) -> Unit
 ) {
     val dimens = StudentTheme.dimens
@@ -242,7 +249,7 @@ fun SearchScreen(
                     onDeleteHistoryClick = onDeleteHistoryClick,
                     onClearAllHistoryClick = onClearAllHistoryClick,
                     onTrendingClick = onTrendingClick,
-                    onCategoryClick = onCategoryClick,
+                    onFeaturedDishClick = onFeaturedDishClick,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -272,14 +279,14 @@ private fun SearchDiscoveryContent(
     onDeleteHistoryClick: (Int) -> Unit,
     onClearAllHistoryClick: () -> Unit,
     onTrendingClick: (String) -> Unit,
-    onCategoryClick: (Category) -> Unit,
+    onFeaturedDishClick: (TrendingDish) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val dimens = StudentTheme.dimens
     val studentColors = StudentTheme.colors
 
     LazyVerticalGrid(
-        columns = GridCells.Fixed(4),
+        columns = GridCells.Fixed(2),
         modifier = modifier,
         contentPadding = PaddingValues(
             start = dimens.spacingL,
@@ -287,7 +294,7 @@ private fun SearchDiscoveryContent(
             top = dimens.spacingXs,
             bottom = dimens.spacing2xl
         ),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // 1. Lịch sử tìm kiếm
@@ -412,28 +419,139 @@ private fun SearchDiscoveryContent(
             }
         }
 
-        // 3. Danh mục gợi ý
-        if (uiState.isCategoriesLoading && uiState.categories.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }, key = "cat_shimmer") {
+        // 3. Món ăn nổi bật
+        if (uiState.isFeaturedDishesLoading && uiState.featuredDishes.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "featured_dishes_shimmer") {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    SearchSectionHeader(title = "Danh mục gợi ý")
+                    SearchSectionHeader(title = "Món ăn nổi bật")
                     Spacer(modifier = Modifier.height(10.dp))
-                    HomeCategoryShimmer()
+                    HomePlaceVerticalShimmer(count = 3)
                 }
             }
-        } else if (uiState.categories.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }, key = "cat_header") {
-                SearchSectionHeader(title = "Danh mục gợi ý")
+        } else if (uiState.featuredDishes.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "featured_dishes_header") {
+                SearchSectionHeader(title = "Món ăn nổi bật")
             }
 
             items(
-                items = uiState.categories,
-                key = { it.categoryId ?: it.categoryName.orEmpty() }
-            ) { category ->
-                CategoryGridItem(
-                    category = category,
-                    onClick = { onCategoryClick(category) }
+                items = uiState.featuredDishes,
+                key = { it.itemId.ifBlank { "${it.placeId}_${it.name}" } }
+            ) { dish ->
+                SearchFeaturedDishCard(
+                    dish = dish,
+                    onClick = { onFeaturedDishClick(dish) }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchFeaturedDishCard(
+    dish: TrendingDish,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val dimens = StudentTheme.dimens
+    val context = LocalContext.current
+    val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+    val placeholderPainter = remember(surfaceVariant) { ColorPainter(surfaceVariant) }
+    val modelData: Any = dish.imageUrl.ifBlank { R.drawable.img_place_default }
+    val request = remember(context, modelData) {
+        ImageRequest.Builder(context)
+            .data(modelData)
+            .size(320, 220)
+            .precision(Precision.INEXACT)
+            .error(R.drawable.img_place_default)
+            .crossfade(false)
+            .build()
+    }
+    val priceText = remember(dish.price) {
+        if (dish.price > 0.0) DecimalFormat("#,###đ").format(dish.price) else null
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(dimens.borderWidthS, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(98.dp)
+                    .background(surfaceVariant)
+            ) {
+                AsyncImage(
+                    model = request,
+                    contentDescription = dish.name,
+                    placeholder = placeholderPainter,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (dish.mentionCount > 0) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp),
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.58f)
+                    ) {
+                        Text(
+                            text = "${dish.mentionCount} gợi ý",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = dish.name,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (dish.placeName.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = dish.placeName,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (!priceText.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = priceText,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

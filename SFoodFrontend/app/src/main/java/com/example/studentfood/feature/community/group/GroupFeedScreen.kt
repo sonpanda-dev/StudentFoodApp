@@ -27,6 +27,8 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,6 +46,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -159,18 +162,67 @@ fun GroupFeedScreen(
 
                 posts.isEmpty() -> {
                     item(key = "empty") {
-                        Box(
+                        Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(260.dp)
-                        ) {
-                            CommunityGuestPrompt(
-                                icon = Icons.Rounded.EditNote,
-                                title = "Chưa có bài viết nào trong nhóm trường",
-                                description = "Chia sẻ quán ăn ngon, góc học tập hay review đầu tiên cho sinh viên cùng trường!",
-                                actionText = "Đăng bài viết đầu tiên",
-                                onActionClick = onCreatePostClick
+                                .padding(top = dimens.spacingXs),
+                            shape = RoundedCornerShape(dimens.radiusL),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                dimens.borderWidthS,
+                                MaterialTheme.colorScheme.outlineVariant
                             )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = dimens.spacingXl, vertical = dimens.spacing2xl),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.size(56.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.EditNote,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(dimens.spacingM))
+                                Text(
+                                    text = "Chưa có bài viết nào trong nhóm trường",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(dimens.spacingXs))
+                                Text(
+                                    text = "Chia sẻ quán ăn ngon, góc học tập hay review đầu tiên cho sinh viên cùng trường!",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(dimens.spacingL))
+                                Button(
+                                    onClick = onCreatePostClick,
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
+                                ) {
+                                    Text(
+                                        text = "Đăng bài viết đầu tiên",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -227,20 +279,27 @@ private fun UniversityGroupHeaderCard(
                         .fillMaxWidth()
                         .height(104.dp)
                         .background(
-                            Brush.horizontalGradient(
+                            Brush.linearGradient(
                                 colors = listOf(
-                                    MaterialTheme.colorScheme.primaryContainer,
-                                    MaterialTheme.colorScheme.tertiaryContainer
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                    MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
                                 )
                             )
                         )
                 ) {
-                    AsyncImage(
-                        model = R.drawable.img_banner2,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alpha = 0.25f,
-                        modifier = Modifier.fillMaxSize()
+                    // Nền mờ dịu tinh tế khi trường chưa có ảnh bìa riêng (không dùng ảnh mẫu)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.35f)
+                                    )
+                                )
+                            )
                     )
 
                     Row(

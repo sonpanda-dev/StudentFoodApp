@@ -84,6 +84,31 @@ class CreatePostViewModel @Inject constructor(
     fun getVisibilityLiveData(): LiveData<Post.Visibility?> = visibilityLiveData
     fun getIsPostingLiveData(): LiveData<Boolean?> = isPostingLiveData
 
+    fun consumePostCreated() {
+        postCreatedLiveData.value = null
+    }
+
+    fun consumeToastMessage() {
+        toastMessageLiveData.value = null
+    }
+
+    fun refreshCurrentUser() {
+        currentUserLiveData.value = userRepository.getCurrentUser()
+    }
+
+    fun resetForCreate() {
+        editingPost = null
+        postCreatedLiveData.value = null
+        toastMessageLiveData.value = null
+        selectedImagesLiveData.value = ArrayList()
+        selectedVideoFlagsLiveData.value = ArrayList()
+        selectedMediaPreviewLiveData.value = ArrayList()
+        selectedLocationLiveData.value = ""
+        visibilityLiveData.value = Post.Visibility.PUBLIC
+        isPostingLiveData.value = false
+        currentUserLiveData.value = userRepository.getCurrentUser()
+    }
+
     fun addSelectedMedia(uri: Uri?, isVideo: Boolean) {
         if (uri == null) return
         val currentList = selectedImagesLiveData.value?.toMutableList() ?: ArrayList()
@@ -177,7 +202,10 @@ class CreatePostViewModel @Inject constructor(
         val images = selectedImagesLiveData.value ?: emptyList()
         val videoFlags = selectedVideoFlagsLiveData.value ?: emptyList()
         val location = selectedLocationLiveData.value
-        val currentUser = currentUserLiveData.value
+        val currentUser = userRepository.getCurrentUser() ?: currentUserLiveData.value
+        if (currentUser != null && currentUserLiveData.value != currentUser) {
+            currentUserLiveData.value = currentUser
+        }
 
         val hasContent = !content.isNullOrBlank()
         val hasImages = images.isNotEmpty()

@@ -8,6 +8,7 @@ import com.example.studentfood.domain.model.place.Category
 import com.example.studentfood.domain.model.place.Place
 import com.example.studentfood.domain.repository.common.CategoryRepository
 import com.example.studentfood.domain.repository.common.SearchHistoryRepository
+import com.example.studentfood.domain.repository.common.TrendingRepository
 import com.example.studentfood.domain.repository.place.PlaceRepository
 import com.example.studentfood.domain.repository.user.UserRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -30,6 +31,7 @@ import javax.inject.Inject
 class SearchViewModel @Inject constructor(
     private val repository: SearchHistoryRepository,
     private val categoryRepository: CategoryRepository,
+    private val trendingRepository: TrendingRepository,
     private val userRepository: UserRepository,
     private val placeRepository: PlaceRepository
 ) : ViewModel() {
@@ -43,6 +45,7 @@ class SearchViewModel @Inject constructor(
     init {
         loadHistory()
         loadCategories()
+        loadFeaturedDishes()
     }
 
     private val currentUserId: String?
@@ -215,6 +218,34 @@ class SearchViewModel @Inject constructor(
             } catch (e: Exception) {
                 Log.e(TAG, "Lỗi load categories: ${e.message}")
                 _uiState.update { it.copy(isCategoriesLoading = false) }
+            }
+        }
+    }
+
+    fun loadFeaturedDishes() {
+        _uiState.update { it.copy(isFeaturedDishesLoading = true) }
+        viewModelScope.launch {
+            try {
+                val universityId = userRepository.getCurrentUser()?.getUniversityId()
+                val dishes = withContext(Dispatchers.IO) {
+                    val scoped = trendingRepository.getTrendingDishes(universityId, 10)
+                    if (scoped.isNotEmpty() || universityId.isNullOrBlank()) {
+                        scoped
+                    } else {
+                        trendingRepository.getTrendingDishes(null, 10)
+                    }
+                }
+                _uiState.update {
+                    it.copy(
+                        featuredDishes = dishes,
+                        isFeaturedDishesLoading = false
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Lỗi load featured dishes: ${e.message}")
+                _uiState.update { it.copy(isFeaturedDishesLoading = false) }
             }
         }
     }

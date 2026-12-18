@@ -2,6 +2,7 @@ package com.example.studentfood.feature.auth.onboarding
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -62,6 +63,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.studentfood.R
+import com.example.studentfood.core.ui.theme.StudentAuthBackground
+import com.example.studentfood.core.ui.theme.StudentBrandLogo
+import com.example.studentfood.core.ui.theme.StudentBrandSwoosh
 import com.example.studentfood.core.ui.theme.StudentTheme
 import com.example.studentfood.domain.model.common.OnboardingItem
 import com.example.studentfood.domain.model.common.OnboardingItem.ShowcaseType
@@ -145,67 +149,51 @@ private fun OnboardingContent(
         onPageChanged(pagerState.currentPage)
     }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.surface
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            // Subtle ambient top glow matching bg_onboarding_ambient_glow
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(280.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.42f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Top Bar: Brand Logo + Name + Skip
+    StudentAuthBackground {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+                // Top Bar: Brand Logo (S xanh + Food + vệt cong thương hiệu) + Skip (giữ nguyên chiều cao để không bị giật layout)
+                val skipAlpha by animateFloatAsState(
+                    targetValue = if (isLastPage) 0f else 1f,
+                    animationSpec = tween(durationMillis = 200),
+                    label = "onboarding_skip_alpha"
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
                             horizontal = dimens.spacingXl,
                             vertical = dimens.spacingS
-                        ),
+                        )
+                        .height(48.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-
-                    Spacer(modifier = Modifier.width(dimens.spacingS))
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        fontFamily = FontFamily(Font(R.font.font_logo)),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    AnimatedVisibility(
-                        visible = !isLastPage,
-                        enter = fadeIn(),
-                        exit = fadeOut()
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        StudentBrandLogo(fontSize = 24.sp)
+                        StudentBrandSwoosh(
+                            width = 66.dp,
+                            height = 5.dp,
+                            strokeWidth = 2.dp
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    TextButton(
+                        onClick = onSkip,
+                        enabled = !isLastPage,
+                        modifier = Modifier.alpha(skipAlpha)
                     ) {
-                        TextButton(onClick = onSkip) {
-                            Text(
-                                text = stringResource(R.string.onboarding_skip),
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.onboarding_skip),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
 
@@ -298,7 +286,6 @@ private fun OnboardingContent(
                 }
             }
         }
-    }
 }
 
 @Composable

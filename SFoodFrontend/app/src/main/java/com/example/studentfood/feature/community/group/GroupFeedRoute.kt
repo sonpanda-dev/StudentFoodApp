@@ -58,7 +58,9 @@ fun GroupFeedRoute(
     val actionMsg by remember(viewModel) { viewModel.getActionMessageLiveData().asFlow() }
         .collectAsState(initial = null)
 
-    var cardModels by remember { mutableStateOf<List<PostCardModel>>(emptyList()) }
+    var cardModels by remember {
+        mutableStateOf(postsRaw?.map { PostCardModel(it) }.orEmpty())
+    }
     var expandedPostIds by remember { mutableStateOf(setOf<String>()) }
 
     DisposableEffect(lifecycleOwner, viewModel) {

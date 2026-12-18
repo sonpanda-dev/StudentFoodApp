@@ -1,6 +1,7 @@
 package com.example.studentfood.feature.home.header.search
 
 import com.example.studentfood.domain.model.common.SearchHistory
+import com.example.studentfood.domain.model.common.TrendingDish
 import com.example.studentfood.domain.model.place.Category
 import com.example.studentfood.domain.model.place.Place
 
@@ -21,6 +22,8 @@ data class SearchUiState(
     val trendingKeywords: List<String> = DEFAULT_TRENDING_SEARCH_KEYWORDS,
     val categories: List<Category> = emptyList(),
     val isCategoriesLoading: Boolean = true,
+    val featuredDishes: List<TrendingDish> = emptyList(),
+    val isFeaturedDishesLoading: Boolean = true,
     val matchedHistory: List<String> = emptyList(),
     val matchedCategories: List<Category> = emptyList(),
     val suggestedPlaces: List<Place> = emptyList(),

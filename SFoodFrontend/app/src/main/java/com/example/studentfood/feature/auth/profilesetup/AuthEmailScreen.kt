@@ -187,7 +187,7 @@ private fun AuthEmailContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = dimens.contentMaxWidthChat)
-                        .padding(horizontal = dimens.spacingXl)
+                        .padding(horizontal = dimens.spacingM)
                 ) {
                     Column(
                         modifier = Modifier

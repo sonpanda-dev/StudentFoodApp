@@ -54,15 +54,18 @@ fun PostFeedRoute(
     val errorMessage by remember(viewModel) { viewModel.getErrorMessageLiveData().asFlow() }
         .collectAsState(initial = null)
 
-    var cardModels by remember { mutableStateOf<List<PostCardModel>>(emptyList()) }
+    var cardModels by remember {
+        mutableStateOf(postsRaw?.filterNotNull()?.map { PostCardModel(it) }.orEmpty())
+    }
     var expandedPostIds by remember { mutableStateOf(setOf<String>()) }
 
-    // Tải lại danh sách khi chế độ hoặc bộ lọc vị trí thay đổi
+    // Tải lại danh sách khi chế độ hoặc bộ lọc vị trí thay đổi (tải ngầm nếu đã có bài viết)
     LaunchedEffect(myPostsOnly, locationFilter) {
+        val showLoading = cardModels.isEmpty()
         when {
             myPostsOnly -> viewModel.loadCurrentUserPosts()
             locationFilter.isNotBlank() -> viewModel.loadPostsByLocation(locationFilter)
-            else -> viewModel.loadAllPosts()
+            else -> viewModel.loadAllPosts(showLoading = showLoading)
         }
     }
 
