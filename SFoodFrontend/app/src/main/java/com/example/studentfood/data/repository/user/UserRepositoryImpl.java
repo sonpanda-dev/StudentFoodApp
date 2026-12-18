@@ -250,6 +250,9 @@ public class UserRepositoryImpl implements UserRepository {
     public Single<Boolean> updateProfile(User user) {
         Map<String, Object> req = new HashMap<>();
         if (user.fullName != null) req.put("fullName", user.fullName);
+        if (user.username != null && !user.username.trim().isEmpty()) {
+            req.put("username", user.username.trim());
+        }
         if (user.avatarUrl != null) req.put("avatarUrl", user.avatarUrl);
         if (user.bio != null) req.put("bio", user.bio);
         if (user.gender != null) req.put("gender", user.gender);
@@ -263,30 +266,22 @@ public class UserRepositoryImpl implements UserRepository {
             } catch (Exception ignored) {}
         }
 
-        return Completable.fromAction(() -> {
-                    cacheUser(user);
-                    localDataSource.saveUserSession(user);
-                })
-                .andThen(userRemoteDataSource.updateUser(user.userId, req)
-                        .map(remoteUser -> {
-                            if (remoteUser != null) {
-                                if (remoteUser.studentProfile == null && user.studentProfile != null) {
-                                    remoteUser.studentProfile = user.studentProfile;
-                                }
-                                if (remoteUser.ownerProfile == null && user.ownerProfile != null) {
-                                    remoteUser.ownerProfile = user.ownerProfile;
-                                }
-                                if (user.isUniversitySelected()) {
-                                    remoteUser.setUniversitySelected(true);
-                                }
-                                cacheUser(remoteUser);
-                                localDataSource.saveUserSession(remoteUser);
-                            }
-                            return true;
-                        }))
-                .onErrorReturn(error -> {
-                    Log.e(TAG, "Lỗi cập nhật hồ sơ backend: " + error.getMessage(), error);
-                    return false;
+        return userRemoteDataSource.updateUser(user.userId, req)
+                .map(remoteUser -> {
+                    if (remoteUser != null) {
+                        if (remoteUser.studentProfile == null && user.studentProfile != null) {
+                            remoteUser.studentProfile = user.studentProfile;
+                        }
+                        if (remoteUser.ownerProfile == null && user.ownerProfile != null) {
+                            remoteUser.ownerProfile = user.ownerProfile;
+                        }
+                        if (user.isUniversitySelected()) {
+                            remoteUser.setUniversitySelected(true);
+                        }
+                        cacheUser(remoteUser);
+                        localDataSource.saveUserSession(remoteUser);
+                    }
+                    return true;
                 })
                 .subscribeOn(Schedulers.io());
     }

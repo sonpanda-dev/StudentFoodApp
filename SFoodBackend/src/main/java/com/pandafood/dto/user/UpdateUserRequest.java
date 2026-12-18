@@ -10,6 +10,7 @@ import java.time.LocalDate;
 public class UpdateUserRequest {
 
     private String fullName;
+    private String username;
     private String avatarUrl;
     private String bio;
     private String gender;

@@ -29,7 +29,6 @@ import com.example.studentfood.core.ui.theme.ThemeColorPickerSheet
 import com.example.studentfood.domain.model.place.PlaceClaim
 import com.example.studentfood.domain.model.user.User
 import com.example.studentfood.navigation.LocalAppRootActions
-import kotlinx.coroutines.delay
 
 @Composable
 fun ProfileRoute(
@@ -56,21 +55,17 @@ fun ProfileRoute(
         .collectAsState(initial = null)
     val errorMsg by remember(viewModel) { viewModel.getError().asFlow() }
         .collectAsState(initial = null)
-    val isLoading by remember(viewModel) { viewModel.getLoading().asFlow() }
-        .collectAsState(initial = false)
 
     var biometricRefreshTick by remember { mutableIntStateOf(0) }
     var resumeTrigger by remember { mutableIntStateOf(0) }
-    var entryShimmerActive by remember { mutableStateOf(true) }
     var showDisableBiometricDialog by remember { mutableStateOf(false) }
     var showBiometricNoneEnrolledDialog by remember { mutableStateOf(false) }
     var showLogoutConfirmDialog by remember { mutableStateOf(false) }
 
-    // Mỗi lần chuyển vào màn Profile đều hiển thị shimmer mượt và tải lại dữ liệu mới nhất
+    // Tải ngầm dữ liệu hồ sơ mới nhất khi quay lại màn Profile (không bật shimmer nếu đã có dữ liệu)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                entryShimmerActive = true
                 resumeTrigger++
                 viewModel.loadUserProfile()
                 biometricRefreshTick++
@@ -78,12 +73,6 @@ fun ProfileRoute(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    LaunchedEffect(resumeTrigger) {
-        entryShimmerActive = true
-        delay(380L)
-        entryShimmerActive = false
     }
 
     LaunchedEffect(logoutSuccess) {
@@ -128,7 +117,8 @@ fun ProfileRoute(
         user != null || viewModel.hasLoggedInSession()
     }
     val showPointsSection = user?.role == User.Role.STUDENT || user?.role == null
-    val shouldShowShimmer = hasSession && (entryShimmerActive || isLoading == true || user == null)
+    // Chỉ hiện shimmer lần đầu khi chưa có dữ liệu user; khi đã có user thì cập nhật ngầm mượt mà
+    val shouldShowShimmer = hasSession && user == null
 
     val uiState = ProfileUiState(
         isLoggedIn = hasSession,

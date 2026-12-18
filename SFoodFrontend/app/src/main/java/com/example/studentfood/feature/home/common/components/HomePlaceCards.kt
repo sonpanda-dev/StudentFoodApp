@@ -320,7 +320,7 @@ fun Place.toHomePlaceCardModel(userLat: Double, userLng: Double): HomePlaceCardM
     )
 }
 
-/** Badge check-in tối bo tròn đặt góc phải trên của ảnh (giống layoutCheckInBadge). */
+/** Badge check-in tối bo tròn đặt góc phải dưới của ảnh để không đè lên badge trạng thái. */
 @Composable
 private fun PlaceCheckInBadge(
     text: String,
@@ -381,7 +381,8 @@ private fun PlaceStatusBadge(
                 fontWeight = FontWeight.Bold
             ),
             color = Color.White,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -553,7 +554,7 @@ fun HomePlaceHorizontalCard(
                 PlaceCheckInBadge(
                     text = card.checkInText,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
+                        .align(Alignment.BottomEnd)
                         .padding(6.dp)
                 )
             }
@@ -666,7 +667,7 @@ fun HomePlaceVerticalCard(
                 PlaceCheckInBadge(
                     text = card.checkInText,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
+                        .align(Alignment.BottomEnd)
                         .padding(4.dp)
                 )
             }

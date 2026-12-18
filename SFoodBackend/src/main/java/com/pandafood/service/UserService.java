@@ -44,6 +44,23 @@ public class UserService {
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
 
         if (request.getFullName() != null) user.setFullName(request.getFullName());
+        if (request.getUsername() != null) {
+            String newUsername = request.getUsername().trim();
+            if (!newUsername.isEmpty() && !newUsername.equals(user.getUsername())) {
+                if (newUsername.length() < 3 || newUsername.length() > 30
+                        || !newUsername.matches("^[a-zA-Z0-9_.]+$")) {
+                    throw new AppException(ErrorCode.VALIDATION_ERROR,
+                            "Tên tài khoản phải từ 3 đến 30 ký tự và chỉ chứa chữ cái, số, dấu chấm hoặc gạch dưới.");
+                }
+                boolean takenByOther = userRepository.findByUsername(newUsername)
+                        .map(existing -> !existing.getUserId().equals(userId))
+                        .orElse(false);
+                if (takenByOther) {
+                    throw new AppException(ErrorCode.USERNAME_ALREADY_EXISTS);
+                }
+                user.setUsername(newUsername);
+            }
+        }
         if (request.getAvatarUrl() != null) user.setAvatarUrl(request.getAvatarUrl());
         if (request.getBio() != null) user.setBio(request.getBio());
         if (request.getGender() != null) user.setGender(request.getGender());

@@ -105,7 +105,7 @@ class PlaceOpenStatus private constructor(val type: Type, val label: String) {
                 "SOLD_OUT" -> return PlaceOpenStatus(Type.CLOSING_IN_MINUTES, "Sắp hết hàng")
                 "CLOSED_TODAY" -> return PlaceOpenStatus(Type.CLOSED, "Hôm nay nghỉ")
             }
-            if (!place.isActive) return PlaceOpenStatus(Type.UNAVAILABLE, "Tạm ngưng hoạt động")
+            if (!place.isActive) return PlaceOpenStatus(Type.UNAVAILABLE, "Tạm đóng")
             if (place.is24h) return PlaceOpenStatus(Type.OPEN, "Mở 24/7")
 
             val openMin = parseSimpleMinutes(place.openTime)
@@ -168,7 +168,7 @@ class PlaceOpenStatus private constructor(val type: Type, val label: String) {
             now: Calendar = Calendar.getInstance()
         ): PlaceOpenStatus {
             if (!isActive) {
-                return PlaceOpenStatus(Type.UNAVAILABLE, "Tạm ngưng hoạt động")
+                return PlaceOpenStatus(Type.UNAVAILABLE, "Tạm đóng")
             }
             if (openingHours == null || openingHours.trim { it <= ' ' }.isEmpty()) {
                 return PlaceOpenStatus(Type.UNKNOWN, "Chưa rõ")
