@@ -54,9 +54,9 @@ public class RestaurantBackendMapper {
         place.studyFriendly = DtoMapUtils.boolVal(dto, "studyFriendly", false);
         place.statusNote = DtoMapUtils.str(dto, "statusNote");
 
-        Boolean isOpenVal = DtoMapUtils.boolObj(dto, "isOpen");
-        if (isOpenVal == null) isOpenVal = DtoMapUtils.boolObj(dto, "isOpenNow");
-        place.isActive = isOpenVal != null ? isOpenVal : true;
+        Boolean isActiveVal = DtoMapUtils.boolObj(dto, "isActive");
+        if (isActiveVal == null) isActiveVal = DtoMapUtils.boolObj(dto, "active");
+        place.isActive = isActiveVal != null ? isActiveVal : true;
 
         place.isPartner = DtoMapUtils.boolVal(dto, "isPartner", false);
         place.verificationStatus = parseVerificationStatus(DtoMapUtils.str(dto, "verificationStatus"));

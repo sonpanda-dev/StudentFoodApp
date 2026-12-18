@@ -22,6 +22,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -1416,7 +1417,7 @@ public class RestaurantService {
         }
         List<String> slots = parseTimeSlots(r.getTimeSlots());
         if (!slots.isEmpty()) {
-            int hour = LocalTime.now().getHour();
+            int hour = LocalTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).getHour();
             for (String slot : slots) {
                 if ("MORNING".equals(slot) && hour >= 5 && hour < 10) return true;
                 if ("LUNCH".equals(slot) && hour >= 10 && hour < 14) return true;
@@ -1733,7 +1734,7 @@ public class RestaurantService {
             if (parts.length == 2) {
                 LocalTime start = LocalTime.parse(parts[0].trim(), DateTimeFormatter.ofPattern("H:mm"));
                 LocalTime end = LocalTime.parse(parts[1].trim(), DateTimeFormatter.ofPattern("H:mm"));
-                LocalTime now = LocalTime.now();
+                LocalTime now = LocalTime.now(ZoneId.of("Asia/Ho_Chi_Minh"));
                 if (start.isBefore(end)) {
                     return now.isAfter(start) && now.isBefore(end);
                 } else {
