@@ -33,6 +33,11 @@ spring:
     enabled: false
     baseline-on-migrate: true
 
+management:
+  health:
+    mail:
+      enabled: false
+
 logging:
   level:
     com.pandafood: INFO
