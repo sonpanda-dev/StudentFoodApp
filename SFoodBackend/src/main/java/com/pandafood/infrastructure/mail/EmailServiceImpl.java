@@ -1,5 +1,6 @@
 package com.pandafood.infrastructure.mail;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pandafood.common.AppException;
 import com.pandafood.common.ErrorCode;
 import jakarta.mail.internet.InternetAddress;
@@ -14,12 +15,27 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class EmailServiceImpl implements EmailService {
+
+    private static final String BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
+
+    private final ObjectMapper objectMapper;
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
 
     @Autowired(required = false)
     private JavaMailSender mailSender;
@@ -33,10 +49,18 @@ public class EmailServiceImpl implements EmailService {
     @Value("${app.mail.from-name:SFood}")
     private String mailFromName;
 
+    @Value("${app.mail.brevo-api-key:}")
+    private String brevoApiKey;
+
     @Override
     @Async
     public void sendSimpleEmail(String to, String subject, String body) {
         try {
+            if (isBrevoConfigured()) {
+                sendViaBrevoApi(to, subject, body, null);
+                log.info("Sent simple email via Brevo API to {}", to);
+                return;
+            }
             ensureMailConfigured();
             SimpleMailMessage message = new SimpleMailMessage();
             message.setFrom(mailUsername.trim());
@@ -44,7 +68,7 @@ public class EmailServiceImpl implements EmailService {
             message.setSubject(subject);
             message.setText(body);
             mailSender.send(message);
-            log.info("Sent simple email to {}", to);
+            log.info("Sent simple email via SMTP to {}", to);
         } catch (Exception e) {
             log.error("Failed to send simple email to {}: {}", to, e.getMessage(), e);
         }
@@ -54,6 +78,11 @@ public class EmailServiceImpl implements EmailService {
     @Async
     public void sendHtmlEmail(String to, String subject, String htmlContent) {
         try {
+            if (isBrevoConfigured()) {
+                sendViaBrevoApi(to, subject, null, htmlContent);
+                log.info("Sent HTML email via Brevo API to {}", to);
+                return;
+            }
             sendMimeEmailSync(to, subject, null, htmlContent);
         } catch (Exception e) {
             log.error("Failed to send HTML email to {}: {}", to, e.getMessage(), e);
@@ -61,12 +90,10 @@ public class EmailServiceImpl implements EmailService {
     }
 
     /**
-     * Gửi email OTP đồng bộ (MIME HTML + text fallback) để đảm bảo gửi thành công tới mọi địa chỉ email.
-     * Nếu SMTP chưa được cấu hình hoặc gửi thất bại, ném lỗi rõ ràng thay vì báo thành công giả.
+     * Gửi email OTP đồng bộ (ưu tiên Brevo HTTPS API khi chạy trên Render Free; fallback SMTP khi chạy local).
      */
     @Override
     public void sendOtpEmail(String to, String otp) {
-        ensureMailConfigured();
         String subject = "[SFood] Mã xác thực OTP của bạn: " + otp;
         String plainText = "Chào bạn,\n\n"
                 + "Mã OTP xác thực của bạn trên SFood là: " + otp + "\n"
@@ -75,14 +102,58 @@ public class EmailServiceImpl implements EmailService {
         String htmlContent = buildOtpHtml(otp);
 
         try {
-            sendMimeEmailSync(to, subject, plainText, htmlContent);
-            log.info("Sent OTP email successfully to {}", to);
+            if (isBrevoConfigured()) {
+                sendViaBrevoApi(to, subject, plainText, htmlContent);
+                log.info("Sent OTP email via Brevo HTTPS API to {}", to);
+            } else {
+                ensureMailConfigured();
+                sendMimeEmailSync(to, subject, plainText, htmlContent);
+                log.info("Sent OTP email via SMTP to {}", to);
+            }
+        } catch (AppException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Failed to send OTP email to {}: {}", to, e.getMessage(), e);
             throw new AppException(
                     ErrorCode.EMAIL_SERVICE_UNAVAILABLE,
-                    "Không thể gửi email OTP lúc này. Vui lòng kiểm tra cấu hình SMTP hoặc thử lại sau."
+                    "Không thể gửi email OTP lúc này. Vui lòng kiểm tra cấu hình email (BREVO_API_KEY / SMTP) hoặc thử lại sau."
             );
+        }
+    }
+
+    private boolean isBrevoConfigured() {
+        return brevoApiKey != null && !brevoApiKey.trim().isEmpty()
+                && mailUsername != null && !mailUsername.trim().isEmpty();
+    }
+
+    private void sendViaBrevoApi(String to, String subject, String plainText, String htmlContent) throws Exception {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        Map<String, String> sender = new LinkedHashMap<>();
+        sender.put("name", mailFromName != null && !mailFromName.isBlank() ? mailFromName.trim() : "SFood");
+        sender.put("email", mailUsername.trim());
+        payload.put("sender", sender);
+        payload.put("to", List.of(Map.of("email", to.trim())));
+        payload.put("subject", subject);
+        if (htmlContent != null && !htmlContent.isBlank()) {
+            payload.put("htmlContent", htmlContent);
+        }
+        if (plainText != null && !plainText.isBlank()) {
+            payload.put("textContent", plainText);
+        }
+
+        String json = objectMapper.writeValueAsString(payload);
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(BREVO_API_URL))
+                .timeout(Duration.ofSeconds(15))
+                .header("api-key", brevoApiKey.trim())
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+            throw new IllegalStateException("Brevo API HTTP " + resp.statusCode() + ": " + resp.body());
         }
     }
 

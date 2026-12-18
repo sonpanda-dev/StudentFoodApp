@@ -36,6 +36,7 @@ spring:
 app:
   mail:
     from-name: ${MAIL_FROM_NAME:SFood}
+    brevo-api-key: ${BREVO_API_KEY:}
 
 server:
   port: ${PORT:${SERVER_PORT:8888}}
