@@ -137,7 +137,7 @@ public class AuthRemoteDataSource {
             return new Exception(fallback + " (HTTP " + httpEx.code() + ")", err);
         }
         if (err instanceof IOException) {
-            return new Exception("Không kết nối được tới máy chủ. Kiểm tra Backend/mạng (adb reverse tcp:8888 tcp:8888).", err);
+            return new Exception("Không kết nối được tới máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.", err);
         }
         return err;
     }

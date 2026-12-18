@@ -20,9 +20,8 @@ public class Constants {
 
 
 
-    // StudentFood Spring Boot Backend API
-    // 127.0.0.1 connects via adb reverse tcp:8888 tcp:8888 (tự fallback sang 10.0.2.2 / IP LAN trong NetworkModule)
-    public static final String BACKEND_BASE_URL = "http://127.0.0.1:8888/";
+    // StudentFood Spring Boot Backend API (Render Production)
+    public static final String BACKEND_BASE_URL = "https://sfood-backend.onrender.com/";
 
     // Data type detection
     public static final String DATA_TYPE = "data_type";

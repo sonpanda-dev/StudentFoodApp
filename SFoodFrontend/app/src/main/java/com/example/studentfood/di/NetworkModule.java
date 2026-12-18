@@ -106,9 +106,9 @@ public class NetworkModule {
                 : new String[]{"127.0.0.1", "192.168.0.101", "192.168.0.102", "192.168.1.226"};
 
         return new OkHttpClient.Builder()
-                .connectTimeout(3, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
-                .writeTimeout(30, TimeUnit.SECONDS)
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .writeTimeout(60, TimeUnit.SECONDS)
                 .addInterceptor(chain -> executeWithHostFallback(
                         chain, activeHost, fallbackCandidates
                 ))
@@ -124,8 +124,13 @@ public class NetworkModule {
             String[] candidates
     ) throws IOException {
         okhttp3.Request originalRequest = chain.request();
+        String originalHost = originalRequest.url().host();
+        if (!isLocalDevHost(originalHost)) {
+            return chain.proceed(originalRequest);
+        }
+
         String cachedHost = activeHost.get();
-        String initialHost = cachedHost != null ? cachedHost : originalRequest.url().host();
+        String initialHost = cachedHost != null ? cachedHost : originalHost;
         okhttp3.Request initialRequest = replaceHost(originalRequest, initialHost);
 
         try {
@@ -161,6 +166,13 @@ public class NetworkModule {
         }
         okhttp3.HttpUrl updatedUrl = request.url().newBuilder().host(targetHost).build();
         return request.newBuilder().url(updatedUrl).build();
+    }
+
+    private static boolean isLocalDevHost(String host) {
+        return "127.0.0.1".equals(host)
+                || "localhost".equalsIgnoreCase(host)
+                || "10.0.2.2".equals(host)
+                || (host != null && host.startsWith("192.168."));
     }
 
     private static boolean isEmulator() {
