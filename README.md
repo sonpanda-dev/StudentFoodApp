@@ -10,86 +10,37 @@
   <a href="https://dagger.dev/hilt/"><img src="https://img.shields.io/badge/DI-Dagger%20Hilt-2E7D32" alt="Hilt" /></a>
   <a href="https://kotlinlang.org/docs/coroutines-overview.html"><img src="https://img.shields.io/badge/Async-Coroutines%20%26%20Flow-7F52FF" alt="Coroutines & Flow" /></a>
   <a href="https://spring.io/projects/spring-boot"><img src="https://img.shields.io/badge/Backend-Spring%20Boot%203.3-6DB33F?logo=springboot&logoColor=white" alt="Spring Boot" /></a>
-  <a href="https://www.mysql.com/"><img src="https://img.shields.io/badge/DB-MySQL%208%20%2B%20Redis-4479A1?logo=mysql&logoColor=white" alt="MySQL & Redis" /></a>
+  <a href="https://www.mysql.com/"><img src="https://img.shields.io/badge/DB-MySQL%208%20(TiDB)%20%2B%20Redis-4479A1?logo=mysql&logoColor=white" alt="MySQL & Redis" /></a>
+  <a href="https://sfood-backend.onrender.com/actuator/health"><img src="https://img.shields.io/badge/Live%20API-Render-46E3B7?logo=render&logoColor=black" alt="Render Live API" /></a>
 </p>
 
 ---
 
-## 📱 Ảnh chụp màn hình / Screenshots
+## 📱 Ảnh chụp giao diện thực tế / App Screenshots
 
-> *Đặt ảnh chụp màn hình vào đúng thư mục con trong `docs/screenshots/` để tự động hiển thị trên GitHub.*
+> *Toàn bộ ảnh dưới đây được chụp trực tiếp từ ứng dụng **SFood** chạy trên thiết bị Android thật.*
 
 ### ⭐ Giao diện nổi bật (Highlights)
 
-| Trang chủ | Bản đồ & Quán vỉa hè | Chi tiết & Đánh giá |
+| Trang chủ sinh viên | Bản đồ & Khám phá quanh đây | Xem nhanh & Chi tiết quán |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/student/home.png" width="240" alt="Trang chủ" /> | <img src="docs/screenshots/student/nearby.png" width="240" alt="Bản đồ & Quán vỉa hè" /> | <img src="docs/screenshots/student/detail.png" width="240" alt="Chi tiết & Đánh giá" /> |
+| <img src="docs/screenshots/student/home.png" width="240" alt="Trang chủ sinh viên" /> | <img src="docs/screenshots/student/nearby.png" width="240" alt="Bản đồ và quán xung quanh" /> | <img src="docs/screenshots/student/detail.png" width="240" alt="Xem nhanh và chi tiết quán" /> |
 
-| Cộng đồng & Hội ăn | Chủ quán (Owner) | Quản trị (Admin) |
+| Ghim quán vỉa hè / Xe đẩy | Điểm & Danh hiệu | Hồ sơ sinh viên |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/community/feed.png" width="240" alt="Cộng đồng" /> | <img src="docs/screenshots/owner/dashboard.png" width="240" alt="Chủ quán" /> | <img src="docs/screenshots/admin/dashboard.png" width="240" alt="Quản trị" /> |
+| <img src="docs/screenshots/student/pin_street_food.png" width="240" alt="Ghim quán vỉa hè" /> | <img src="docs/screenshots/profile/points_titles.png" width="240" alt="Điểm và danh hiệu" /> | <img src="docs/screenshots/profile/profile.png" width="240" alt="Hồ sơ sinh viên" /> |
 
 <details>
-<summary><b>🔐 Xác thực & Khởi động (Auth & Onboarding — 4 màn hình)</b></summary>
+<summary><b>✨ Xem thêm các màn hình khác (Splash, Tìm kiếm, Trợ lý AI, Cộng đồng, Đã lưu — 5 màn hình)</b></summary>
 <br />
 
-| Splash | Onboarding | Đăng nhập / Vân tay | Chọn trường đại học |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/auth/splash.png" width="200" alt="Splash" /> | <img src="docs/screenshots/auth/onboarding.png" width="200" alt="Onboarding" /> | <img src="docs/screenshots/auth/login.png" width="200" alt="Đăng nhập" /> | <img src="docs/screenshots/auth/university.png" width="200" alt="Chọn trường" /> |
+| Màn hình khởi động (Splash) | Tìm kiếm & Từ khóa nổi bật | Trợ lý AI StudentFood |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/auth/splash.png" width="220" alt="Splash" /> | <img src="docs/screenshots/student/search.png" width="220" alt="Tìm kiếm" /> | <img src="docs/screenshots/student/chatbot.png" width="220" alt="Trợ lý AI Chatbot" /> |
 
-</details>
-
-<details>
-<summary><b>🎓 Sinh viên — Khám phá, Bản đồ & Đánh giá (8 màn hình)</b></summary>
-<br />
-
-| Gợi ý theo thời tiết | Tìm kiếm & Bộ lọc | Trợ lý AI Chatbot | Ghim quán vỉa hè |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/student/weather.png" width="200" alt="Thời tiết" /> | <img src="docs/screenshots/student/search.png" width="200" alt="Tìm kiếm" /> | <img src="docs/screenshots/student/chatbot.png" width="200" alt="AI Chatbot" /> | <img src="docs/screenshots/student/pin_street_food.png" width="200" alt="Ghim vỉa hè" /> |
-
-| Thực đơn & Ưu đãi | Viết đánh giá | Đã lưu & Voucher | Bảng xếp hạng |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/student/menu.png" width="200" alt="Thực đơn" /> | <img src="docs/screenshots/student/write_review.png" width="200" alt="Viết đánh giá" /> | <img src="docs/screenshots/student/saved.png" width="200" alt="Đã lưu" /> | <img src="docs/screenshots/student/leaderboard.png" width="200" alt="Bảng xếp hạng" /> |
-
-</details>
-
-<details>
-<summary><b>💬 Sinh viên — Cộng đồng, Video ngắn & Đi ăn cùng (4 màn hình)</b></summary>
-<br />
-
-| Video ẩm thực ngắn | Đi ăn cùng (Food Buddy) | Nhóm chat tạm thời | Bình luận & Tương tác |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/community/video.png" width="200" alt="Video ngắn" /> | <img src="docs/screenshots/community/food_buddy.png" width="200" alt="Đi ăn cùng" /> | <img src="docs/screenshots/community/chat.png" width="200" alt="Nhóm chat" /> | <img src="docs/screenshots/community/comments.png" width="200" alt="Bình luận" /> |
-
-</details>
-
-<details>
-<summary><b>👤 Hồ sơ, Điểm danh hiệu & Chủ đề màu sắc (4 màn hình)</b></summary>
-<br />
-
-| Hồ sơ sinh viên | Điểm & Danh hiệu | Đổi màu chủ đề | Chế độ tối (Dark Mode) |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/profile/profile.png" width="200" alt="Hồ sơ" /> | <img src="docs/screenshots/profile/points_titles.png" width="200" alt="Điểm & Danh hiệu" /> | <img src="docs/screenshots/profile/theme_picker.png" width="200" alt="Đổi màu chủ đề" /> | <img src="docs/screenshots/profile/dark_mode.png" width="200" alt="Dark Mode" /> |
-
-</details>
-
-<details>
-<summary><b>🏪 Cổng Chủ quán — Owner Portal (4 màn hình)</b></summary>
-<br />
-
-| Quản lý quán | Chỉnh sửa quán & Menu | Tạo ưu đãi sinh viên | Quản lý đánh giá |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/owner/manage_place.png" width="200" alt="Quản lý quán" /> | <img src="docs/screenshots/owner/edit_menu.png" width="200" alt="Sửa quán & Menu" /> | <img src="docs/screenshots/owner/voucher.png" width="200" alt="Tạo ưu đãi" /> | <img src="docs/screenshots/owner/reviews.png" width="200" alt="Phản hồi đánh giá" /> |
-
-</details>
-
-<details>
-<summary><b>🛡️ Quản trị viên — Admin Dashboard (4 màn hình)</b></summary>
-<br />
-
-| Trung tâm kiểm duyệt | Duyệt quán & Hồ sơ chủ quán | Quản lý Banner / Danh mục (Kéo-thả) | Quản trị Cộng đồng & Người dùng |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/admin/approvals.png" width="200" alt="Kiểm duyệt" /> | <img src="docs/screenshots/admin/claims.png" width="200" alt="Duyệt hồ sơ" /> | <img src="docs/screenshots/admin/master_data.png" width="200" alt="Quản lý danh mục" /> | <img src="docs/screenshots/admin/community_users.png" width="200" alt="Quản trị cộng đồng" /> |
+| Cộng đồng sinh viên | Mục đã lưu & Ưu đãi |
+| :---: | :---: |
+| <img src="docs/screenshots/community/feed.png" width="220" alt="Cộng đồng sinh viên" /> | <img src="docs/screenshots/student/saved.png" width="220" alt="Mục đã lưu" /> |
 
 </details>
 
@@ -99,21 +50,22 @@
 
 **SFood** là ứng dụng Android full-stack dành riêng cho **sinh viên đại học** giúp khám phá quán ăn ngon giá rẻ quanh trường, ghim quán vỉa hè/xe đẩy kèm trạng thái bán hàng thời gian thực kiểu Waze, chia sẻ bài đánh giá, rủ bạn đi ăn cùng và tích điểm đổi danh hiệu.
 
-Dự án được xây dựng với **100% giao diện Jetpack Compose**, kiến trúc **MVVM + Clean Architecture**, **Kotlin Coroutines & StateFlow**, **Dagger Hilt**, **Google Maps SDK**, kết nối Backend **Spring Boot + MySQL + Redis**.
+Dự án được xây dựng với **100% giao diện Jetpack Compose**, kiến trúc **MVVM + Clean Architecture**, **Kotlin Coroutines & StateFlow**, **Dagger Hilt**, **Google Maps SDK**, kết nối Backend **Spring Boot 3.3 + MySQL (TiDB Cloud) + Upstash Redis** triển khai trực tuyến trên **Render**.
 
 ### ✨ Tính năng nổi bật
 
 #### 🎓 Dành cho Sinh viên (Student)
-- **Trang chủ thông minh**: Banner động, danh mục món ăn, ưu đãi sinh viên, món đang hot quanh trường, bảng xếp hạng và **gợi ý món ăn theo thời tiết**.
+- **Trang chủ thông minh**: Banner động theo trường đại học, lọc ngân sách (*Dưới 20K / 30K / 50K*), danh mục món ăn, ưu đãi sinh viên, món ăn nổi bật, bảng xếp hạng tuần và **gợi ý món ăn theo thời tiết**.
 - **Bản đồ quán ăn sinh viên & Ghim quán vỉa hè**:
-  - Lọc bỏ các địa điểm không phù hợp (siêu thị, khách sạn/quán sang trọng) trên Google Maps + OSM Overpass, hỗ trợ gom cụm marker (Clustering).
-  - **Thêm quán vỉa hè / xe đẩy**: Lấy địa chỉ nhanh qua GPS (reverse-geocoding), nhập khung giờ bán, tầm giá sinh viên, mốc nhận diện — gửi **Admin duyệt** trước khi hiển thị công khai.
-  - **Trạng thái trực tiếp kiểu Waze**: Báo cáo 1 chạm (*Đang bán / Hết hàng / Nghỉ hôm nay*) có tự động hết hạn theo TTL.
+  - Tích hợp Google Maps SDK + OSM Overpass, hỗ trợ gom cụm marker (Clustering) và lọc quán phù hợp túi tiền sinh viên.
+  - **Thêm quán vỉa hè / xe đẩy trong 15 giây**: Tự lấy địa chỉ qua GPS (reverse-geocoding), chọn khung giờ bán (*Sáng / Trưa / Chiều / Tối / Đêm*), mức giá sinh viên, mốc dễ nhận biết — gửi **Admin duyệt** trước khi hiển thị công khai.
+  - **Trạng thái trực tiếp kiểu Waze**: Báo cáo 1 chạm (*Đang bán / Sắp hết hàng / Hôm nay nghỉ*) tự hết hạn theo TTL.
+- **Trợ lý AI StudentFood**: Chatbot gợi ý quán ăn theo ngân sách, thời tiết, khung giờ mở cửa muộn và so sánh quán.
 - **Cộng đồng, Video ngắn & Hội đi ăn cùng (Food Buddy)**:
-  - Đăng bài viết & video ẩm thực ngắn (nén và tải lên Cloudflare R2 / Cloudinary), bình luận nhiều cấp, thích, lưu bài.
-  - **Đi ăn cùng**: Tạo kèo ăn uống, duyệt thành viên xin tham gia và mở **nhóm chat tạm thời** để hẹn nhau.
-- **Tích điểm & Danh hiệu**: Tích điểm qua đánh giá, check-in, báo trạng thái quán và ghim quán được duyệt; mở khóa và trang bị danh hiệu theo mốc điểm.
-- **Đổi màu chủ đề toàn app kiểu Messenger**: 8 bảng màu chủ đạo chuyển màu mượt mà (`animateColorAsState`) cho cả Light & Dark Mode, kết hợp đăng nhập nhanh bằng **Vân tay / Sinh trắc học**.
+  - Đăng bài viết & video ẩm thực ngắn (tải lên Cloudflare R2 / Cloudinary), bình luận nhiều cấp, thích, lưu bài.
+  - **Đi ăn cùng**: Tạo kèo ăn uống, duyệt thành viên xin tham gia và mở **nhóm chat tạm thời**.
+- **Tích điểm & Danh hiệu**: Tích điểm qua đánh giá, check-in, báo trạng thái quán và ghim quán được duyệt; mở khóa & trang bị 6 bậc danh hiệu.
+- **Xác thực hiện đại & Đổi màu chủ đề**: Đăng nhập Email/Mật khẩu, xác thực OTP qua email, Google Sign-In, **Đăng nhập nhanh tài khoản đã lưu (`LoginSaved`) kèm Vân tay / Sinh trắc học** và 8 bảng màu chủ đề chuyển màu mượt (`animateColorAsState`) cho cả Light & Dark Mode.
 
 #### 🏪 Dành cho Chủ quán (Owner)
 - Gửi yêu cầu xác nhận chủ quán (kèm ảnh giấy phép), quản lý thông tin quán, giờ mở cửa, thực đơn, tạo khuyến mãi sinh viên và phản hồi đánh giá khách hàng.
@@ -126,27 +78,26 @@ Dự án được xây dựng với **100% giao diện Jetpack Compose**, kiến
 
 ```mermaid
 flowchart LR
-    UI["Jetpack Compose UI (269 .kt files)\nMaterial 3 • Dynamic Theme • Shimmer"] --> VM["ViewModels (64 VMs)\n100% Coroutines + StateFlow"]
-    VM --> UC["Domain Layer\n13 Core UseCases • 38 Repositories"]
-    UC --> DATA["Data Layer\nRetrofit + OkHttp (JWT Auto-Refresh)\nMap<String, Object> + DtoMapUtils"]
-    DATA --> BE["Spring Boot 3.3 Backend\n38 REST Controllers • MySQL 8 • Redis"]
+    UI["Jetpack Compose UI\nMaterial 3 • Dynamic Theme • Shimmer"] --> VM["ViewModels\nCoroutines + StateFlow"]
+    VM --> UC["Domain Layer\nCore UseCases • Repositories"]
+    UC --> DATA["Data Layer\nRetrofit + OkHttp (JWT Auto-Refresh)\nSharedPreferences Session & SavedAccount"]
+    DATA --> BE["Spring Boot 3.3 Backend (Render)\nMySQL 8 (TiDB Cloud) • Upstash Redis • Brevo API"]
 ```
 
-- **100% Kotlin + Jetpack Compose** cho toàn bộ tầng UI (`269` file `.kt`), loại bỏ hoàn toàn XML layout và ViewBinding cũ; thiết kế phẳng (`0.dp` card elevation) với bộ Design System riêng (`StudentTheme`).
-- **100% Coroutines & StateFlow** ở toàn bộ `64` ViewModel (chuyển đổi hoàn toàn từ RxJava `CompositeDisposable` sang `viewModelScope`, `async/await`, `Flow`).
-- **Kiến trúc Thin-Client theo Backend**: Gỡ bỏ ~94 file Room DB dư thừa, đồng bộ 100% dữ liệu thời gian thực qua REST API kết hợp cache nhẹ bằng RAM / `SharedPreferences`.
-- **Tự động làm mới JWT Token**: Dùng OkHttp `Authenticator` & `Interceptor` tự refresh access token khi hết hạn mà không gián đoạn trải nghiệm người dùng.
-- **Tầng Domain tinh gọn**: Chuẩn hóa theo Google Android Architecture Guide — giữ 13 UseCase cốt lõi cho nghiệp vụ phức tạp/dùng chung, ViewModel gọi trực tiếp Repository với thao tác đơn giản.
+- **100% Kotlin + Jetpack Compose** cho toàn bộ tầng UI với Single-Activity Navigation và bộ Design System riêng (`StudentTheme`).
+- **Coroutines & StateFlow** ở tầng Presentation, tối ưu hiệu năng cuộn bằng `@Immutable` UI models và **Coil** image caching.
+- **Tự động làm mới JWT Token**: OkHttp `Authenticator` & `Interceptor` tự refresh access token khi hết hạn mà không gián đoạn trải nghiệm người dùng.
+- **Triển khai Production hoàn chỉnh**: Dockerized Spring Boot 3.3 trên **Render**, cơ sở dữ liệu **TiDB Cloud (MySQL 8)**, **Upstash Redis (TLS)** và **Brevo HTTPS Email API** gửi OTP.
 
 ### 🛠️ Công nghệ sử dụng
 
 | Tầng | Công nghệ |
 | :--- | :--- |
 | **Android UI** | Kotlin, Jetpack Compose, Material 3, Navigation Compose, Coil, Custom Animated Shimmer |
-| **Kiến trúc & DI** | MVVM, Clean Architecture, Dagger Hilt (KSP), StateFlow, Kotlin Coroutines |
-| **Mạng & Xác thực** | Retrofit 2, OkHttp 4, Gson, JWT + Auto-Refresh, Firebase Auth & FCM, AndroidX Biometric |
-| **Bản đồ & Media** | Google Maps SDK, Play Services Location, Maps Utils (Clustering), Cloudinary, Cloudflare R2 Worker |
-| **Backend (`SFoodBackend`)** | Java 21, Spring Boot 3.3.4, Spring Security (JWT), Spring Data JPA, MySQL 8, Redis, WebSocket, Docker Compose |
+| **Kiến trúc & DI** | MVVM, Clean Architecture, Dagger Hilt (KSP), StateFlow, Kotlin Coroutines, RxJava3 |
+| **Mạng & Xác thực** | Retrofit 2, OkHttp 4, Gson, JWT Auto-Refresh, Firebase Auth & FCM, AndroidX Biometric |
+| **Bản đồ & Media** | Google Maps SDK, Play Services Location, Maps Utils (Clustering), Media3/ExoPlayer, Cloudinary, Cloudflare R2 |
+| **Backend (`SFoodBackend`)** | Java 21, Spring Boot 3.3.4, Spring Security (JWT), Spring Data JPA, MySQL 8 (TiDB Cloud), Redis (Upstash), Docker, Render |
 
 ### 📂 Cấu trúc dự án
 
@@ -158,45 +109,37 @@ StudentFoodApp/
 │   │   ├── data/                   # Retrofit API Services, RemoteDataSources, Repositories, Mappers
 │   │   ├── di/                     # Hilt Dependency Injection Modules
 │   │   ├── domain/                 # Domain Models, Repository Interfaces, Core UseCases
-│   │   ├── feature/                # 100% Kotlin Compose Screens & Coroutines ViewModels
-│   │   │   ├── auth/               # Splash, Onboarding, Login, Biometric, University Setup
-│   │   │   ├── home/               # Home Feed, Weather AI, Search, Leaderboard, Notifications, Chatbot
+│   │   ├── feature/                # Jetpack Compose Screens & ViewModels
+│   │   │   ├── auth/               # Splash, Onboarding, Login, LoginSaved + Biometric, OTP, University Setup
+│   │   │   ├── home/               # Home Feed, Weather AI, Search (Featured Dishes), Leaderboard, Chatbot
 │   │   │   ├── student/            # Nearby Map, Quick-Pin Street Food, Saved Deals & Places
-│   │   │   ├── community/          # Feed, Short Videos, Food Buddy Squads, Chat, Comments
+│   │   │   ├── community/          # Feed, Short Videos, University Group, Food Buddy Squads, Chat
 │   │   │   ├── place/              # Place Detail, Menu, Reviews, Check-in, Reports
-│   │   │   ├── profile/            # Profile, Points & Titles, Settings, Theme Color Picker
+│   │   │   ├── profile/            # Profile, Edit Profile, Points & Titles, Settings, Theme Picker
 │   │   │   ├── owner/              # Owner Portal (Manage Place, Menu, Vouchers, Reviews)
 │   │   │   └── admin/              # Admin Dashboard, Approvals, Drag-to-Reorder Master Data
-│   │   └── navigation/             # Root Navigation Graph
-│   └── worker/                     # Cloudflare Worker cho upload video lên R2
-├── SFoodBackend/                   # Spring Boot 3.3 REST API + Docker Compose (MySQL + Redis)
-└── docs/screenshots/               # Ảnh chụp màn hình ứng dụng
+│   │   └── navigation/             # Single-Activity Root Navigation Graph
+│   └── worker/                     # Cloudflare Worker upload media lên R2
+├── SFoodBackend/                   # Spring Boot 3.3 REST API + Dockerfile + docker-compose.yml
+├── render.yaml                     # Render Blueprint cấu hình deploy Backend
+└── docs/screenshots/               # Ảnh chụp giao diện thật từ thiết bị Android
 ```
 
 ### 🚀 Hướng dẫn chạy nhanh
-1. **Chạy Backend (`SFoodBackend`)**:
-   ```bash
-   cd SFoodBackend
-   cp .env.example .env
-   # Điền thông tin DB, Mail, Cloudinary và các khóa API vào .env
-
-   # Khởi động MySQL (cổng 3307) + Redis (cổng 6379)
-   docker compose up -d mysql redis
-
-   # Chạy Spring Boot server
-   ./gradlew bootRun
-   ```
-2. **Cấu hình & Chạy App Android (`SFoodFrontend`)**:
+1. **Chạy App Android (`SFoodFrontend`)** *(đã trỏ sẵn API Production trên Render)*:
    ```bash
    cd SFoodFrontend
    cp local.properties.example local.properties
    cp app/google-services.json.example app/google-services.json
    ```
-   - Mở thư mục `SFoodFrontend/` bằng **Android Studio**, đồng bộ Gradle và chạy.
-   - Nếu chạy trên điện thoại thật qua ADB với Backend ở cổng `8888`:
-     ```bash
-     adb reverse tcp:8888 tcp:8888
-     ```
+   - Mở thư mục `SFoodFrontend/` bằng **Android Studio**, điền `GOOGLE_MAPS_API_KEY` vào `local.properties`, đồng bộ Gradle và chạy.
+2. **Chạy Backend cục bộ (`SFoodBackend`)** *(tùy chọn nếu muốn dev local)*:
+   ```bash
+   cd SFoodBackend
+   cp .env.example .env
+   docker compose up -d mysql redis
+   ./gradlew bootRun
+   ```
 
 ### 👤 Tác giả
 **Nguyễn Viết Sơn** — Ứng viên vị trí Android Developer Intern  
@@ -206,41 +149,29 @@ StudentFoodApp/
 
 ## 🇬🇧 English
 
-**SFood** is a full-stack Android application designed specifically for university students to discover budget-friendly eateries, pin street-food stalls & mobile carts with real-time Waze-style availability status, share food reviews, organize campus food meetups, and earn contribution points & titles.
+**SFood** is a full-stack Android application built specifically for university students to discover budget-friendly eateries, pin street-food stalls & mobile carts with real-time Waze-style availability status, share food reviews, organize campus food meetups, and earn contribution points & titles.
 
-Built with **100% Jetpack Compose UI**, **Clean Architecture + MVVM**, **Kotlin Coroutines & StateFlow**, **Dagger Hilt**, **Google Maps SDK**, and backed by a **Spring Boot + MySQL + Redis** REST API.
+Built with **100% Jetpack Compose UI**, **Clean Architecture + MVVM**, **Kotlin Coroutines & StateFlow**, **Dagger Hilt**, **Google Maps SDK**, and powered by a live **Spring Boot 3.3 + MySQL (TiDB Cloud) + Upstash Redis** REST API deployed on **Render**.
 
 ### ✨ Key Features
 
 #### 🎓 Student Experience
-- **Smart Home & Discovery**: Personalized campus feed with dynamic banners, categories, student deals, trending dishes, leaderboards, and **weather-based food suggestions**.
-- **Student-Only Map & Street-Food Pinning**:
-  - Filters out non-student / luxury venues via Google Maps + OSM Overpass integration with marker clustering.
-  - **Quick-pin street-food stalls & mobile carts** with GPS reverse-geocoding, operating time slots, student price range, landmark hints, and **Admin-approved moderation**.
-  - **Waze-style Live Status**: 1-tap community status reporting (*Selling Now / Sold Out / Closed Today*) with automatic TTL expiration.
-- **Community, Short Videos & Food Buddy Squads**:
-  - Create posts & short food videos (compressed & uploaded to Cloudflare R2 / Cloudinary), nested comments, likes, bookmarks.
-  - **Food Buddy ("Đi ăn cùng")**: Create dining invites, approve join requests, and chat in temporary group conversations.
-- **Gamification — Points & Titles**: Earn points from reviews, check-ins, live status reports, and approved street-food spots; unlock & equip tiered point titles.
-- **Dynamic Messenger-Style App Theming**: 8 curated color presets with smooth `animateColorAsState` transitions across Light & Dark Mode (persisted via `SharedPreferences` + reactive `StateFlow`), plus Biometric quick login.
+- **Smart Home & Discovery**: Personalized campus feed with dynamic banners, budget filters (*Under 20K / 30K / 50K*), food categories, student deals, featured dishes, weekly leaderboards, and **weather-based food suggestions**.
+- **Student Map & Street-Food Pinning**:
+  - Google Maps SDK + OSM Overpass integration with marker clustering.
+  - **15-second Street-Food / Cart Pinning** with GPS reverse-geocoding, operating time slots, student price range, landmark hints, and **Admin moderation**.
+  - **Waze-style Live Status**: 1-tap community status reporting (*Selling Now / Sold Out / Closed Today*) with TTL expiration.
+- **AI Food Assistant**: Budget, weather, and late-night eatery recommendations inside the app.
+- **Community, Short Videos & Food Buddy Squads**: Posts, short food videos (Cloudflare R2 / Cloudinary), nested comments, likes, bookmarks, and temporary group chats for dining meetups.
+- **Gamification & Customization**: Points & 6 unlockable titles, **Saved Account Quick Login + Biometric Auth**, and 8 dynamic Messenger-style color themes across Light & Dark Mode.
 
-#### 🏪 Restaurant Owner Portal
-- Claim restaurant ownership with business license proof, manage store profile, operating hours, menu items, student vouchers/promotions, and reply directly to student reviews.
-
-#### 🛡️ Admin Dashboard
-- Full moderation workflow for **place suggestions, edit requests, owner claims, reports, menu contributions, and promotions**.
-- Master data management with **drag-and-drop reordering** for Banners, Categories, Universities, and Tags, plus Community & User moderation.
-
-### 🏗️ Engineering Highlights
-- **100% Kotlin + Jetpack Compose UI**: Migrated completely off legacy XML layouts, ViewBinding, and unused View libraries; flat `0.dp` card design system with custom `StudentTheme` tokens.
-- **100% Coroutines & StateFlow in Presentation Layer**: Migrated all 64 ViewModels from RxJava `CompositeDisposable` to structured concurrency (`viewModelScope`, `async/await`, `StateFlow`, `Flow`).
-- **Thin-Client Backend-First Architecture**: Removed ~94 redundant Room DB files (DAOs/Entities/Mappers) in favor of real-time REST APIs with lightweight in-memory / `SharedPreferences` caching for session, location, and search history.
-- **Automatic JWT Token Refresh**: OkHttp `Authenticator` & `Interceptor` transparently refresh expired access tokens without interrupting user flows.
-- **Consistent Domain Layer**: Pruned pass-through wrapper UseCases, retaining 13 focused UseCases for multi-repository orchestration and complex business logic.
+#### 🏪 Restaurant Owner Portal & 🛡️ Admin Dashboard
+- **Owner Portal**: Ownership claim with business license proof, store profile & operating hours, menu management, student vouchers, and direct review replies.
+- **Admin Dashboard**: Centralized approval queue (suggested places, edit requests, owner claims, reports, menu contributions, promotions) and **drag-to-reorder** master data management.
 
 ### 🚀 Getting Started
-1. **Run Backend (`SFoodBackend`)**: Copy `.env.example` → `.env`, run `docker compose up -d mysql redis`, then `./gradlew bootRun`.
-2. **Configure & Run Android App (`SFoodFrontend`)**: Copy `local.properties.example` → `local.properties` and `app/google-services.json.example` → `app/google-services.json`, open `SFoodFrontend/` in Android Studio, and run (`adb reverse tcp:8888 tcp:8888` for physical device).
+1. **Run Android App (`SFoodFrontend`)**: Copy `local.properties.example` → `local.properties` (add `GOOGLE_MAPS_API_KEY`) and `app/google-services.json.example` → `app/google-services.json`, open `SFoodFrontend/` in Android Studio, and run.
+2. **Run Local Backend (`SFoodBackend`)** *(optional)*: Copy `.env.example` → `.env`, run `docker compose up -d mysql redis`, then `./gradlew bootRun`.
 
 ### 👤 Author
 **Nguyen Viet Son** — Android Developer Intern Candidate  
