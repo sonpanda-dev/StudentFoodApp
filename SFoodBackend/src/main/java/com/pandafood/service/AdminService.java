@@ -14,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -171,7 +172,37 @@ public class AdminService {
         User applicant = claim.getOwner();
         Restaurant restaurant = claim.getRestaurant();
 
-        // Xử lý State Machine: Phân biệt duyệt Yêu cầu xóa nhà hàng vs Duyệt Claim quyền sở hữu
+        // Xử lý State Machine: Phân biệt duyệt Yêu cầu đổi địa chỉ vs Xóa quán vs Duyệt Claim quyền sở hữu
+        if (OwnerService.LOCATION_CHANGE_MARKER.equals(claim.getProofImage())) {
+            claim.setStatus("APPROVED");
+            claim.setReviewedBy(adminId);
+            placeClaimRepository.save(claim);
+
+            if (restaurant != null) {
+                if (claim.getAddress() != null && !claim.getAddress().isBlank()) {
+                    restaurant.setAddress(claim.getAddress().trim());
+                }
+                if (claim.getNote() != null && claim.getNote().startsWith(OwnerService.LOCATION_CHANGE_NOTE_PREFIX)) {
+                    String json = claim.getNote().substring(OwnerService.LOCATION_CHANGE_NOTE_PREFIX.length());
+                    try {
+                        Map<String, Object> map = objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {});
+                        if (map.get("latitude") != null && map.get("longitude") != null) {
+                            restaurant.setLatitude(new BigDecimal(map.get("latitude").toString()));
+                            restaurant.setLongitude(new BigDecimal(map.get("longitude").toString()));
+                        }
+                    } catch (Exception e) {
+                        log.warn("Could not parse coordinates from location change note for claim #{}: {}", claimId, e.getMessage());
+                    }
+                }
+                restaurantRepository.save(restaurant);
+            }
+
+            log.info("Admin {} APPROVED location change request #{} for place {} -> {}",
+                    adminId, claimId, restaurant != null ? restaurant.getPlaceId() : "N/A", claim.getAddress());
+
+            return toPlaceClaimResponse(claim);
+        }
+
         if ("DELETE_PENDING".equalsIgnoreCase(claim.getStatus())) {
             claim.setStatus("APPROVED");
             claim.setReviewedBy(adminId);
@@ -333,7 +364,8 @@ public class AdminService {
             } catch (Exception ignored) {}
         }
         if (c.getProofImage() != null && !c.getProofImage().isBlank()
-                && !"PLACE_DELETE_REQUEST".equals(c.getProofImage())) {
+                && !"PLACE_DELETE_REQUEST".equals(c.getProofImage())
+                && !OwnerService.LOCATION_CHANGE_MARKER.equals(c.getProofImage())) {
             return List.of(c.getProofImage());
         }
         return Collections.emptyList();

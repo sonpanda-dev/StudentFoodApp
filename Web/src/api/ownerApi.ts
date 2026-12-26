@@ -1,6 +1,7 @@
 import { apiClient } from './client';
 import type { ApiResponse, PageResponse, PlaceClaim } from '../types/api';
 import type {
+  LocationChangeRequestItem,
   MenuItemSummary,
   OwnerDashboardOverview,
   OwnerProfile,
@@ -92,6 +93,35 @@ export const ownerApi = {
 
   cancelDeletePlaceRequest: async () => {
     const res = await apiClient.delete<ApiResponse<null>>('/api/v1/owner/place/request-delete');
+    return res.data;
+  },
+
+  // Location Change Request (Gửi Admin duyệt đổi địa chỉ)
+  getLatestLocationChangeRequest: async () => {
+    const res = await apiClient.get<ApiResponse<LocationChangeRequestItem | null>>(
+      '/api/v1/owner/place/location-change-request'
+    );
+    return res.data.data;
+  },
+
+  submitLocationChangeRequest: async (body: {
+    address: string;
+    latitude: number;
+    longitude: number;
+    reason?: string;
+    proofImages?: string[];
+  }) => {
+    const res = await apiClient.post<ApiResponse<LocationChangeRequestItem>>(
+      '/api/v1/owner/place/location-change-request',
+      body
+    );
+    return res.data;
+  },
+
+  cancelLocationChangeRequest: async () => {
+    const res = await apiClient.delete<ApiResponse<null>>(
+      '/api/v1/owner/place/location-change-request'
+    );
     return res.data;
   },
 

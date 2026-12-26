@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ExternalLink, X } from 'lucide-react';
+import { Check, ExternalLink, MapPin, X } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { extractErrorMessage } from '../api/client';
 import type { PlaceClaim } from '../types/api';
@@ -21,6 +21,22 @@ const STATUS_OPTIONS = [
   { value: 'REJECTED', label: 'Từ chối' },
   { value: 'ALL', label: 'Tất cả' },
 ];
+
+interface ParsedLocationChangeNote {
+  latitude?: number;
+  longitude?: number;
+  oldAddress?: string;
+  reason?: string;
+}
+
+function parseLocationChangeNote(note?: string): ParsedLocationChangeNote | null {
+  if (!note || !note.startsWith('LOCATION_CHANGE::')) return null;
+  try {
+    return JSON.parse(note.slice('LOCATION_CHANGE::'.length)) as ParsedLocationChangeNote;
+  } catch {
+    return null;
+  }
+}
 
 export const ClaimsPage: React.FC = () => {
   const [status, setStatus] = useState('PENDING');
@@ -53,14 +69,15 @@ export const ClaimsPage: React.FC = () => {
   }, [status, page]);
 
   const handleApprove = async (claim: PlaceClaim) => {
-    if (
-      !window.confirm(
-        `Phê duyệt hồ sơ chủ quán cho "${claim.ownerName || claim.ownerId}" đối với quán "${
-          claim.placeName || claim.placeId
+    const isLocationChange = claim.proofImage === 'PLACE_LOCATION_CHANGE';
+    const confirmMsg = isLocationChange
+      ? `Phê duyệt ĐỔI ĐỊA CHỈ cho quán "${claim.placeName || claim.placeId}" sang "${
+          claim.address || 'địa chỉ mới'
         }"?`
-      )
-    )
-      return;
+      : `Phê duyệt hồ sơ chủ quán cho "${claim.ownerName || claim.ownerId}" đối với quán "${
+          claim.placeName || claim.placeId
+        }"?`;
+    if (!window.confirm(confirmMsg)) return;
     setBusyId(claim.claimId);
     try {
       await adminApi.approveClaim(claim.claimId);
@@ -73,7 +90,11 @@ export const ClaimsPage: React.FC = () => {
   };
 
   const handleReject = async (claim: PlaceClaim) => {
-    const reason = window.prompt('Nhập lý do từ chối hồ sơ:', 'Giấy tờ chứng minh chưa hợp lệ');
+    const isLocationChange = claim.proofImage === 'PLACE_LOCATION_CHANGE';
+    const reason = window.prompt(
+      isLocationChange ? 'Nhập lý do từ chối yêu cầu đổi địa chỉ:' : 'Nhập lý do từ chối hồ sơ:',
+      isLocationChange ? 'Địa chỉ mới chưa khớp ảnh thực tế' : 'Giấy tờ chứng minh chưa hợp lệ'
+    );
     if (reason === null) return;
     setBusyId(claim.claimId);
     try {
@@ -89,8 +110,8 @@ export const ClaimsPage: React.FC = () => {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Duyệt hồ sơ chủ quán"
-        subtitle="Xác minh giấy phép kinh doanh và nâng cấp quyền OWNER cho chủ quán"
+        title="Duyệt hồ sơ chủ quán & Đổi địa chỉ"
+        subtitle="Xác minh hồ sơ nhận quyền sở hữu quán (OWNER) và xét duyệt yêu cầu đổi địa chỉ / tọa độ từ chủ quán"
         onRefresh={load}
       />
 
@@ -125,20 +146,56 @@ export const ClaimsPage: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-sf-outline-variant/50 text-sm">
                 {items.map((c) => {
+                  const isLocationChange = c.proofImage === 'PLACE_LOCATION_CHANGE';
+                  const locNote = isLocationChange ? parseLocationChangeNote(c.note) : null;
                   const imgs = c.proofImages?.length
                     ? c.proofImages
-                    : c.proofImage
+                    : c.proofImage &&
+                      c.proofImage !== 'PLACE_LOCATION_CHANGE' &&
+                      c.proofImage !== 'PLACE_DELETE_REQUEST'
                     ? [c.proofImage]
                     : [];
                   return (
                     <tr key={c.claimId} className="hover:bg-sf-soft/40 transition">
-                      <td className="py-3.5 px-4">
-                        <p className="font-bold text-sf-on-surface">
-                          #{c.claimId} · {c.placeName || c.placeId}
-                        </p>
-                        <p className="text-xs text-sf-on-surface-variant line-clamp-1">
-                          {c.address || '—'}
-                        </p>
+                      <td className="py-3.5 px-4 max-w-[280px]">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-bold text-sf-on-surface">
+                            #{c.claimId} · {c.placeName || c.placeId}
+                          </p>
+                          {isLocationChange && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sf-primary-container text-sf-primary text-[10px] font-bold">
+                              <MapPin className="w-3 h-3" /> Đổi địa chỉ
+                            </span>
+                          )}
+                        </div>
+                        {isLocationChange ? (
+                          <div className="mt-1 space-y-0.5 text-xs">
+                            {locNote?.oldAddress && (
+                              <p className="text-sf-on-surface-variant line-clamp-1">
+                                Cũ: {locNote.oldAddress}
+                              </p>
+                            )}
+                            <p className="font-semibold text-sf-on-surface line-clamp-2">
+                              Mới: {c.address || '—'}
+                            </p>
+                            {locNote?.latitude != null && locNote?.longitude != null && (
+                              <a
+                                href={`https://www.google.com/maps?q=${locNote.latitude},${locNote.longitude}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-sf-primary hover:underline"
+                              >
+                                Xem ghim mới ({Number(locNote.latitude).toFixed(5)},{' '}
+                                {Number(locNote.longitude).toFixed(5)}){' '}
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-sf-on-surface-variant line-clamp-1">
+                            {c.address || '—'}
+                          </p>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 text-xs">
                         <p className="font-bold text-sf-on-surface">{c.ownerName || c.ownerId}</p>
@@ -166,8 +223,10 @@ export const ClaimsPage: React.FC = () => {
                           <span className="text-xs text-sf-on-surface-variant">Không có ảnh</span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 text-xs text-sf-on-surface-variant max-w-[200px]">
-                        <p className="line-clamp-2">{c.note || '—'}</p>
+                      <td className="py-3.5 px-4 text-xs text-sf-on-surface-variant max-w-[220px]">
+                        <p className="line-clamp-2">
+                          {isLocationChange ? locNote?.reason || 'Yêu cầu cập nhật địa chỉ' : c.note || '—'}
+                        </p>
                         {c.rejectReason && (
                           <p className="text-rose-500 mt-1 text-[11px]">Lý do: {c.rejectReason}</p>
                         )}

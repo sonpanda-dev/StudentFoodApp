@@ -29,6 +29,9 @@ import java.util.stream.Collectors;
 @Slf4j
 public class OwnerService {
 
+    public static final String LOCATION_CHANGE_MARKER = "PLACE_LOCATION_CHANGE";
+    public static final String LOCATION_CHANGE_NOTE_PREFIX = "LOCATION_CHANGE::";
+
     private final PlaceClaimRepository placeClaimRepository;
     private final OwnerProfileRepository ownerProfileRepository;
     private final RestaurantRepository restaurantRepository;
@@ -293,13 +296,7 @@ public class OwnerService {
             String web = request.getWebsite().trim();
             restaurant.setWebsite(web.isEmpty() ? null : web);
         }
-        if (request.getAddress() != null && !request.getAddress().isBlank()) {
-            restaurant.setAddress(request.getAddress().trim());
-        }
-        if (request.getLatitude() != null && request.getLongitude() != null) {
-            restaurant.setLatitude(request.getLatitude());
-            restaurant.setLongitude(request.getLongitude());
-        }
+        // Địa chỉ & tọa độ quán bị khóa chặt sau khi xác minh — muốn đổi phải gửi yêu cầu lên Admin xét duyệt
         if (request.getLandmarkHint() != null) {
             String hint = request.getLandmarkHint().trim();
             restaurant.setLandmarkHint(hint.isEmpty() ? null : hint);
@@ -408,6 +405,118 @@ public class OwnerService {
     }
 
     // ==========================================
+    // 11B. REQUEST LOCATION CHANGE (CHỦ QUÁN GỬI ADMIN DUYỆT ĐỔI ĐỊA CHỈ)
+    // ==========================================
+    @Transactional(readOnly = true)
+    public LocationChangeRequestResponse getLatestLocationChangeRequest(String currentUserId) {
+        Restaurant restaurant = findPlaceForOwner(currentUserId);
+        return placeClaimRepository
+                .findFirstByRestaurantPlaceIdAndProofImageOrderByCreatedAtDesc(
+                        restaurant.getPlaceId(), LOCATION_CHANGE_MARKER
+                )
+                .map(c -> toLocationChangeResponse(c, restaurant))
+                .orElse(null);
+    }
+
+    @Transactional
+    public LocationChangeRequestResponse submitLocationChangeRequest(
+            LocationChangeRequest request, String currentUserId
+    ) {
+        Restaurant restaurant = findPlaceForOwner(currentUserId);
+
+        Optional<PlaceClaim> existingPending = placeClaimRepository
+                .findFirstByRestaurantPlaceIdAndProofImageAndStatusOrderByCreatedAtDesc(
+                        restaurant.getPlaceId(), LOCATION_CHANGE_MARKER, "PENDING"
+                );
+        if (existingPending.isPresent()) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Quán đang có yêu cầu đổi địa chỉ chờ Quản trị viên duyệt. Vui lòng đợi hoặc hủy yêu cầu cũ."
+            );
+        }
+
+        User user = userRepository.findById(currentUserId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("latitude", request.getLatitude());
+        payload.put("longitude", request.getLongitude());
+        payload.put("oldAddress", restaurant.getAddress());
+        payload.put("reason", request.getReason() != null ? request.getReason().trim() : "");
+
+        String encodedNote;
+        try {
+            encodedNote = LOCATION_CHANGE_NOTE_PREFIX + objectMapper.writeValueAsString(payload);
+        } catch (Exception e) {
+            encodedNote = LOCATION_CHANGE_NOTE_PREFIX + "{}";
+        }
+
+        PlaceClaim locationClaim = PlaceClaim.builder()
+                .owner(user)
+                .restaurant(restaurant)
+                .placeName(restaurant.getName())
+                .address(request.getAddress().trim())
+                .phone(restaurant.getPhone() != null ? restaurant.getPhone() : "N/A")
+                .proofImage(LOCATION_CHANGE_MARKER)
+                .proofImages(toJson(request.getProofImages()))
+                .note(encodedNote)
+                .status("PENDING")
+                .build();
+
+        PlaceClaim saved = placeClaimRepository.save(locationClaim);
+        log.info("Owner {} submitted location change request #{} for place {} -> {}",
+                currentUserId, saved.getClaimId(), restaurant.getPlaceId(), saved.getAddress());
+        return toLocationChangeResponse(saved, restaurant);
+    }
+
+    @Transactional
+    public void cancelLocationChangeRequest(String currentUserId) {
+        Restaurant restaurant = findPlaceForOwner(currentUserId);
+        Optional<PlaceClaim> pendingOpt = placeClaimRepository
+                .findFirstByRestaurantPlaceIdAndProofImageAndStatusOrderByCreatedAtDesc(
+                        restaurant.getPlaceId(), LOCATION_CHANGE_MARKER, "PENDING"
+                );
+        if (pendingOpt.isPresent()) {
+            placeClaimRepository.delete(pendingOpt.get());
+            log.info("Owner {} cancelled location change request for {}", currentUserId, restaurant.getPlaceId());
+        }
+    }
+
+    private LocationChangeRequestResponse toLocationChangeResponse(PlaceClaim c, Restaurant restaurant) {
+        BigDecimal lat = null;
+        BigDecimal lng = null;
+        String oldAddress = restaurant != null ? restaurant.getAddress() : null;
+        String reason = "";
+
+        if (c.getNote() != null && c.getNote().startsWith(LOCATION_CHANGE_NOTE_PREFIX)) {
+            String json = c.getNote().substring(LOCATION_CHANGE_NOTE_PREFIX.length());
+            try {
+                Map<String, Object> map = objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {});
+                if (map.get("latitude") != null) lat = new BigDecimal(map.get("latitude").toString());
+                if (map.get("longitude") != null) lng = new BigDecimal(map.get("longitude").toString());
+                if (map.get("oldAddress") != null) oldAddress = String.valueOf(map.get("oldAddress"));
+                if (map.get("reason") != null) reason = String.valueOf(map.get("reason"));
+            } catch (Exception ignored) {}
+        }
+
+        return LocationChangeRequestResponse.builder()
+                .claimId(c.getClaimId())
+                .placeId(c.getRestaurant() != null ? c.getRestaurant().getPlaceId() : null)
+                .placeName(c.getPlaceName())
+                .oldAddress(oldAddress)
+                .newAddress(c.getAddress())
+                .latitude(lat)
+                .longitude(lng)
+                .reason(reason)
+                .proofImages(resolveProofImages(c))
+                .status(c.getStatus())
+                .rejectReason(c.getRejectReason())
+                .createdAt(c.getCreatedAt())
+                .updatedAt(c.getUpdatedAt())
+                .build();
+    }
+
+    // ==========================================
     // 12. CANCEL DELETE PLACE REQUEST (UC-47)
     // ==========================================
     @Transactional
@@ -455,11 +564,12 @@ public class OwnerService {
         long totalFavorites = favoriteRepository.countByTargetIdAndTargetType(placeId, "PLACE")
                 + interactionRepository.countByRefIdAndRefTypeAndInteractionType(placeId, "PLACE", "SAVE");
 
-        // 4. Claim status
+        // 4. Claim status (chỉ đánh dấu DELETE_PENDING nếu thực sự có yêu cầu xóa quán đang chờ)
         String claimStatus = "APPROVED";
-        Optional<PlaceClaim> latestClaimOpt = placeClaimRepository.findFirstByRestaurantPlaceIdOrderByCreatedAtDesc(placeId);
-        if (latestClaimOpt.isPresent()) {
-            claimStatus = latestClaimOpt.get().getStatus();
+        Optional<PlaceClaim> deleteClaimOpt = placeClaimRepository
+                .findFirstByRestaurantPlaceIdAndProofImageOrderByCreatedAtDesc(placeId, "PLACE_DELETE_REQUEST");
+        if (deleteClaimOpt.isPresent() && "DELETE_PENDING".equalsIgnoreCase(deleteClaimOpt.get().getStatus())) {
+            claimStatus = "DELETE_PENDING";
         }
 
         List<String> photos = parseJsonArray(restaurant.getPhotos());
@@ -673,7 +783,8 @@ public class OwnerService {
         List<String> images = parseJsonArray(c.getProofImages());
         if (!images.isEmpty()) return images;
         if (c.getProofImage() != null && !c.getProofImage().isBlank()
-                && !"PLACE_DELETE_REQUEST".equals(c.getProofImage())) {
+                && !"PLACE_DELETE_REQUEST".equals(c.getProofImage())
+                && !LOCATION_CHANGE_MARKER.equals(c.getProofImage())) {
             return List.of(c.getProofImage());
         }
         return Collections.emptyList();

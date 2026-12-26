@@ -407,9 +407,12 @@ export const OwnerClaimsProfilePage: React.FC = () => {
         ) : (
           <div className="divide-y divide-sf-outline-variant/50">
             {claims.map((c) => {
+              const isLocationChange = c.proofImage === 'PLACE_LOCATION_CHANGE';
               const imgs = c.proofImages?.length
                 ? c.proofImages
-                : c.proofImage
+                : c.proofImage &&
+                  c.proofImage !== 'PLACE_LOCATION_CHANGE' &&
+                  c.proofImage !== 'PLACE_DELETE_REQUEST'
                 ? [c.proofImage]
                 : [];
               return (
@@ -419,9 +422,21 @@ export const OwnerClaimsProfilePage: React.FC = () => {
                       <FileCheck2 className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-sf-on-surface">
-                        #{c.claimId} · {c.placeName || c.placeId}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="text-sm font-bold text-sf-on-surface">
+                          #{c.claimId} · {c.placeName || c.placeId}
+                        </p>
+                        {isLocationChange && (
+                          <span className="px-2 py-0.5 rounded-full bg-sf-primary-container text-sf-primary text-[10px] font-bold">
+                            Đổi địa chỉ
+                          </span>
+                        )}
+                      </div>
+                      {isLocationChange && c.address && (
+                        <p className="text-xs font-medium text-sf-on-surface mt-0.5">
+                          Địa chỉ mới: {c.address}
+                        </p>
+                      )}
                       <p className="text-xs text-sf-on-surface-variant">
                         Gửi lúc: {formatDateTime(c.createdAt)}
                         {c.phone ? ` · SĐT: ${c.phone}` : ''}

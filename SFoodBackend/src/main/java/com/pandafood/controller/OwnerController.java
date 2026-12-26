@@ -167,6 +167,37 @@ public class OwnerController {
         return ResponseEntity.ok(ApiResponse.success("Đã hủy yêu cầu xóa nhà hàng thành công.", null));
     }
 
+    @GetMapping("/place/location-change-request")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @Operation(summary = "Lấy yêu cầu đổi địa chỉ mới nhất của quán")
+    public ResponseEntity<ApiResponse<LocationChangeRequestResponse>> getLatestLocationChangeRequest(
+            @AuthenticationPrincipal(expression = "userId") String currentUserId
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(ownerService.getLatestLocationChangeRequest(currentUserId)));
+    }
+
+    @PostMapping("/place/location-change-request")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @Operation(summary = "Gửi yêu cầu đổi địa chỉ / tọa độ quán lên Admin xét duyệt")
+    public ResponseEntity<ApiResponse<LocationChangeRequestResponse>> submitLocationChangeRequest(
+            @Valid @RequestBody LocationChangeRequest request,
+            @AuthenticationPrincipal(expression = "userId") String currentUserId
+    ) {
+        LocationChangeRequestResponse response = ownerService.submitLocationChangeRequest(request, currentUserId);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Đã gửi yêu cầu đổi địa chỉ quán lên Quản trị viên xét duyệt.", response));
+    }
+
+    @DeleteMapping("/place/location-change-request")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @Operation(summary = "Hủy yêu cầu đổi địa chỉ đang chờ duyệt")
+    public ResponseEntity<ApiResponse<Void>> cancelLocationChangeRequest(
+            @AuthenticationPrincipal(expression = "userId") String currentUserId
+    ) {
+        ownerService.cancelLocationChangeRequest(currentUserId);
+        return ResponseEntity.ok(ApiResponse.success("Đã hủy yêu cầu đổi địa chỉ.", null));
+    }
+
     // ==========================================
     // 4. OWNER DASHBOARD & REVIEWS (UC-45, UC-46)
     // ==========================================

@@ -23,6 +23,10 @@ public interface PlaceClaimRepository extends JpaRepository<PlaceClaim, Integer>
 
     Optional<PlaceClaim> findFirstByRestaurantPlaceIdOrderByCreatedAtDesc(String placeId);
 
+    Optional<PlaceClaim> findFirstByRestaurantPlaceIdAndProofImageOrderByCreatedAtDesc(String placeId, String proofImage);
+
+    Optional<PlaceClaim> findFirstByRestaurantPlaceIdAndProofImageAndStatusOrderByCreatedAtDesc(String placeId, String proofImage, String status);
+
     List<PlaceClaim> findByStatus(String status);
 
     Page<PlaceClaim> findByStatusOrderByCreatedAtDesc(String status, Pageable pageable);

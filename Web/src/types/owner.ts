@@ -67,6 +67,22 @@ export interface PlaceHighlight {
   updatedAt?: number;
 }
 
+export interface LocationChangeRequestItem {
+  claimId: number;
+  placeId?: string;
+  placeName?: string;
+  oldAddress?: string;
+  newAddress?: string;
+  latitude?: number;
+  longitude?: number;
+  reason?: string;
+  proofImages?: string[];
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | string;
+  rejectReason?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface OwnerProfile {
   userId: string;
   fullName?: string;

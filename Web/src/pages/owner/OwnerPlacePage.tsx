@@ -15,10 +15,12 @@ import {
   ImagePlus,
   Images,
   Loader2,
+  MapPin,
   Megaphone,
   Play,
   Plus,
   Save,
+  Send,
   Star,
   Store,
   Trash2,
@@ -30,11 +32,12 @@ import {
 } from 'lucide-react';
 import { ownerApi } from '../../api/ownerApi';
 import { extractErrorMessage } from '../../api/client';
-import type { PlaceHighlight } from '../../types/owner';
+import type { LocationChangeRequestItem, PlaceHighlight } from '../../types/owner';
 import { MapAddressPicker } from '../../components/MapAddressPicker';
 import {
   AdminCard,
   AdminErrorBanner,
+  formatDateTime,
   LoadingSpinner,
   PageHeader,
   SectionTitle,
@@ -137,7 +140,7 @@ export const OwnerPlacePage: React.FC = () => {
   const [noPlace, setNoPlace] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingTarget, setUploadingTarget] = useState<
-    null | 'banner' | 'avatar' | 'highlight'
+    null | 'banner' | 'avatar' | 'highlight' | 'locationProof'
   >(null);
   const [uploadProgress, setUploadProgress] = useState('');
   const [error, setError] = useState('');
@@ -169,11 +172,19 @@ export const OwnerPlacePage: React.FC = () => {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [website, setWebsite] = useState('');
 
-  // Address & Map
+  // Address & Map (Read-only verified location + Request Admin Approval to change)
   const [address, setAddress] = useState('');
   const [latitude, setLatitude] = useState<number | null>(null);
   const [longitude, setLongitude] = useState<number | null>(null);
   const [landmarkHint, setLandmarkHint] = useState('');
+  const [locReq, setLocReq] = useState<LocationChangeRequestItem | null>(null);
+  const [showLocModal, setShowLocModal] = useState(false);
+  const [reqAddress, setReqAddress] = useState('');
+  const [reqLat, setReqLat] = useState<number | null>(null);
+  const [reqLng, setReqLng] = useState<number | null>(null);
+  const [reqReason, setReqReason] = useState('');
+  const [reqProofImages, setReqProofImages] = useState<string[]>([]);
+  const [reqBusy, setReqBusy] = useState(false);
 
   // Schedule & Live status
   const [openingHours, setOpeningHours] = useState('');
@@ -200,9 +211,10 @@ export const OwnerPlacePage: React.FC = () => {
     setError('');
     setNoPlace(false);
     try {
-      const [place, ov] = await Promise.all([
+      const [place, ov, latestLocReq] = await Promise.all([
         ownerApi.getOwnerPlace(),
         ownerApi.getDashboardOverview().catch(() => null),
+        ownerApi.getLatestLocationChangeRequest().catch(() => null),
       ]);
 
       setPlaceId(place.placeId);
@@ -210,6 +222,7 @@ export const OwnerPlacePage: React.FC = () => {
       setReviewCount(Number(place.reviewCount ?? 0));
       setVerified(Boolean(place.verified));
       setClaimStatus(ov?.claimStatus || '');
+      setLocReq(latestLocReq);
 
       const parsedPhotos = parseStringList(place.photos);
       const mergedBanners = Array.from(
@@ -326,9 +339,6 @@ export const OwnerPlacePage: React.FC = () => {
         cuisine: cuisine.trim(),
         phoneNumber: phoneNumber.trim(),
         website: website.trim(),
-        address: address.trim() || undefined,
-        latitude: latitude != null && Number.isFinite(latitude) ? latitude : undefined,
-        longitude: longitude != null && Number.isFinite(longitude) ? longitude : undefined,
         landmarkHint: landmarkHint.trim(),
         openingHours: openingHours.trim(),
         timeSlots: timeSlots.join(','),
@@ -353,7 +363,7 @@ export const OwnerPlacePage: React.FC = () => {
 
   const handleUploadMedia = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    target: 'banner' | 'avatar' | 'highlight'
+    target: 'banner' | 'avatar' | 'highlight' | 'locationProof'
   ) => {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
@@ -389,6 +399,13 @@ export const OwnerPlacePage: React.FC = () => {
       } else if (target === 'avatar') {
         const url = await ownerApi.uploadImage(files[0], 'avatars');
         setAvatarUrl(url);
+      } else if (target === 'locationProof') {
+        const uploadedUrls: string[] = [];
+        for (let i = 0; i < files.length; i += 1) {
+          const url = await ownerApi.uploadImage(files[i], 'claims');
+          uploadedUrls.push(url);
+        }
+        setReqProofImages((prev) => [...prev, ...uploadedUrls]);
       } else {
         const file = files[0];
         const isVid = file.type.startsWith('video/');
@@ -403,6 +420,56 @@ export const OwnerPlacePage: React.FC = () => {
       setUploadingTarget(null);
       setUploadProgress('');
       e.target.value = '';
+    }
+  };
+
+  const openLocationChangeModal = () => {
+    setReqAddress(address);
+    setReqLat(latitude);
+    setReqLng(longitude);
+    setReqReason('');
+    setReqProofImages([]);
+    setShowLocModal(true);
+  };
+
+  const handleSubmitLocationChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reqAddress.trim() || reqLat == null || reqLng == null) {
+      setError('Vui lòng chọn vị trí mới trên bản đồ và điền đầy đủ địa chỉ mới.');
+      return;
+    }
+    setReqBusy(true);
+    setError('');
+    try {
+      const res = await ownerApi.submitLocationChangeRequest({
+        address: reqAddress.trim(),
+        latitude: reqLat,
+        longitude: reqLng,
+        reason: reqReason.trim() || undefined,
+        proofImages: reqProofImages.length > 0 ? reqProofImages : undefined,
+      });
+      setLocReq(res.data);
+      setShowLocModal(false);
+      setSuccess('Đã gửi yêu cầu đổi địa chỉ quán lên Quản trị viên xét duyệt.');
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setReqBusy(false);
+    }
+  };
+
+  const handleCancelLocationChange = async () => {
+    if (!window.confirm('Hủy yêu cầu đổi địa chỉ đang chờ duyệt?')) return;
+    setReqBusy(true);
+    setError('');
+    try {
+      await ownerApi.cancelLocationChangeRequest();
+      setLocReq(null);
+      setSuccess('Đã hủy yêu cầu đổi địa chỉ.');
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setReqBusy(false);
     }
   };
 
@@ -1063,36 +1130,99 @@ export const OwnerPlacePage: React.FC = () => {
           </div>
         </AdminCard>
 
-        {/* SECTION 2: Address & Interactive Map Picker */}
+        {/* SECTION 2: Verified Location (Read-Only) + Request Admin Approval */}
         <AdminCard className="p-6 space-y-4">
           <SectionTitle
-            title="Địa chỉ & Chọn vị trí trên bản đồ"
-            subtitle="Tìm kiếm, lấy GPS hoặc nhấn trực tiếp lên bản đồ để ghim chính xác vị trí quán cho sinh viên dẫn đường"
+            title="Vị trí & Địa chỉ quán ăn"
+            subtitle="Địa chỉ và tọa độ đã xác minh được khóa cố định để đảm bảo chính xác cho sinh viên tìm đường"
+            action={
+              <button
+                type="button"
+                disabled={locReq?.status === 'PENDING'}
+                onClick={openLocationChangeModal}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sf-primary-container text-sf-on-primary-container text-xs font-bold hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition"
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                {locReq?.status === 'PENDING'
+                  ? 'Đang chờ Admin duyệt đổi địa chỉ'
+                  : 'Yêu cầu đổi địa chỉ'}
+              </button>
+            }
           />
+
+          {/* Location Change Request Status Banner */}
+          {locReq?.status === 'PENDING' && (
+            <div
+              className="rounded-2xl p-4 text-xs space-y-2 border"
+              style={{
+                backgroundColor: 'var(--sf-status-closing-container)',
+                color: 'var(--sf-status-closing)',
+                borderColor: 'color-mix(in srgb, var(--sf-status-closing) 30%, transparent)',
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold">
+                  Đang chờ Quản trị viên duyệt yêu cầu đổi địa chỉ (#{locReq.claimId})
+                </span>
+                <button
+                  type="button"
+                  disabled={reqBusy}
+                  onClick={handleCancelLocationChange}
+                  className="px-3 py-1 rounded-full bg-white/80 dark:bg-black/25 text-[11px] font-bold hover:opacity-90"
+                >
+                  Hủy yêu cầu
+                </button>
+              </div>
+              <p className="text-sf-on-surface">
+                <span className="font-semibold">Địa chỉ mới đề xuất:</span> {locReq.newAddress}
+                {locReq.latitude != null && locReq.longitude != null && (
+                  <span className="ml-2 font-mono text-[11px] opacity-80">
+                    ({Number(locReq.latitude).toFixed(6)}, {Number(locReq.longitude).toFixed(6)})
+                  </span>
+                )}
+              </p>
+              {locReq.reason && (
+                <p className="text-sf-on-surface-variant">
+                  <span className="font-semibold">Lý do:</span> {locReq.reason}
+                </p>
+              )}
+            </div>
+          )}
+
+          {locReq?.status === 'REJECTED' && (
+            <div
+              className="rounded-2xl p-3.5 text-xs space-y-1"
+              style={{
+                backgroundColor: 'var(--sf-status-closed-container)',
+                color: 'var(--sf-status-closed)',
+              }}
+            >
+              <p className="font-bold">
+                Yêu cầu đổi địa chỉ gần nhất ({formatDateTime(locReq.updatedAt || locReq.createdAt)}) đã bị từ chối
+              </p>
+              {locReq.rejectReason && <p>Lý do từ Admin: {locReq.rejectReason}</p>}
+            </div>
+          )}
 
           <MapAddressPicker
             address={address}
             latitude={latitude}
             longitude={longitude}
-            onChange={(next) => {
-              setAddress(next.address);
-              if (next.latitude !== undefined) setLatitude(next.latitude);
-              if (next.longitude !== undefined) setLongitude(next.longitude);
-            }}
+            readOnly
           />
 
           <div>
             <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
-              Mốc chỉ đường dễ tìm (Landmark Hint)
+              Mốc chỉ đường dễ tìm (Landmark Hint — có thể tự cập nhật)
             </label>
             <input
               value={landmarkHint}
               onChange={(e) => setLandmarkHint(e.target.value)}
-              placeholder="VD: Trước cổng phụ ĐH Giao thông Vận tải, cạnh cây ATM BIDV..."
+              placeholder="VD: Trước cổng phụ ĐH Giao thông Vận tải, cạnh cây ATM BIDV, vào ngõ 20m..."
               className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
             />
             <p className="text-[11px] text-sf-on-surface-variant mt-1">
-              Rất hữu ích cho quán trong ngõ, quán vỉa hè hoặc xe đẩy để sinh viên tìm thấy ngay.
+              Bạn vẫn có thể tự do bổ sung mốc chỉ đường để sinh viên tìm thấy cửa quán nhanh hơn.
             </p>
           </div>
         </AdminCard>
@@ -1188,16 +1318,16 @@ export const OwnerPlacePage: React.FC = () => {
           </div>
         </AdminCard>
 
-        {/* SECTION 4: Giới thiệu & Tiện ích dịch vụ (1-1 với PlaceDetail mobile) */}
+        {/* SECTION 4: Mô tả / Giới thiệu & Tiện ích dịch vụ (1-1 với PlaceDetail mobile) */}
         <AdminCard className="p-6 space-y-5">
           <SectionTitle
-            title="Giới thiệu quán & Tiện ích dịch vụ"
+            title="Mô tả / Giới thiệu quán & Tiện ích dịch vụ"
             subtitle="Hiển thị trực tiếp trong thẻ Giới thiệu và dải Tiện ích & dịch vụ trên ứng dụng"
           />
 
           <div>
             <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
-              Giới thiệu quán ăn
+              Mô tả / Giới thiệu quán ăn
             </label>
             <textarea
               rows={3}
@@ -1697,6 +1827,135 @@ export const OwnerPlacePage: React.FC = () => {
                 </p>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================ */}
+      {/* MODAL: GỬI YÊU CẦU ĐỔI ĐỊA CHỈ LÊN ADMIN XÉT DUYỆT               */}
+      {/* ================================================================ */}
+      {showLocModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !reqBusy && setShowLocModal(false)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl bg-sf-surface border border-sf-outline-variant shadow-2xl p-6 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-sf-on-surface">
+                  Yêu cầu đổi địa chỉ & tọa độ quán
+                </h3>
+                <p className="text-xs text-sf-on-surface-variant mt-0.5">
+                  Chọn địa chỉ mới trên bản đồ và đính kèm lý do/ảnh mặt tiền mới để Quản trị viên xác minh.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={reqBusy}
+                onClick={() => setShowLocModal(false)}
+                className="p-1.5 rounded-full text-sf-on-surface-variant hover:bg-sf-surface-variant"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitLocationChange} className="space-y-4">
+              <MapAddressPicker
+                address={reqAddress}
+                latitude={reqLat}
+                longitude={reqLng}
+                heightClass="h-[240px]"
+                onChange={(next) => {
+                  setReqAddress(next.address);
+                  if (next.latitude !== undefined) setReqLat(next.latitude);
+                  if (next.longitude !== undefined) setReqLng(next.longitude);
+                }}
+              />
+
+              <div>
+                <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
+                  Lý do thay đổi địa chỉ *
+                </label>
+                <textarea
+                  required
+                  rows={2}
+                  value={reqReason}
+                  onChange={(e) => setReqReason(e.target.value)}
+                  placeholder="VD: Quán chuyển sang cơ sở mới ở số 25 Cầu Giấy / Ghim bản đồ cũ bị lệch ngõ..."
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-sf-on-surface-variant">
+                    Ảnh mặt tiền / bảng hiệu tại địa chỉ mới (khuyến khích)
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sf-primary-container text-sf-on-primary-container text-xs font-bold cursor-pointer hover:opacity-90">
+                    {uploadingTarget === 'locationProof' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <ImagePlus className="w-3.5 h-3.5" />
+                    )}
+                    {uploadingTarget === 'locationProof' ? 'Đang tải...' : 'Tải ảnh từ máy'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      disabled={uploadingTarget !== null}
+                      onChange={(e) => handleUploadMedia(e, 'locationProof')}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                {reqProofImages.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {reqProofImages.map((url, idx) => (
+                      <div key={idx} className="relative">
+                        <img
+                          src={url}
+                          alt=""
+                          className="w-20 h-20 rounded-xl object-cover border border-sf-outline-variant"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setReqProofImages((p) => p.filter((_, i) => i !== idx))}
+                          className="absolute -top-1.5 -right-1.5 p-0.5 rounded-full bg-rose-600 text-white"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-sf-outline-variant/60">
+                <button
+                  type="button"
+                  disabled={reqBusy}
+                  onClick={() => setShowLocModal(false)}
+                  className="px-4 py-2 rounded-full border border-sf-outline-variant text-xs font-bold text-sf-on-surface-variant hover:bg-sf-surface-variant"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={reqBusy || uploadingTarget !== null || !reqAddress.trim()}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full sf-gradient-btn text-white text-xs font-bold disabled:opacity-50"
+                >
+                  {reqBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  {reqBusy ? 'Đang gửi...' : 'Gửi yêu cầu lên Admin'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

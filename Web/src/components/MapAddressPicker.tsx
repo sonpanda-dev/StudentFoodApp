@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Crosshair, Loader2, MapPin, Search } from 'lucide-react';
+import { Crosshair, ExternalLink, Loader2, Lock, MapPin, Search } from 'lucide-react';
 
 interface NominatimAddress {
   house_number?: string;
@@ -29,7 +29,9 @@ interface MapAddressPickerProps {
   address: string;
   latitude?: number | null;
   longitude?: number | null;
-  onChange: (next: { address: string; latitude?: number; longitude?: number }) => void;
+  readOnly?: boolean;
+  heightClass?: string;
+  onChange?: (next: { address: string; latitude?: number; longitude?: number }) => void;
 }
 
 const DEFAULT_LAT = 21.028511;
@@ -80,6 +82,8 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
   address,
   latitude,
   longitude,
+  readOnly = false,
+  heightClass = 'h-[280px] sm:h-[320px]',
   onChange,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -112,6 +116,7 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
     !(latitude === 0 && longitude === 0);
 
   const reverseGeocode = async (lat: number, lng: number) => {
+    if (readOnly || !onChangeRef.current) return;
     setResolving(true);
     setMapNotice('');
     try {
@@ -132,7 +137,7 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
         longitude: Number(lng.toFixed(6)),
       });
     } catch {
-      onChangeRef.current({
+      onChangeRef.current?.({
         address: addressRef.current,
         latitude: Number(lat.toFixed(6)),
         longitude: Number(lng.toFixed(6)),
@@ -163,20 +168,22 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
     }).addTo(map);
 
     const marker = L.marker([initialLat, initialLng], {
-      draggable: true,
+      draggable: !readOnly,
       icon: createPinIcon(),
     }).addTo(map);
 
-    marker.on('dragend', () => {
-      const pos = marker.getLatLng();
-      reverseGeocode(pos.lat, pos.lng);
-    });
+    if (!readOnly) {
+      marker.on('dragend', () => {
+        const pos = marker.getLatLng();
+        reverseGeocode(pos.lat, pos.lng);
+      });
 
-    map.on('click', (ev: L.LeafletMouseEvent) => {
-      marker.setLatLng(ev.latlng);
-      map.panTo(ev.latlng);
-      reverseGeocode(ev.latlng.lat, ev.latlng.lng);
-    });
+      map.on('click', (ev: L.LeafletMouseEvent) => {
+        marker.setLatLng(ev.latlng);
+        map.panTo(ev.latlng);
+        reverseGeocode(ev.latlng.lat, ev.latlng.lng);
+      });
+    }
 
     mapRef.current = map;
     markerRef.current = marker;
@@ -193,7 +200,7 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
       markerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [readOnly]);
 
   // Sync external lat/lng updates (e.g. when place finishes loading)
   useEffect(() => {
@@ -243,7 +250,7 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
       markerRef.current.setLatLng([lat, lng]);
       mapRef.current.setView([lat, lng], 17);
     }
-    onChange({ address: formatted, latitude: lat, longitude: lng });
+    onChange?.({ address: formatted, latitude: lat, longitude: lng });
   };
 
   const handleUseCurrentLocation = () => {
@@ -274,84 +281,99 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
 
   return (
     <div className="space-y-3">
-      {/* Search & GPS Toolbar */}
-      <div className="relative">
-        <div className="flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-sf-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleSearch();
-                }
-              }}
-              placeholder="Tìm địa chỉ, tên đường, trường ĐH... (VD: 3 Cầu Giấy, Đống Đa)"
-              className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-            />
-          </div>
-          <div className="flex gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleSearch}
-              disabled={searching}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-sf-primary text-sf-on-primary text-xs font-bold hover:opacity-90 disabled:opacity-60 transition"
-            >
-              {searching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
-              Tìm vị trí
-            </button>
-            <button
-              type="button"
-              onClick={handleUseCurrentLocation}
-              disabled={locating}
-              title="Lấy vị trí hiện tại"
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-sf-soft border border-sf-card-border text-sf-primary text-xs font-bold hover:opacity-90 disabled:opacity-60 transition"
-            >
-              {locating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Crosshair className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">Vị trí của tôi</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Search suggestions dropdown */}
-        {showDropdown && results.length > 0 && (
-          <div className="absolute left-0 right-0 mt-1.5 z-20 rounded-2xl bg-sf-surface border border-sf-outline-variant shadow-lg overflow-hidden">
-            {results.map((item) => (
+      {/* Search & GPS Toolbar (only when editable) */}
+      {!readOnly && (
+        <div className="relative">
+          <div className="flex flex-col sm:flex-row gap-2">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-sf-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleSearch();
+                  }
+                }}
+                placeholder="Tìm địa chỉ, tên đường, trường ĐH... (VD: 3 Cầu Giấy, Đống Đa)"
+                className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+              />
+            </div>
+            <div className="flex gap-2 shrink-0">
               <button
-                key={item.place_id}
                 type="button"
-                onClick={() => handleSelectSuggestion(item)}
-                className="w-full text-left px-3.5 py-2.5 text-xs hover:bg-sf-surface-variant flex items-start gap-2.5 border-b last:border-b-0 border-sf-outline-variant/50 transition"
+                onClick={handleSearch}
+                disabled={searching}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-sf-primary text-sf-on-primary text-xs font-bold hover:opacity-90 disabled:opacity-60 transition"
               >
-                <MapPin className="w-3.5 h-3.5 text-sf-primary mt-0.5 shrink-0" />
-                <div className="min-w-0">
-                  <p className="font-semibold text-sf-on-surface line-clamp-1">
-                    {formatVietnameseAddress(item)}
-                  </p>
-                  <p className="text-[11px] text-sf-on-surface-variant line-clamp-1">
-                    {item.display_name}
-                  </p>
-                </div>
+                {searching ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Search className="w-3.5 h-3.5" />
+                )}
+                Tìm vị trí
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={handleUseCurrentLocation}
+                disabled={locating}
+                title="Lấy vị trí hiện tại"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-sf-soft border border-sf-card-border text-sf-primary text-xs font-bold hover:opacity-90 disabled:opacity-60 transition"
+              >
+                {locating ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Crosshair className="w-3.5 h-3.5" />
+                )}
+                <span className="hidden sm:inline">Vị trí của tôi</span>
+              </button>
+            </div>
           </div>
-        )}
-      </div>
 
-      {/* Interactive Leaflet Map */}
+          {/* Search suggestions dropdown */}
+          {showDropdown && results.length > 0 && (
+            <div className="absolute left-0 right-0 mt-1.5 z-20 rounded-2xl bg-sf-surface border border-sf-outline-variant shadow-lg overflow-hidden">
+              {results.map((item) => (
+                <button
+                  key={item.place_id}
+                  type="button"
+                  onClick={() => handleSelectSuggestion(item)}
+                  className="w-full text-left px-3.5 py-2.5 text-xs hover:bg-sf-surface-variant flex items-start gap-2.5 border-b last:border-b-0 border-sf-outline-variant/50 transition"
+                >
+                  <MapPin className="w-3.5 h-3.5 text-sf-primary mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sf-on-surface line-clamp-1">
+                      {formatVietnameseAddress(item)}
+                    </p>
+                    <p className="text-[11px] text-sf-on-surface-variant line-clamp-1">
+                      {item.display_name}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Leaflet Map Container */}
       <div
         className="relative rounded-2xl overflow-hidden border border-sf-outline-variant bg-sf-surface-variant"
         style={{ isolation: 'isolate' }}
       >
-        <div ref={mapContainerRef} className="w-full h-[300px] sm:h-[340px] z-0" />
+        <div ref={mapContainerRef} className={`w-full ${heightClass} z-0`} />
 
         {/* Coordinate & status overlay */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-sf-surface border-t border-sf-outline-variant/70 text-[11px] text-sf-on-surface-variant">
           <span className="inline-flex items-center gap-1.5">
-            {resolving ? (
+            {readOnly ? (
+              <>
+                <Lock className="w-3.5 h-3.5 text-sf-primary shrink-0" />
+                <span>Vị trí bản đồ đã được xác minh (chỉ xem). Muốn thay đổi, vui lòng gửi yêu cầu lên Quản trị viên.</span>
+              </>
+            ) : resolving ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-sf-primary" />
                 <span>Đang lấy địa chỉ từ tọa độ ghim...</span>
@@ -359,41 +381,70 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
             ) : (
               <>
                 <MapPin className="w-3.5 h-3.5 text-sf-primary shrink-0" />
-                <span>Nhấn trực tiếp lên bản đồ hoặc kéo thả ghim đỏ để chọn đúng vị trí quán.</span>
+                <span>Nhấn trực tiếp lên bản đồ hoặc kéo thả ghim đỏ để chọn đúng vị trí mới.</span>
               </>
             )}
           </span>
           {hasValidCoords && (
-            <span className="px-2.5 py-0.5 rounded-full bg-sf-soft border border-sf-card-border font-mono font-semibold text-sf-primary">
-              {(latitude as number).toFixed(6)}, {(longitude as number).toFixed(6)}
-            </span>
+            <div className="inline-flex items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-full bg-sf-soft border border-sf-card-border font-mono font-semibold text-sf-primary">
+                {(latitude as number).toFixed(6)}, {(longitude as number).toFixed(6)}
+              </span>
+              {readOnly && (
+                <a
+                  href={`https://www.google.com/maps?q=${latitude},${longitude}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-sf-primary font-bold hover:underline"
+                >
+                  Google Maps <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+            </div>
           )}
         </div>
       </div>
 
-      {mapNotice && (
+      {!readOnly && mapNotice && (
         <p className="text-[11px] text-sf-on-surface-variant px-1">{mapNotice}</p>
       )}
 
-      {/* Editable Address Field synced with map */}
-      <div>
-        <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
-          Địa chỉ hiển thị cho sinh viên *
-        </label>
-        <input
-          required
-          value={address}
-          onChange={(e) =>
-            onChange({
-              address: e.target.value,
-              latitude: hasValidCoords ? (latitude as number) : undefined,
-              longitude: hasValidCoords ? (longitude as number) : undefined,
-            })
-          }
-          placeholder="Số nhà, ngõ, đường, phường/quận (tự điền khi chọn trên bản đồ)"
-          className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-        />
-      </div>
+      {/* Locked Address Display vs Editable Address Field */}
+      {readOnly ? (
+        <div className="p-3.5 rounded-xl bg-sf-surface-variant/50 border border-sf-outline-variant flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-sf-on-surface-variant">
+              <Lock className="w-3 h-3 text-sf-primary" />
+              <span>Địa chỉ đã xác minh</span>
+            </div>
+            <p className="text-sm font-semibold text-sf-on-surface mt-1">
+              {address || 'Chưa cập nhật địa chỉ'}
+            </p>
+          </div>
+          <span className="px-2.5 py-1 rounded-full bg-sf-surface border border-sf-outline-variant text-[10px] font-bold text-sf-on-surface-variant shrink-0">
+            Đã khóa
+          </span>
+        </div>
+      ) : (
+        <div>
+          <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
+            Địa chỉ mới hiển thị cho sinh viên *
+          </label>
+          <input
+            required
+            value={address}
+            onChange={(e) =>
+              onChange?.({
+                address: e.target.value,
+                latitude: hasValidCoords ? (latitude as number) : undefined,
+                longitude: hasValidCoords ? (longitude as number) : undefined,
+              })
+            }
+            placeholder="Số nhà, ngõ, đường, phường/quận (tự điền khi chọn trên bản đồ)"
+            className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+          />
+        </div>
+      )}
     </div>
   );
 };
