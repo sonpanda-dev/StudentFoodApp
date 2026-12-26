@@ -22,12 +22,6 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { adminApi } from '../api/adminApi';
-import {
-  DEFAULT_LOCAL_URL,
-  DEFAULT_RENDER_URL,
-  getApiBaseUrl,
-  setApiBaseUrl,
-} from '../api/client';
 import { StudentBrandLogo } from './BrandLogo';
 
 const NAV_GROUPS: Array<{
@@ -70,7 +64,6 @@ export const AdminLayout: React.FC = () => {
   const { preset, isDark, toggleDark, openPicker } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [health, setHealth] = useState<'up' | 'down' | 'checking'>('checking');
-  const [apiUrl, setApiUrl] = useState(getApiBaseUrl());
   const location = useLocation();
 
   useEffect(() => {
@@ -87,14 +80,7 @@ export const AdminLayout: React.FC = () => {
 
   useEffect(() => {
     checkHealth();
-  }, [apiUrl]);
-
-  const toggleBackendTarget = () => {
-    const next = apiUrl === DEFAULT_RENDER_URL ? DEFAULT_LOCAL_URL : DEFAULT_RENDER_URL;
-    setApiBaseUrl(next);
-    setApiUrl(next);
-    window.location.reload();
-  };
+  }, []);
 
   const SidebarContent = (
     <div className="flex flex-col h-full bg-sf-surface border-r border-sf-outline-variant/80 sf-theme-transition">
@@ -211,20 +197,8 @@ export const AdminLayout: React.FC = () => {
             <div className="lg:hidden">
               <StudentBrandLogo size="sm" />
             </div>
-            <div className="hidden md:flex items-center gap-2 text-xs text-sf-on-surface-variant min-w-0">
-              <span className="font-semibold text-sf-on-surface">Server:</span>
-              <button
-                type="button"
-                onClick={toggleBackendTarget}
-                title="Bấm để chuyển đổi giữa Render Cloud và Local (:8888)"
-                className="px-2.5 py-1 rounded-full bg-sf-surface-variant hover:bg-sf-primary-container hover:text-sf-on-primary-container text-sf-on-surface-variant text-[11px] font-medium truncate max-w-[260px] transition"
-              >
-                {apiUrl === DEFAULT_RENDER_URL
-                  ? import.meta.env.DEV
-                    ? 'Render Cloud (Proxy)'
-                    : 'Render Cloud'
-                  : apiUrl}
-              </button>
+            <div className="hidden lg:flex items-center gap-2 text-xs text-sf-on-surface-variant">
+              <span className="font-semibold text-sf-on-surface">Cổng Quản Trị SFood</span>
             </div>
           </div>
 

@@ -20,12 +20,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import {
-  DEFAULT_LOCAL_URL,
-  DEFAULT_RENDER_URL,
-  getApiBaseUrl,
-  setApiBaseUrl,
-} from '../api/client';
 import { adminApi } from '../api/adminApi';
 import { StudentBrandLogo, StudentBrandSwoosh } from '../components/BrandLogo';
 
@@ -39,10 +33,7 @@ export const LoginPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-
-  const [apiUrl, setApiUrl] = useState(getApiBaseUrl());
   const [serverState, setServerState] = useState<'idle' | 'checking' | 'up' | 'down'>('idle');
-  const [showServerConfig, setShowServerConfig] = useState(false);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -50,13 +41,7 @@ export const LoginPage: React.FC = () => {
     }
   }, [isAuthenticated, navigate]);
 
-  const checkServer = async (targetUrl?: string) => {
-    if (targetUrl) {
-      setApiBaseUrl(targetUrl);
-      setApiUrl(targetUrl);
-    } else {
-      setApiBaseUrl(apiUrl);
-    }
+  const checkServer = async () => {
     setServerState('checking');
     try {
       const res = await adminApi.checkHealth();
@@ -68,13 +53,11 @@ export const LoginPage: React.FC = () => {
 
   useEffect(() => {
     checkServer();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    setApiBaseUrl(apiUrl);
     setSubmitting(true);
     try {
       await login(email.trim(), password);
@@ -121,7 +104,11 @@ export const LoginPage: React.FC = () => {
           title={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
           className="p-2 rounded-full bg-sf-surface/90 backdrop-blur border border-sf-card-border text-sf-on-surface hover:bg-sf-soft transition"
         >
-          {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-sf-on-surface-variant" />}
+          {isDark ? (
+            <Sun className="w-4 h-4 text-amber-400" />
+          ) : (
+            <Moon className="w-4 h-4 text-sf-on-surface-variant" />
+          )}
         </button>
       </div>
 
@@ -137,86 +124,37 @@ export const LoginPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Server status strip (compact, expands on click) */}
-          <div className="mb-5 rounded-2xl bg-sf-soft/75 border border-sf-card-border px-3.5 py-2.5 sf-theme-transition">
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setShowServerConfig((v) => !v)}
-                className="flex items-center gap-1.5 text-xs font-semibold text-sf-on-surface hover:text-sf-primary transition"
-              >
-                <Server className="w-3.5 h-3.5 text-sf-primary" />
-                <span>
-                  {apiUrl === DEFAULT_RENDER_URL
-                    ? 'Backend: Render Cloud'
-                    : apiUrl === DEFAULT_LOCAL_URL
-                    ? 'Backend: Local (:8888)'
-                    : 'Backend: Tùy chỉnh'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => checkServer()}
-                disabled={serverState === 'checking'}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold"
-              >
-                {serverState === 'checking' && (
-                  <>
-                    <Loader2 className="w-3 h-3 animate-spin text-amber-500" />
-                    <span className="text-amber-600 dark:text-amber-400">Đang kiểm tra...</span>
-                  </>
-                )}
-                {serverState === 'up' && (
-                  <>
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                    <span className="text-emerald-600 dark:text-emerald-400">Online</span>
-                  </>
-                )}
-                {serverState === 'down' && (
-                  <>
-                    <Activity className="w-3.5 h-3.5 text-rose-500" />
-                    <span className="text-rose-600 dark:text-rose-400">Đánh thức lại</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            {showServerConfig && (
-              <div className="mt-2.5 pt-2.5 border-t border-sf-card-border space-y-2">
-                <div className="flex gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => checkServer(DEFAULT_RENDER_URL)}
-                    className={`flex-1 py-1.5 px-2.5 rounded-full text-xs font-semibold transition ${
-                      apiUrl === DEFAULT_RENDER_URL
-                        ? 'bg-sf-primary text-sf-on-primary'
-                        : 'bg-sf-surface text-sf-on-surface-variant border border-sf-outline-variant'
-                    }`}
-                  >
-                    Render Cloud
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => checkServer(DEFAULT_LOCAL_URL)}
-                    className={`flex-1 py-1.5 px-2.5 rounded-full text-xs font-semibold transition ${
-                      apiUrl === DEFAULT_LOCAL_URL
-                        ? 'bg-sf-primary text-sf-on-primary'
-                        : 'bg-sf-surface text-sf-on-surface-variant border border-sf-outline-variant'
-                    }`}
-                  >
-                    Local (:8888)
-                  </button>
-                </div>
-                <input
-                  type="url"
-                  value={apiUrl}
-                  onChange={(e) => setApiUrl(e.target.value)}
-                  onBlur={() => setApiBaseUrl(apiUrl)}
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-                  placeholder="https://sfood-backend.onrender.com"
-                />
-              </div>
-            )}
+          {/* Clean server health indicator (no localhost switcher) */}
+          <div className="mb-5 rounded-2xl bg-sf-soft/75 border border-sf-card-border px-3.5 py-2.5 flex items-center justify-between gap-2 sf-theme-transition">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-sf-on-surface">
+              <Server className="w-3.5 h-3.5 text-sf-primary" />
+              <span>Máy chủ SFood API</span>
+            </span>
+            <button
+              type="button"
+              onClick={checkServer}
+              disabled={serverState === 'checking'}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold"
+            >
+              {serverState === 'checking' && (
+                <>
+                  <Loader2 className="w-3 h-3 animate-spin text-amber-500" />
+                  <span className="text-amber-600 dark:text-amber-400">Đang kiểm tra...</span>
+                </>
+              )}
+              {serverState === 'up' && (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                  <span className="text-emerald-600 dark:text-emerald-400">Online</span>
+                </>
+              )}
+              {serverState === 'down' && (
+                <>
+                  <Activity className="w-3.5 h-3.5 text-rose-500" />
+                  <span className="text-rose-600 dark:text-rose-400">Đánh thức lại</span>
+                </>
+              )}
+            </button>
           </div>
 
           {error && (
@@ -275,7 +213,6 @@ export const LoginPage: React.FC = () => {
             </div>
 
             <div className="pt-2">
-              {/* StudentGradientButton pill CTA matching Component.kt */}
               <button
                 type="submit"
                 disabled={submitting}

@@ -1,36 +1,28 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 
-export const DEFAULT_RENDER_URL =
-  import.meta.env.VITE_API_BASE_URL || 'https://sfood-backend.onrender.com';
-export const DEFAULT_LOCAL_URL = 'http://localhost:8888';
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || 'https://sfood-backend.onrender.com'
+).replace(/\/+$/, '');
 
 const STORAGE_KEYS = {
   ACCESS_TOKEN: 'sfood_admin_access_token',
   REFRESH_TOKEN: 'sfood_admin_refresh_token',
   USER: 'sfood_admin_user',
-  API_BASE_URL: 'sfood_admin_api_base_url',
 };
 
-export function getApiBaseUrl(): string {
-  return localStorage.getItem(STORAGE_KEYS.API_BASE_URL) || DEFAULT_RENDER_URL;
+// Dọn key cũ nếu trước đó người dùng từng chuyển sang localhost
+try {
+  localStorage.removeItem('sfood_admin_api_base_url');
+} catch {
+  // ignore storage errors
 }
 
 /**
- * Trong môi trường Vite Dev, khi trỏ về Render Cloud sẽ tự động đi qua
- * Vite reverse proxy same-origin (/api, /actuator) để tránh 100% lỗi CORS / extension trình duyệt.
+ * Trong môi trường Vite Dev, đi qua reverse proxy same-origin (/api, /actuator).
+ * Khi deploy Production, gọi trực tiếp API_BASE_URL trên Render.
  */
 export function getEffectiveAxiosBaseUrl(): string {
-  const configured = getApiBaseUrl().replace(/\/+$/, '');
-  if (import.meta.env.DEV && configured === DEFAULT_RENDER_URL.replace(/\/+$/, '')) {
-    return '';
-  }
-  return configured;
-}
-
-export function setApiBaseUrl(url: string): void {
-  const cleaned = url.replace(/\/+$/, '');
-  localStorage.setItem(STORAGE_KEYS.API_BASE_URL, cleaned);
-  apiClient.defaults.baseURL = getEffectiveAxiosBaseUrl();
+  return import.meta.env.DEV ? '' : API_BASE_URL;
 }
 
 export function getStoredTokens() {
@@ -61,7 +53,7 @@ export const apiClient = axios.create({
   },
 });
 
-// Attach Bearer token + dynamic baseURL
+// Attach Bearer token
 apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   config.baseURL = getEffectiveAxiosBaseUrl();
   const { accessToken } = getStoredTokens();
@@ -156,10 +148,10 @@ export function extractErrorMessage(err: unknown, fallback = 'Đã xảy ra lỗ
     const data = err.response?.data as { message?: string; error?: string } | undefined;
     if (data?.message) return data.message;
     if (err.code === 'ECONNABORTED') {
-      return 'Hết thời gian chờ (server Render có thể đang khởi động lại, vui lòng thử lại).';
+      return 'Hết thời gian chờ (máy chủ đang khởi động lại, vui lòng thử lại sau vài giây).';
     }
     if (!err.response) {
-      return `Không thể kết nối đến Backend (${getApiBaseUrl()}). Hãy kiểm tra URL máy chủ hoặc thử chuyển về Render Cloud.`;
+      return 'Không thể kết nối đến máy chủ SFood. Vui lòng kiểm tra kết nối mạng và thử lại.';
     }
     return `Lỗi HTTP ${err.response.status}: ${data?.error || err.message}`;
   }
