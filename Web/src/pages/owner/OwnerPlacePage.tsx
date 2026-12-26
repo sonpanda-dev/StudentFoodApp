@@ -827,28 +827,58 @@ export const OwnerPlacePage: React.FC = () => {
             </div>
           )}
 
-          {/* Centered Name & Badges */}
-          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
-            <h2 className="text-xl sm:text-2xl font-extrabold text-sf-on-surface">
-              {name || 'Tên quán ăn'}
-            </h2>
+          {/* Centered Identity Block: Tên quán căn đúng giữa trục Avatar, badge Đã xác minh đặt gọn bên phải không kéo lệch tên */}
+          <div className="mt-3 px-2 sm:px-28">
+            <div className="flex justify-center">
+              <div className="relative inline-flex items-center justify-center max-w-full">
+                <h2 className="text-xl sm:text-2xl font-extrabold text-sf-on-surface tracking-tight text-center leading-snug">
+                  {name || 'Tên quán ăn'}
+                </h2>
+                {verified && (
+                  <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sf-primary-container text-sf-primary text-[11px] font-bold whitespace-nowrap absolute left-full ml-2.5 top-1/2 -translate-y-1/2">
+                    <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
+                    Đã xác minh
+                  </span>
+                )}
+              </div>
+            </div>
+
             {verified && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sf-primary-container text-sf-primary text-[11px] font-bold">
-                <BadgeCheck className="w-3.5 h-3.5" /> Đã xác minh
-              </span>
+              <div className="mt-1.5 flex justify-center sm:hidden">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sf-primary-container text-sf-primary text-[11px] font-bold">
+                  <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
+                  Đã xác minh
+                </span>
+              </div>
             )}
+
+            <p className="text-xs font-medium text-sf-on-surface-variant mt-1.5">
+              {placeTypeLabel} • {spotTypeLabel}
+              {cuisine ? ` • ${cuisine}` : ''}
+            </p>
+
+            {/* Location icon + Địa chỉ quán + nút yêu cầu đổi địa chỉ gọn gàng */}
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs max-w-2xl mx-auto">
+              <span className="inline-flex items-start sm:items-center gap-1.5 text-sf-on-surface/90 font-medium leading-relaxed">
+                <MapPin className="w-3.5 h-3.5 text-sf-primary shrink-0 mt-0.5 sm:mt-0" />
+                <span>{address || 'Chưa cập nhật địa chỉ'}</span>
+              </span>
+              <button
+                type="button"
+                disabled={locReq?.status === 'PENDING'}
+                onClick={openLocationChangeModal}
+                className="text-[11px] font-bold text-sf-primary hover:underline disabled:opacity-60 disabled:no-underline disabled:cursor-not-allowed whitespace-nowrap"
+              >
+                {locReq?.status === 'PENDING' ? '(Đang chờ duyệt đổi địa chỉ)' : 'Đổi địa chỉ'}
+              </button>
+            </div>
           </div>
 
-          <p className="text-xs text-sf-on-surface-variant mt-1">
-            {placeTypeLabel} • {spotTypeLabel}
-            {cuisine ? ` • ${cuisine}` : ''}
-          </p>
-
-          {/* Auto-computed summary pills (Rating + Menu Price Range + Live Status) */}
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-sf-surface-variant text-xs font-bold text-sf-on-surface">
-              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              {ratingAverage.toFixed(1)}
+          {/* Balanced Metrics Pills (Rating + Auto Menu Price Range + Live Status) */}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-sf-surface-variant/85 border border-sf-outline-variant/60 text-xs font-bold text-sf-on-surface">
+              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
+              <span>{ratingAverage.toFixed(1)}</span>
               <span className="font-medium text-sf-on-surface-variant">
                 ({reviewCount} đánh giá)
               </span>
@@ -856,30 +886,79 @@ export const OwnerPlacePage: React.FC = () => {
 
             <Link
               to="/owner/menu"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sf-soft border border-sf-card-border text-xs font-bold text-sf-primary hover:opacity-90 transition"
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-sf-soft border border-sf-card-border text-xs font-bold text-sf-primary hover:opacity-90 transition"
               title="Khoảng giá tự động tính từ thực đơn món ăn"
             >
-              <UtensilsCrossed className="w-3.5 h-3.5" />
+              <UtensilsCrossed className="w-3.5 h-3.5 shrink-0" />
               {priceRangeText ? (
                 <span>
-                  {priceRangeText}{' '}
-                  <span className="font-normal opacity-80">
-                    (tự tính từ {autoPriceRange.itemCount > 0 ? `${autoPriceRange.itemCount} món` : 'thực đơn'})
-                  </span>
+                  {priceRangeText}
+                  {autoPriceRange.itemCount > 0 ? (
+                    <span className="font-medium opacity-75"> · {autoPriceRange.itemCount} món</span>
+                  ) : null}
                 </span>
               ) : (
                 <span>Chưa có giá món — Thêm thực đơn</span>
               )}
-              <ArrowUpRight className="w-3.5 h-3.5" />
+              <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
             </Link>
 
             {liveStatus && liveStatusObj && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sf-surface border border-sf-outline-variant text-xs font-bold text-sf-on-surface">
+              <span className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-sf-surface border border-sf-outline-variant text-xs font-bold text-sf-on-surface">
                 <span className={`w-2 h-2 rounded-full ${liveStatusObj.dot}`} />
                 {liveStatusObj.label}
               </span>
             )}
           </div>
+
+          {/* Compact Location Change Request Status Banner (chỉ hiện khi đang chờ duyệt / bị từ chối) */}
+          {locReq?.status === 'PENDING' && (
+            <div
+              className="mt-4 max-w-2xl mx-auto text-left rounded-2xl p-3.5 text-xs space-y-1.5 border"
+              style={{
+                backgroundColor: 'var(--sf-status-closing-container)',
+                color: 'var(--sf-status-closing)',
+                borderColor: 'color-mix(in srgb, var(--sf-status-closing) 30%, transparent)',
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold">
+                  Đang chờ Quản trị viên duyệt yêu cầu đổi địa chỉ (#{locReq.claimId})
+                </span>
+                <button
+                  type="button"
+                  disabled={reqBusy}
+                  onClick={handleCancelLocationChange}
+                  className="px-3 py-1 rounded-full bg-white/80 dark:bg-black/25 text-[11px] font-bold hover:opacity-90"
+                >
+                  Hủy yêu cầu
+                </button>
+              </div>
+              <p className="text-sf-on-surface">
+                <span className="font-semibold">Địa chỉ mới đề xuất:</span> {locReq.newAddress}
+              </p>
+              {locReq.reason && (
+                <p className="text-sf-on-surface-variant">
+                  <span className="font-semibold">Lý do:</span> {locReq.reason}
+                </p>
+              )}
+            </div>
+          )}
+
+          {locReq?.status === 'REJECTED' && (
+            <div
+              className="mt-4 max-w-2xl mx-auto text-left rounded-2xl p-3.5 text-xs space-y-1"
+              style={{
+                backgroundColor: 'var(--sf-status-closed-container)',
+                color: 'var(--sf-status-closed)',
+              }}
+            >
+              <p className="font-bold">
+                Yêu cầu đổi địa chỉ gần nhất ({formatDateTime(locReq.updatedAt || locReq.createdAt)}) đã bị từ chối
+              </p>
+              {locReq.rejectReason && <p>Lý do từ Admin: {locReq.rejectReason}</p>}
+            </div>
+          )}
         </div>
 
         {/* Multi-photo Banner Filmstrip Manager */}
@@ -1100,6 +1179,23 @@ export const OwnerPlacePage: React.FC = () => {
                 />
               </div>
             </div>
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
+                Mốc chỉ đường dễ tìm (Landmark Hint)
+              </label>
+              <div className="relative">
+                <MapPin className="w-4 h-4 text-sf-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  value={landmarkHint}
+                  onChange={(e) => setLandmarkHint(e.target.value)}
+                  placeholder="VD: Trước cổng phụ ĐH Giao thông Vận tải, cạnh cây ATM BIDV, vào ngõ 20m..."
+                  className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                />
+              </div>
+              <p className="text-[11px] text-sf-on-surface-variant mt-1">
+                Bổ sung mốc chỉ đường để sinh viên tìm thấy cửa quán nhanh hơn. Muốn đổi địa chỉ gốc, bấm “Đổi địa chỉ” ở thẻ đầu trang.
+              </p>
+            </div>
           </div>
 
           {/* Spot Type selector */}
@@ -1130,104 +1226,7 @@ export const OwnerPlacePage: React.FC = () => {
           </div>
         </AdminCard>
 
-        {/* SECTION 2: Verified Location (Read-Only) + Request Admin Approval */}
-        <AdminCard className="p-6 space-y-4">
-          <SectionTitle
-            title="Vị trí & Địa chỉ quán ăn"
-            subtitle="Địa chỉ và tọa độ đã xác minh được khóa cố định để đảm bảo chính xác cho sinh viên tìm đường"
-            action={
-              <button
-                type="button"
-                disabled={locReq?.status === 'PENDING'}
-                onClick={openLocationChangeModal}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sf-primary-container text-sf-on-primary-container text-xs font-bold hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition"
-              >
-                <MapPin className="w-3.5 h-3.5" />
-                {locReq?.status === 'PENDING'
-                  ? 'Đang chờ Admin duyệt đổi địa chỉ'
-                  : 'Yêu cầu đổi địa chỉ'}
-              </button>
-            }
-          />
-
-          {/* Location Change Request Status Banner */}
-          {locReq?.status === 'PENDING' && (
-            <div
-              className="rounded-2xl p-4 text-xs space-y-2 border"
-              style={{
-                backgroundColor: 'var(--sf-status-closing-container)',
-                color: 'var(--sf-status-closing)',
-                borderColor: 'color-mix(in srgb, var(--sf-status-closing) 30%, transparent)',
-              }}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-bold">
-                  Đang chờ Quản trị viên duyệt yêu cầu đổi địa chỉ (#{locReq.claimId})
-                </span>
-                <button
-                  type="button"
-                  disabled={reqBusy}
-                  onClick={handleCancelLocationChange}
-                  className="px-3 py-1 rounded-full bg-white/80 dark:bg-black/25 text-[11px] font-bold hover:opacity-90"
-                >
-                  Hủy yêu cầu
-                </button>
-              </div>
-              <p className="text-sf-on-surface">
-                <span className="font-semibold">Địa chỉ mới đề xuất:</span> {locReq.newAddress}
-                {locReq.latitude != null && locReq.longitude != null && (
-                  <span className="ml-2 font-mono text-[11px] opacity-80">
-                    ({Number(locReq.latitude).toFixed(6)}, {Number(locReq.longitude).toFixed(6)})
-                  </span>
-                )}
-              </p>
-              {locReq.reason && (
-                <p className="text-sf-on-surface-variant">
-                  <span className="font-semibold">Lý do:</span> {locReq.reason}
-                </p>
-              )}
-            </div>
-          )}
-
-          {locReq?.status === 'REJECTED' && (
-            <div
-              className="rounded-2xl p-3.5 text-xs space-y-1"
-              style={{
-                backgroundColor: 'var(--sf-status-closed-container)',
-                color: 'var(--sf-status-closed)',
-              }}
-            >
-              <p className="font-bold">
-                Yêu cầu đổi địa chỉ gần nhất ({formatDateTime(locReq.updatedAt || locReq.createdAt)}) đã bị từ chối
-              </p>
-              {locReq.rejectReason && <p>Lý do từ Admin: {locReq.rejectReason}</p>}
-            </div>
-          )}
-
-          <MapAddressPicker
-            address={address}
-            latitude={latitude}
-            longitude={longitude}
-            readOnly
-          />
-
-          <div>
-            <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
-              Mốc chỉ đường dễ tìm (Landmark Hint — có thể tự cập nhật)
-            </label>
-            <input
-              value={landmarkHint}
-              onChange={(e) => setLandmarkHint(e.target.value)}
-              placeholder="VD: Trước cổng phụ ĐH Giao thông Vận tải, cạnh cây ATM BIDV, vào ngõ 20m..."
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-            />
-            <p className="text-[11px] text-sf-on-surface-variant mt-1">
-              Bạn vẫn có thể tự do bổ sung mốc chỉ đường để sinh viên tìm thấy cửa quán nhanh hơn.
-            </p>
-          </div>
-        </AdminCard>
-
-        {/* SECTION 3: Opening Hours, Time Slots & Live Status */}
+        {/* SECTION 2: Opening Hours, Time Slots & Live Status */}
         <AdminCard className="p-6 space-y-5">
           <SectionTitle
             title="Giờ mở cửa & Trạng thái bán hàng"
