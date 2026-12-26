@@ -2,12 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
   BadgeCheck,
   Camera,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Globe,
   ImagePlus,
+  Images,
   Link2,
   Loader2,
   Megaphone,
@@ -123,8 +128,9 @@ export const OwnerPlacePage: React.FC = () => {
   const [noPlace, setNoPlace] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingTarget, setUploadingTarget] = useState<
-    null | 'cover' | 'avatar' | 'gallery' | 'highlight'
+    null | 'banner' | 'avatar' | 'highlight'
   >(null);
+  const [uploadProgress, setUploadProgress] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -140,11 +146,13 @@ export const OwnerPlacePage: React.FC = () => {
   }>({ min: null, max: null, itemCount: 0 });
   const [claimStatus, setClaimStatus] = useState('');
 
-  // Facebook-style header media
-  const [coverUrl, setCoverUrl] = useState('');
+  // Facebook-style header media (Multi-photo Banner carousel + Centered Avatar)
+  const [bannerPhotos, setBannerPhotos] = useState<string[]>([]);
+  const [activeBannerIdx, setActiveBannerIdx] = useState(0);
+  const [bannerHovered, setBannerHovered] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState('');
-  const [showCoverUrlInput, setShowCoverUrlInput] = useState(false);
-  const [coverUrlDraft, setCoverUrlDraft] = useState('');
+  const [showBannerUrlInput, setShowBannerUrlInput] = useState(false);
+  const [bannerUrlDraft, setBannerUrlDraft] = useState('');
   const [showAvatarUrlInput, setShowAvatarUrlInput] = useState(false);
   const [avatarUrlDraft, setAvatarUrlDraft] = useState('');
 
@@ -177,10 +185,6 @@ export const OwnerPlacePage: React.FC = () => {
   const [amenities, setAmenities] = useState<string[]>([]);
   const [customAmenity, setCustomAmenity] = useState('');
 
-  // Gallery photos
-  const [photos, setPhotos] = useState<string[]>([]);
-  const [newPhotoUrl, setNewPhotoUrl] = useState('');
-
   // Place Highlights (Tin nổi bật của quán)
   const [highlights, setHighlights] = useState<PlaceHighlight[]>([]);
   const [hlTitle, setHlTitle] = useState('');
@@ -204,7 +208,16 @@ export const OwnerPlacePage: React.FC = () => {
       setVerified(Boolean(place.verified));
       setClaimStatus(ov?.claimStatus || '');
 
-      setCoverUrl(place.coverUrl || '');
+      const parsedPhotos = parseStringList(place.photos);
+      const mergedBanners = Array.from(
+        new Set(
+          [place.coverUrl?.trim(), ...parsedPhotos.map((u) => u.trim())].filter(
+            (u): u is string => Boolean(u)
+          )
+        )
+      );
+      setBannerPhotos(mergedBanners);
+      setActiveBannerIdx(0);
       setAvatarUrl(place.avatarUrl || '');
       setName(place.name || '');
       setType(place.type || 'RESTAURANT');
@@ -228,7 +241,6 @@ export const OwnerPlacePage: React.FC = () => {
       setStudyFriendly(Boolean(place.studyFriendly));
       setBestForTags(parseStringList(place.bestForTags));
       setAmenities(parseStringList(place.amenities));
-      setPhotos(parseStringList(place.photos));
 
       // Fetch menu (to auto-compute live price range) and highlights in parallel
       const [menuData, hlList] = await Promise.all([
@@ -280,6 +292,23 @@ export const OwnerPlacePage: React.FC = () => {
     load();
   }, []);
 
+  // Auto-slide banner carousel every 4s (mirrors mobile PlaceHeroBanner)
+  useEffect(() => {
+    if (bannerPhotos.length <= 1 || bannerHovered || showBannerUrlInput) return;
+    const timer = window.setInterval(() => {
+      setActiveBannerIdx((prev) => (prev + 1) % bannerPhotos.length);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [bannerPhotos.length, bannerHovered, showBannerUrlInput]);
+
+  useEffect(() => {
+    if (bannerPhotos.length === 0) {
+      setActiveBannerIdx(0);
+    } else if (activeBannerIdx >= bannerPhotos.length) {
+      setActiveBannerIdx(bannerPhotos.length - 1);
+    }
+  }, [bannerPhotos.length, activeBannerIdx]);
+
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!name.trim()) {
@@ -290,6 +319,7 @@ export const OwnerPlacePage: React.FC = () => {
     setError('');
     setSuccess('');
     try {
+      const cleanedBanners = bannerPhotos.map((u) => u.trim()).filter(Boolean);
       const res = await ownerApi.updateOwnerPlace({
         name: name.trim(),
         type,
@@ -309,8 +339,8 @@ export const OwnerPlacePage: React.FC = () => {
         groupFriendly,
         studyFriendly,
         avatarUrl: avatarUrl.trim(),
-        coverUrl: coverUrl.trim(),
-        photos,
+        coverUrl: cleanedBanners[0] || '',
+        photos: cleanedBanners,
         amenities,
         bestForTags,
       });
@@ -328,39 +358,86 @@ export const OwnerPlacePage: React.FC = () => {
 
   const handleUploadImage = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    target: 'cover' | 'avatar' | 'gallery' | 'highlight'
+    target: 'banner' | 'avatar' | 'highlight'
   ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
     setUploadingTarget(target);
+    setUploadProgress('');
     setError('');
     try {
-      const folder =
-        target === 'cover'
-          ? 'covers'
-          : target === 'avatar'
-          ? 'avatars'
-          : target === 'highlight'
-          ? 'highlights'
-          : 'places';
-      const url = await ownerApi.uploadImage(file, folder);
-      if (target === 'cover') {
-        setCoverUrl(url);
-        setShowCoverUrlInput(false);
+      if (target === 'banner') {
+        const uploadedUrls: string[] = [];
+        for (let i = 0; i < files.length; i += 1) {
+          if (files.length > 1) {
+            setUploadProgress(`${i + 1}/${files.length}`);
+          }
+          const url = await ownerApi.uploadImage(files[i], 'covers');
+          uploadedUrls.push(url);
+        }
+        setBannerPhotos((prev) => {
+          const next = Array.from(new Set([...prev, ...uploadedUrls]));
+          setActiveBannerIdx(Math.max(0, next.length - uploadedUrls.length));
+          return next;
+        });
+        setShowBannerUrlInput(false);
       } else if (target === 'avatar') {
+        const url = await ownerApi.uploadImage(files[0], 'avatars');
         setAvatarUrl(url);
         setShowAvatarUrlInput(false);
-      } else if (target === 'highlight') {
-        setHlImageUrl(url);
       } else {
-        setPhotos((prev) => [...prev, url]);
+        const url = await ownerApi.uploadImage(files[0], 'highlights');
+        setHlImageUrl(url);
       }
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
       setUploadingTarget(null);
+      setUploadProgress('');
       e.target.value = '';
     }
+  };
+
+  const addBannerUrl = (rawUrl: string) => {
+    const clean = rawUrl.trim();
+    if (!clean) return;
+    setBannerPhotos((prev) => {
+      if (prev.includes(clean)) {
+        setActiveBannerIdx(prev.indexOf(clean));
+        return prev;
+      }
+      const next = [...prev, clean];
+      setActiveBannerIdx(next.length - 1);
+      return next;
+    });
+  };
+
+  const removeBannerAt = (idx: number) => {
+    setBannerPhotos((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const moveBanner = (idx: number, delta: -1 | 1) => {
+    const target = idx + delta;
+    if (target < 0 || target >= bannerPhotos.length) return;
+    setBannerPhotos((prev) => {
+      const next = [...prev];
+      const [item] = next.splice(idx, 1);
+      next.splice(target, 0, item);
+      return next;
+    });
+    setActiveBannerIdx(target);
+  };
+
+  const setBannerAsPrimary = (idx: number) => {
+    if (idx <= 0 || idx >= bannerPhotos.length) return;
+    setBannerPhotos((prev) => {
+      const next = [...prev];
+      const [item] = next.splice(idx, 1);
+      next.unshift(item);
+      return next;
+    });
+    setActiveBannerIdx(0);
   };
 
   const toggleItem = (list: string[], setList: React.Dispatch<React.SetStateAction<string[]>>, val: string) => {
@@ -516,66 +593,129 @@ export const OwnerPlacePage: React.FC = () => {
       )}
 
       {/* ================================================================ */}
-      {/* FACEBOOK-STYLE RESTAURANT PROFILE HEADER (Banner + Centered Avatar) */}
+      {/* FACEBOOK-STYLE RESTAURANT PROFILE HEADER (Multi-photo Banner + Centered Avatar) */}
       {/* ================================================================ */}
       <AdminCard className="overflow-hidden">
-        {/* Cover Banner */}
-        <div className="relative h-48 sm:h-60 md:h-64 w-full overflow-hidden bg-sf-surface-variant">
-          {coverUrl ? (
+        {/* Multi-photo Cover Banner Carousel */}
+        <div
+          className="relative h-52 sm:h-64 md:h-72 w-full overflow-hidden bg-sf-surface-variant group"
+          onMouseEnter={() => setBannerHovered(true)}
+          onMouseLeave={() => setBannerHovered(false)}
+        >
+          {bannerPhotos.length > 0 ? (
             <>
               <img
-                src={coverUrl}
-                alt="Ảnh bìa quán"
-                className="w-full h-full object-cover"
+                src={bannerPhotos[Math.min(activeBannerIdx, bannerPhotos.length - 1)]}
+                alt={`Ảnh banner ${activeBannerIdx + 1}`}
+                className="w-full h-full object-cover transition-all duration-500"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/15 to-transparent pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-black/30 pointer-events-none" />
+
+              {/* Left / Right carousel navigation arrows */}
+              {bannerPhotos.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveBannerIdx((prev) => (prev - 1 + bannerPhotos.length) % bannerPhotos.length)
+                    }
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center backdrop-blur-sm transition z-10"
+                    title="Ảnh banner trước"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveBannerIdx((prev) => (prev + 1) % bannerPhotos.length)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center backdrop-blur-sm transition z-10"
+                    title="Ảnh banner tiếp theo"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </>
+              )}
+
+              {/* Top-left slide counter pill */}
+              <div className="absolute left-3 top-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/60 text-white text-[11px] font-bold backdrop-blur-sm z-10">
+                <Images className="w-3.5 h-3.5" />
+                <span>
+                  Banner {Math.min(activeBannerIdx + 1, bannerPhotos.length)} / {bannerPhotos.length}
+                </span>
+                {activeBannerIdx === 0 && (
+                  <span className="ml-1 px-1.5 py-0.2 rounded-full bg-sf-primary text-[10px]">
+                    Ảnh chính
+                  </span>
+                )}
+              </div>
+
+              {/* Bottom-left slide dot indicators (keeps clear of centered overlapping avatar) */}
+              {bannerPhotos.length > 1 && (
+                <div className="absolute left-3.5 bottom-3 flex items-center gap-1.5 z-10">
+                  {bannerPhotos.slice(0, 10).map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setActiveBannerIdx(idx)}
+                      className={`h-2 rounded-full transition-all ${
+                        idx === activeBannerIdx
+                          ? 'w-5 bg-white'
+                          : 'w-2 bg-white/50 hover:bg-white/80'
+                      }`}
+                      title={`Xem ảnh banner ${idx + 1}`}
+                    />
+                  ))}
+                </div>
+              )}
             </>
           ) : (
-            <div className="w-full h-full sf-hero-gradient flex flex-col items-center justify-center text-white/90 px-4 text-center">
-              <ImagePlus className="w-8 h-8 mb-1.5 opacity-80" />
-              <p className="text-xs sm:text-sm font-bold">Chưa có ảnh bìa (Banner) cho quán</p>
-              <p className="text-[11px] text-white/80 mt-0.5">
-                Tải ảnh mặt tiền, không gian hoặc món đặc trưng để trang quán nổi bật hơn
+            <div className="w-full h-full sf-hero-gradient flex flex-col items-center justify-center text-white/90 px-4 text-center pb-8">
+              <Images className="w-8 h-8 mb-1.5 opacity-85" />
+              <p className="text-xs sm:text-sm font-bold">Chưa có ảnh banner cho quán</p>
+              <p className="text-[11px] text-white/80 mt-0.5 max-w-md">
+                Bạn có thể thêm nhiều ảnh banner (mặt tiền, không gian, món đặc sắc) để trượt tự động trên trang chi tiết quán
               </p>
             </div>
           )}
 
-          {/* Banner Action Controls (Bottom-right like Facebook) */}
-          <div className="absolute right-3 bottom-3 flex flex-wrap items-center gap-1.5 z-10">
-            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/65 hover:bg-black/80 text-white text-xs font-semibold backdrop-blur-sm cursor-pointer transition">
-              {uploadingTarget === 'cover' ? (
+          {/* Banner Action Controls (Top-right so it never collides with centered avatar) */}
+          <div className="absolute right-3 top-3 flex flex-wrap items-center justify-end gap-1.5 z-10">
+            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/65 hover:bg-black/85 text-white text-xs font-semibold backdrop-blur-sm cursor-pointer transition">
+              {uploadingTarget === 'banner' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <Camera className="w-3.5 h-3.5" />
               )}
-              {uploadingTarget === 'cover' ? 'Đang tải...' : 'Đổi ảnh bìa'}
+              {uploadingTarget === 'banner'
+                ? `Đang tải ${uploadProgress}...`
+                : 'Thêm ảnh banner'}
               <input
                 type="file"
                 accept="image/*"
+                multiple
                 disabled={uploadingTarget !== null}
-                onChange={(e) => handleUploadImage(e, 'cover')}
+                onChange={(e) => handleUploadImage(e, 'banner')}
                 className="hidden"
               />
             </label>
             <button
               type="button"
               onClick={() => {
-                setCoverUrlDraft(coverUrl);
-                setShowCoverUrlInput((v) => !v);
+                setBannerUrlDraft('');
+                setShowBannerUrlInput((v) => !v);
                 setShowAvatarUrlInput(false);
               }}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-black/55 hover:bg-black/75 text-white text-xs font-semibold backdrop-blur-sm transition"
-              title="Dán link ảnh bìa"
+              title="Thêm ảnh banner bằng đường dẫn URL"
             >
               <Link2 className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Dán link</span>
             </button>
-            {coverUrl && (
+            {bannerPhotos.length > 0 && (
               <button
                 type="button"
-                onClick={() => setCoverUrl('')}
+                onClick={() => removeBannerAt(activeBannerIdx)}
                 className="p-1.5 rounded-full bg-black/55 hover:bg-rose-600 text-white backdrop-blur-sm transition"
-                title="Gỡ ảnh bìa"
+                title="Xóa ảnh banner đang xem"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -626,7 +766,7 @@ export const OwnerPlacePage: React.FC = () => {
               onClick={() => {
                 setAvatarUrlDraft(avatarUrl);
                 setShowAvatarUrlInput((v) => !v);
-                setShowCoverUrlInput(false);
+                setShowBannerUrlInput(false);
               }}
               className="text-[11px] font-semibold text-sf-primary hover:underline inline-flex items-center gap-1"
             >
@@ -644,27 +784,34 @@ export const OwnerPlacePage: React.FC = () => {
           </div>
 
           {/* Optional Inline URL Editors */}
-          {showCoverUrlInput && (
+          {showBannerUrlInput && (
             <div className="mt-3 max-w-lg mx-auto flex gap-2 p-2.5 rounded-2xl bg-sf-surface-variant/60 border border-sf-outline-variant">
               <input
-                value={coverUrlDraft}
-                onChange={(e) => setCoverUrlDraft(e.target.value)}
-                placeholder="Dán đường dẫn ảnh bìa (https://...)"
+                value={bannerUrlDraft}
+                onChange={(e) => setBannerUrlDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addBannerUrl(bannerUrlDraft);
+                    setBannerUrlDraft('');
+                  }
+                }}
+                placeholder="Dán đường dẫn ảnh banner muốn thêm (https://...)"
                 className="flex-1 px-3 py-1.5 text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
               />
               <button
                 type="button"
                 onClick={() => {
-                  setCoverUrl(coverUrlDraft.trim());
-                  setShowCoverUrlInput(false);
+                  addBannerUrl(bannerUrlDraft);
+                  setBannerUrlDraft('');
                 }}
-                className="px-3.5 py-1.5 rounded-full bg-sf-primary text-sf-on-primary text-xs font-bold"
+                className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-sf-primary text-sf-on-primary text-xs font-bold"
               >
-                Áp dụng
+                <Plus className="w-3.5 h-3.5" /> Thêm
               </button>
               <button
                 type="button"
-                onClick={() => setShowCoverUrlInput(false)}
+                onClick={() => setShowBannerUrlInput(false)}
                 className="p-1.5 text-sf-on-surface-variant"
               >
                 <X className="w-4 h-4" />
@@ -752,6 +899,146 @@ export const OwnerPlacePage: React.FC = () => {
                 {liveStatusObj.label}
               </span>
             )}
+          </div>
+        </div>
+
+        {/* Multi-photo Banner Filmstrip Manager (integrated directly into Header Card) */}
+        <div className="px-5 sm:px-6 py-4 border-t border-sf-outline-variant/70 bg-sf-surface-variant/30 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-sf-on-surface">
+                Danh sách ảnh Banner quán ({bannerPhotos.length} ảnh)
+              </p>
+              <p className="text-[11px] text-sf-on-surface-variant">
+                Tất cả ảnh dưới đây sẽ chạy slide trên banner đầu trang Chi tiết quán. Ảnh #1 là ảnh bìa chính.
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sf-primary-container text-sf-on-primary-container text-xs font-bold cursor-pointer hover:opacity-90 transition">
+              {uploadingTarget === 'banner' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <ImagePlus className="w-3.5 h-3.5" />
+              )}
+              {uploadingTarget === 'banner'
+                ? `Đang tải ${uploadProgress}...`
+                : 'Chọn nhiều ảnh'}
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                disabled={uploadingTarget !== null}
+                onChange={(e) => handleUploadImage(e, 'banner')}
+                className="hidden"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+            {bannerPhotos.map((url, idx) => {
+              const isSelected = idx === activeBannerIdx;
+              return (
+                <div
+                  key={`${url}-${idx}`}
+                  className={`relative rounded-2xl overflow-hidden border bg-sf-surface transition ${
+                    isSelected
+                      ? 'border-sf-primary ring-2 ring-sf-primary/30'
+                      : 'border-sf-outline-variant hover:border-sf-primary/60'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setActiveBannerIdx(idx)}
+                    className="block w-full aspect-[16/10] overflow-hidden bg-sf-surface-variant"
+                  >
+                    <img src={url} alt={`Banner ${idx + 1}`} className="w-full h-full object-cover" />
+                  </button>
+
+                  {/* Order badge */}
+                  <span
+                    className={`absolute left-2 top-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      idx === 0
+                        ? 'bg-sf-primary text-white'
+                        : 'bg-black/65 text-white backdrop-blur-sm'
+                    }`}
+                  >
+                    {idx === 0 ? '#1 Bìa chính' : `#${idx + 1}`}
+                  </span>
+
+                  {/* Remove button */}
+                  <button
+                    type="button"
+                    onClick={() => removeBannerAt(idx)}
+                    className="absolute right-2 top-2 p-1 rounded-full bg-black/60 text-white hover:bg-rose-600 transition"
+                    title="Xóa ảnh banner này"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+
+                  {/* Reorder & quick actions */}
+                  <div className="flex items-center justify-between gap-1 p-1.5 border-t border-sf-outline-variant/60">
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveBanner(idx, -1)}
+                        className="p-1 rounded-lg bg-sf-surface-variant text-sf-on-surface-variant hover:text-sf-primary disabled:opacity-30 transition"
+                        title="Di chuyển sang trái"
+                      >
+                        <ArrowLeft className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === bannerPhotos.length - 1}
+                        onClick={() => moveBanner(idx, 1)}
+                        className="p-1 rounded-lg bg-sf-surface-variant text-sf-on-surface-variant hover:text-sf-primary disabled:opacity-30 transition"
+                        title="Di chuyển sang phải"
+                      >
+                        <ArrowRight className="w-3 h-3" />
+                      </button>
+                    </div>
+                    {idx > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setBannerAsPrimary(idx)}
+                        className="px-2 py-0.5 rounded-lg bg-sf-surface-variant hover:bg-sf-primary-container hover:text-sf-primary text-[10px] font-bold text-sf-on-surface-variant transition"
+                        title="Đưa lên đầu làm ảnh bìa chính"
+                      >
+                        Đặt #1
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setAvatarUrl(url)}
+                        className="px-2 py-0.5 rounded-lg bg-sf-surface-variant hover:bg-sf-primary-container hover:text-sf-primary text-[10px] font-bold text-sf-on-surface-variant transition"
+                        title="Dùng ảnh này làm ảnh đại diện"
+                      >
+                        Làm avatar
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Add More Tile */}
+            <label className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-sf-outline-variant hover:border-sf-primary bg-sf-surface/60 hover:bg-sf-soft/40 min-h-[112px] cursor-pointer text-sf-on-surface-variant hover:text-sf-primary transition p-3 text-center">
+              {uploadingTarget === 'banner' ? (
+                <Loader2 className="w-5 h-5 animate-spin text-sf-primary" />
+              ) : (
+                <Plus className="w-5 h-5" />
+              )}
+              <span className="text-[11px] font-bold">
+                {uploadingTarget === 'banner' ? `Đang tải ${uploadProgress}...` : 'Thêm ảnh banner'}
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                disabled={uploadingTarget !== null}
+                onChange={(e) => handleUploadImage(e, 'banner')}
+                className="hidden"
+              />
+            </label>
           </div>
         </div>
       </AdminCard>
@@ -1152,95 +1439,6 @@ export const OwnerPlacePage: React.FC = () => {
               </button>
             </div>
           </div>
-        </AdminCard>
-
-        {/* SECTION 5: Photo Gallery */}
-        <AdminCard className="p-6 space-y-4">
-          <SectionTitle
-            title="Thư viện ảnh quán ăn"
-            subtitle="Hiển thị trong bộ sưu tập ảnh của quán. Bạn cũng có thể chọn nhanh 1 ảnh làm Ảnh bìa hoặc Ảnh đại diện."
-            action={
-              <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sf-primary-container text-sf-on-primary-container text-xs font-bold cursor-pointer hover:opacity-90 transition">
-                {uploadingTarget === 'gallery' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <ImagePlus className="w-3.5 h-3.5" />
-                )}
-                {uploadingTarget === 'gallery' ? 'Đang tải ảnh...' : 'Tải ảnh từ máy'}
-                <input
-                  type="file"
-                  accept="image/*"
-                  disabled={uploadingTarget !== null}
-                  onChange={(e) => handleUploadImage(e, 'gallery')}
-                  className="hidden"
-                />
-              </label>
-            }
-          />
-
-          <div className="flex gap-2 max-w-lg">
-            <input
-              value={newPhotoUrl}
-              onChange={(e) => setNewPhotoUrl(e.target.value)}
-              placeholder="Hoặc dán URL ảnh (https://...)"
-              className="flex-1 px-3.5 py-2 text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                if (newPhotoUrl.trim()) {
-                  setPhotos((p) => [...p, newPhotoUrl.trim()]);
-                  setNewPhotoUrl('');
-                }
-              }}
-              className="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-sf-soft border border-sf-card-border text-xs font-bold text-sf-primary"
-            >
-              <Plus className="w-3.5 h-3.5" /> Thêm link
-            </button>
-          </div>
-
-          {photos.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5">
-              {photos.map((url, idx) => (
-                <div
-                  key={`${url}-${idx}`}
-                  className="relative group rounded-2xl overflow-hidden border border-sf-outline-variant bg-sf-surface-variant"
-                >
-                  <div className="aspect-[4/3] w-full overflow-hidden">
-                    <img src={url} alt="" className="w-full h-full object-cover" />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
-                    className="absolute right-2 top-2 p-1 rounded-full bg-black/60 text-white hover:bg-rose-600 transition"
-                    title="Xóa ảnh này"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                  <div className="flex items-center justify-between gap-1 p-2 bg-sf-surface border-t border-sf-outline-variant/60">
-                    <button
-                      type="button"
-                      onClick={() => setCoverUrl(url)}
-                      className="flex-1 py-1 rounded-lg bg-sf-surface-variant hover:bg-sf-primary-container hover:text-sf-primary text-[10px] font-bold text-sf-on-surface-variant transition"
-                    >
-                      Đặt làm bìa
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAvatarUrl(url)}
-                      className="flex-1 py-1 rounded-lg bg-sf-surface-variant hover:bg-sf-primary-container hover:text-sf-primary text-[10px] font-bold text-sf-on-surface-variant transition"
-                    >
-                      Đặt đại diện
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-sf-on-surface-variant py-4">
-              Chưa có ảnh trong thư viện. Hãy tải thêm ảnh không gian, menu thực tế hoặc món ăn nổi bật.
-            </p>
-          )}
         </AdminCard>
 
         {/* Save Submit Button */}
