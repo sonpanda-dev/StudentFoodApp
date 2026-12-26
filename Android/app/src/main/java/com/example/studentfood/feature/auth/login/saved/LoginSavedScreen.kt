@@ -427,7 +427,7 @@ fun LoginSavedScreen(
 
                     StudentBrandSwoosh(width = 110.dp)
 
-                    Spacer(modifier = Modifier.height(22.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
 
                     // Saved User Profile Card (kiểu ngang cũ: avatar trái + tên, trường, email phải)
                     Surface(
@@ -438,7 +438,7 @@ fun LoginSavedScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
+                                .padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             AsyncImage(
@@ -448,7 +448,7 @@ fun LoginSavedScreen(
                                 error = painterResource(R.drawable.ic_user_bg),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(60.dp)
+                                    .size(54.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                                     .border(
@@ -460,7 +460,7 @@ fun LoginSavedScreen(
                                     .clip(CircleShape)
                             )
 
-                            Spacer(modifier = Modifier.width(dimens.spacingM))
+                            Spacer(modifier = Modifier.width(dimens.spacingXs))
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -494,38 +494,9 @@ fun LoginSavedScreen(
                         }
                     }
 
-                    // Password section OR Google info card
-                    if (isGoogle) {
-                        Spacer(modifier = Modifier.height(18.dp))
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(dimens.radiusL),
-                            color = studentColors.brandSoftContainer
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_google),
-                                    contentDescription = "Google",
-                                    tint = Color.Unspecified,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Spacer(modifier = Modifier.width(dimens.spacingSm))
-                                Text(
-                                    text = stringResource(R.string.login_saved_google_desc),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.height(18.dp))
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                    // Password section
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Column(modifier = Modifier.fillMaxWidth()) {
                             AuthInputField(
                                 value = password,
                                 onValueChange = onPasswordChange,
@@ -591,7 +562,6 @@ fun LoginSavedScreen(
                                 }
                             }
                         }
-                    }
 
                     Spacer(modifier = Modifier.height(dimens.spacingL))
 

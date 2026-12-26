@@ -103,7 +103,7 @@ flowchart LR
 
 ```text
 StudentFoodApp/
-├── SFoodFrontend/                  # Ứng dụng Android (Kotlin + Jetpack Compose)
+├── Android/                        # Ứng dụng Android (Kotlin + Jetpack Compose)
 │   ├── app/src/main/java/com/example/studentfood/
 │   │   ├── core/                   # Design System (StudentTheme, AppThemePreset), Network, Location, Utils
 │   │   ├── data/                   # Retrofit API Services, RemoteDataSources, Repositories, Mappers
@@ -120,20 +120,27 @@ StudentFoodApp/
 │   │   │   └── admin/              # Admin Dashboard, Approvals, Drag-to-Reorder Master Data
 │   │   └── navigation/             # Single-Activity Root Navigation Graph
 │   └── worker/                     # Cloudflare Worker upload media lên R2
+├── Web/                            # Trang Web Quản Trị Admin (React + TypeScript + Vite + Tailwind CSS)
 ├── SFoodBackend/                   # Spring Boot 3.3 REST API + Dockerfile + docker-compose.yml
-├── render.yaml                     # Render Blueprint cấu hình deploy Backend
+├── render.yaml                     # Render Blueprint cấu hình deploy Backend & Web Admin
 └── docs/screenshots/               # Ảnh chụp giao diện thật từ thiết bị Android
 ```
 
 ### 🚀 Hướng dẫn chạy nhanh
-1. **Chạy App Android (`SFoodFrontend`)** *(đã trỏ sẵn API Production trên Render)*:
+1. **Chạy App Android (`Android/`)** *(đã trỏ sẵn API Production trên Render)*:
    ```bash
-   cd SFoodFrontend
+   cd Android
    cp local.properties.example local.properties
    cp app/google-services.json.example app/google-services.json
    ```
-   - Mở thư mục `SFoodFrontend/` bằng **Android Studio**, điền `GOOGLE_MAPS_API_KEY` vào `local.properties`, đồng bộ Gradle và chạy.
-2. **Chạy Backend cục bộ (`SFoodBackend`)** *(tùy chọn nếu muốn dev local)*:
+   - Mở thư mục `Android/` bằng **Android Studio**, điền `GOOGLE_MAPS_API_KEY` vào `local.properties`, đồng bộ Gradle và chạy.
+2. **Chạy Web Quản Trị Admin (`Web/`)** *(dùng chung Backend trên Render)*:
+   ```bash
+   cd Web
+   npm install
+   npm run dev
+   ```
+3. **Chạy Backend cục bộ (`SFoodBackend/`)** *(tùy chọn nếu muốn dev local)*:
    ```bash
    cd SFoodBackend
    cp .env.example .env
@@ -170,8 +177,9 @@ Built with **100% Jetpack Compose UI**, **Clean Architecture + MVVM**, **Kotlin 
 - **Admin Dashboard**: Centralized approval queue (suggested places, edit requests, owner claims, reports, menu contributions, promotions) and **drag-to-reorder** master data management.
 
 ### 🚀 Getting Started
-1. **Run Android App (`SFoodFrontend`)**: Copy `local.properties.example` → `local.properties` (add `GOOGLE_MAPS_API_KEY`) and `app/google-services.json.example` → `app/google-services.json`, open `SFoodFrontend/` in Android Studio, and run.
-2. **Run Local Backend (`SFoodBackend`)** *(optional)*: Copy `.env.example` → `.env`, run `docker compose up -d mysql redis`, then `./gradlew bootRun`.
+1. **Run Android App (`Android/`)**: Copy `local.properties.example` → `local.properties` (add `GOOGLE_MAPS_API_KEY`) and `app/google-services.json.example` → `app/google-services.json`, open `Android/` in Android Studio, and run.
+2. **Run Admin Web (`Web/`)**: Run `cd Web && npm install && npm run dev` (connects to the live Render backend).
+3. **Run Local Backend (`SFoodBackend/`)** *(optional)*: Copy `.env.example` → `.env`, run `docker compose up -d mysql redis`, then `./gradlew bootRun`.
 
 ### 👤 Author
 **Nguyen Viet Son** — Android Developer Intern Candidate  
