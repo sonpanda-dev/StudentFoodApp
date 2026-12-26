@@ -154,18 +154,28 @@ export const OwnerDashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* Restaurant Hero Gradient Card */}
-      <div className="rounded-[22px] sf-hero-gradient p-5 sm:p-6 text-white sf-theme-transition">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Restaurant Hero Banner Card */}
+      <div className="relative rounded-[22px] overflow-hidden sf-hero-gradient text-white sf-theme-transition">
+        {overview.coverPhotoUrl && (
+          <>
+            <img
+              src={overview.coverPhotoUrl}
+              alt={overview.placeName}
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/55 to-black/35" />
+          </>
+        )}
+        <div className="relative z-10 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
-            {overview.coverPhotoUrl ? (
+            {overview.avatarUrl || overview.coverPhotoUrl ? (
               <img
-                src={overview.coverPhotoUrl}
+                src={overview.avatarUrl || overview.coverPhotoUrl}
                 alt={overview.placeName}
-                className="w-16 h-16 rounded-2xl object-cover border-2 border-white/30 shrink-0"
+                className="w-16 h-16 rounded-full object-cover border-2 border-white/80 shadow shrink-0 bg-white/15"
               />
             ) : (
-              <div className="w-16 h-16 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
+              <div className="w-16 h-16 rounded-full bg-white/20 border-2 border-white/40 flex items-center justify-center shrink-0">
                 <Store className="w-8 h-8 text-white" />
               </div>
             )}
@@ -174,7 +184,7 @@ export const OwnerDashboardPage: React.FC = () => {
                 <h2 className="text-lg sm:text-xl font-extrabold text-white truncate">
                   {overview.placeName}
                 </h2>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/20 text-white">
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/20 backdrop-blur-sm text-white">
                   {isOpen ? '● Đang mở cửa' : '● Đã đóng cửa'}
                 </span>
               </div>
@@ -188,7 +198,7 @@ export const OwnerDashboardPage: React.FC = () => {
           </div>
           <Link
             to="/owner/place"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/20 hover:bg-white/30 text-white text-xs font-bold shrink-0 self-start sm:self-center transition"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white text-xs font-bold shrink-0 self-start sm:self-center transition"
           >
             Chỉnh sửa quán <ArrowRight className="w-3.5 h-3.5" />
           </Link>

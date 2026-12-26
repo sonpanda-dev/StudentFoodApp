@@ -289,14 +289,57 @@ public class OwnerService {
         if (request.getPhoneNumber() != null) {
             restaurant.setPhone(request.getPhoneNumber().trim());
         }
+        if (request.getWebsite() != null) {
+            String web = request.getWebsite().trim();
+            restaurant.setWebsite(web.isEmpty() ? null : web);
+        }
         if (request.getAddress() != null && !request.getAddress().isBlank()) {
             restaurant.setAddress(request.getAddress().trim());
+        }
+        if (request.getLatitude() != null && request.getLongitude() != null) {
+            restaurant.setLatitude(request.getLatitude());
+            restaurant.setLongitude(request.getLongitude());
+        }
+        if (request.getLandmarkHint() != null) {
+            String hint = request.getLandmarkHint().trim();
+            restaurant.setLandmarkHint(hint.isEmpty() ? null : hint);
         }
         if (request.getOpeningHours() != null) {
             restaurant.setOpeningHours(request.getOpeningHours().trim());
         }
+        if (request.getTimeSlots() != null) {
+            String ts = request.getTimeSlots().trim();
+            restaurant.setTimeSlots(ts.isEmpty() ? null : ts);
+        }
+        if (request.getLiveStatus() != null) {
+            String ls = request.getLiveStatus().trim().toUpperCase();
+            if (ls.isEmpty()) {
+                restaurant.setLiveStatus(null);
+                restaurant.setLiveStatusUpdatedAt(null);
+            } else {
+                restaurant.setLiveStatus(ls);
+                restaurant.setLiveStatusUpdatedAt(Instant.now());
+                restaurant.setLiveStatusReporterName("Chủ quán");
+            }
+        }
+        if (request.getType() != null && !request.getType().isBlank()) {
+            restaurant.setType(request.getType().trim().toUpperCase());
+        }
+        if (request.getSpotType() != null && !request.getSpotType().isBlank()) {
+            restaurant.setSpotType(request.getSpotType().trim().toUpperCase());
+        }
         if (request.getDescription() != null) {
             restaurant.setDescription(request.getDescription().trim());
+        }
+        if (request.getStudentDiscountNote() != null) {
+            String note = request.getStudentDiscountNote().trim();
+            restaurant.setStudentDiscountNote(note.isEmpty() ? null : note);
+        }
+        if (request.getGroupFriendly() != null) {
+            restaurant.setGroupFriendly(request.getGroupFriendly());
+        }
+        if (request.getStudyFriendly() != null) {
+            restaurant.setStudyFriendly(request.getStudyFriendly());
         }
         if (request.getPriceMin() != null) {
             restaurant.setMinPrice(request.getPriceMin());
@@ -307,6 +350,14 @@ public class OwnerService {
         if (request.getCuisine() != null) {
             restaurant.setCuisine(request.getCuisine().trim());
         }
+        if (request.getAvatarUrl() != null) {
+            String av = request.getAvatarUrl().trim();
+            restaurant.setAvatarUrl(av.isEmpty() ? null : av);
+        }
+        if (request.getCoverUrl() != null) {
+            String cv = request.getCoverUrl().trim();
+            restaurant.setCoverUrl(cv.isEmpty() ? null : cv);
+        }
         if (request.getPhotos() != null) {
             try {
                 restaurant.setPhotos(objectMapper.writeValueAsString(request.getPhotos()));
@@ -315,6 +366,11 @@ public class OwnerService {
         if (request.getAmenities() != null) {
             try {
                 restaurant.setAmenities(objectMapper.writeValueAsString(request.getAmenities()));
+            } catch (Exception ignored) {}
+        }
+        if (request.getBestForTags() != null) {
+            try {
+                restaurant.setBestForTags(objectMapper.writeValueAsString(request.getBestForTags()));
             } catch (Exception ignored) {}
         }
 
@@ -407,12 +463,20 @@ public class OwnerService {
         }
 
         List<String> photos = parseJsonArray(restaurant.getPhotos());
-        String cover = (photos != null && !photos.isEmpty()) ? photos.get(0) : "https://pandafood.vn/images/default_place.jpg";
+        String cover = (restaurant.getCoverUrl() != null && !restaurant.getCoverUrl().isBlank())
+                ? restaurant.getCoverUrl().trim()
+                : (photos != null && !photos.isEmpty())
+                ? photos.get(0)
+                : null;
+        String avatar = (restaurant.getAvatarUrl() != null && !restaurant.getAvatarUrl().isBlank())
+                ? restaurant.getAvatarUrl().trim()
+                : null;
 
         return OwnerDashboardOverviewResponse.builder()
                 .placeId(placeId)
                 .placeName(restaurant.getName())
                 .address(restaurant.getAddress())
+                .avatarUrl(avatar)
                 .coverPhotoUrl(cover)
                 .isOpenNow(isCurrentlyOpen(restaurant.getOpeningHours()))
                 .ratingAverage(restaurant.getRating())
@@ -521,6 +585,21 @@ public class OwnerService {
     }
 
     private RestaurantResponse toRestaurantResponse(Restaurant r) {
+        BigDecimal resolvedPriceMin = r.getMinPrice();
+        BigDecimal resolvedPriceMax = r.getMaxPrice();
+        try {
+            List<Object[]> priceRangeRows = menuItemRepository.findPriceRangeByPlaceId(r.getPlaceId());
+            if (priceRangeRows != null && !priceRangeRows.isEmpty()
+                    && priceRangeRows.get(0) != null && priceRangeRows.get(0)[0] != null) {
+                Object minObj = priceRangeRows.get(0)[0];
+                Object maxObj = priceRangeRows.get(0)[1];
+                resolvedPriceMin = minObj instanceof BigDecimal ? (BigDecimal) minObj : new BigDecimal(minObj.toString());
+                resolvedPriceMax = maxObj == null
+                        ? resolvedPriceMin
+                        : (maxObj instanceof BigDecimal ? (BigDecimal) maxObj : new BigDecimal(maxObj.toString()));
+            }
+        } catch (Exception ignored) {}
+
         return RestaurantResponse.builder()
                 .placeId(r.getPlaceId())
                 .name(r.getName())
@@ -528,12 +607,27 @@ public class OwnerService {
                 .latitude(r.getLatitude())
                 .longitude(r.getLongitude())
                 .phoneNumber(r.getPhone())
-                .priceMin(r.getMinPrice())
-                .priceMax(r.getMaxPrice())
+                .website(r.getWebsite())
+                .priceMin(resolvedPriceMin)
+                .priceMax(resolvedPriceMax)
+                .avgPricePerPerson(r.getAvgPricePerPerson())
                 .openingHours(r.getOpeningHours())
+                .type(r.getType())
+                .spotType(r.getSpotType())
+                .landmarkHint(r.getLandmarkHint())
+                .timeSlots(r.getTimeSlots())
+                .liveStatus(r.getEffectiveLiveStatus())
+                .cuisine(r.getCuisine())
                 .categories(r.getCuisine())
+                .description(r.getDescription())
+                .avatarUrl(r.getAvatarUrl())
+                .coverUrl(r.getCoverUrl())
                 .photos(r.getPhotos())
                 .amenities(r.getAmenities())
+                .studentDiscountNote(r.getStudentDiscountNote())
+                .groupFriendly(r.isGroupFriendly())
+                .studyFriendly(r.isStudyFriendly())
+                .bestForTags(r.getBestForTags())
                 .ratingAverage(r.getRating())
                 .reviewCount(r.getTotalReviews())
                 .checkInCount(r.getCheckInCount() != null ? r.getCheckInCount() : 0)

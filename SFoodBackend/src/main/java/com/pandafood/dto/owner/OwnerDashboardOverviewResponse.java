@@ -15,6 +15,7 @@ public class OwnerDashboardOverviewResponse {
     private String placeId;
     private String placeName;
     private String address;
+    private String avatarUrl;
     private String coverPhotoUrl;
     private boolean isOpenNow;
 

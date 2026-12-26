@@ -7,6 +7,7 @@ import type {
   OwnerPromotion,
   OwnerRestaurant,
   OwnerReview,
+  PlaceHighlight,
   RestaurantMenu,
   RestaurantSearchItem,
 } from '../types/owner';
@@ -28,17 +29,57 @@ export const ownerApi = {
   updateOwnerPlace: async (body: {
     name?: string;
     phoneNumber?: string;
+    website?: string;
     address?: string;
+    latitude?: number;
+    longitude?: number;
+    landmarkHint?: string;
     openingHours?: string;
+    timeSlots?: string;
+    liveStatus?: string;
+    type?: string;
+    spotType?: string;
     description?: string;
-    priceMin?: number;
-    priceMax?: number;
+    studentDiscountNote?: string;
+    groupFriendly?: boolean;
+    studyFriendly?: boolean;
     cuisine?: string;
+    avatarUrl?: string;
+    coverUrl?: string;
     photos?: string[];
     amenities?: string[];
+    bestForTags?: string[];
   }) => {
     const res = await apiClient.put<ApiResponse<OwnerRestaurant>>('/api/v1/owner/place', body);
     return res.data;
+  },
+
+  // Place Highlights (Tin nổi bật của quán)
+  getHighlights: async (placeId: string) => {
+    const res = await apiClient.get<ApiResponse<PlaceHighlight[]>>(
+      `/api/v1/restaurants/${placeId}/highlights`
+    );
+    return res.data.data || [];
+  },
+
+  createHighlight: async (
+    placeId: string,
+    body: {
+      title: string;
+      content?: string;
+      coverImageUrl?: string;
+      sortOrder?: number;
+    }
+  ) => {
+    const res = await apiClient.post<ApiResponse<PlaceHighlight>>(
+      `/api/v1/restaurants/${placeId}/highlights`,
+      body
+    );
+    return res.data.data;
+  },
+
+  deleteHighlight: async (highlightId: string) => {
+    await apiClient.delete(`/api/v1/highlights/${highlightId}`);
   },
 
   requestDeletePlace: async (reason?: string) => {

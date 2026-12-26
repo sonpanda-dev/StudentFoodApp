@@ -2,6 +2,7 @@ export interface OwnerDashboardOverview {
   placeId: string;
   placeName: string;
   address?: string;
+  avatarUrl?: string;
   coverPhotoUrl?: string;
   openNow?: boolean;
   isOpenNow?: boolean;
@@ -23,14 +24,24 @@ export interface OwnerRestaurant {
   latitude?: number;
   longitude?: number;
   phoneNumber?: string;
+  website?: string;
   priceMin?: number;
   priceMax?: number;
   avgPricePerPerson?: number;
   openingHours?: string;
+  type?: string;
+  spotType?: string;
+  landmarkHint?: string;
+  timeSlots?: string;
+  liveStatus?: string;
   categories?: string;
+  avatarUrl?: string;
+  coverUrl?: string;
   photos?: string;
   amenities?: string;
   studentDiscountNote?: string;
+  groupFriendly?: boolean;
+  studyFriendly?: boolean;
   bestForTags?: string;
   ratingAverage?: number;
   reviewCount?: number;
@@ -38,6 +49,20 @@ export interface OwnerRestaurant {
   verified?: boolean;
   description?: string;
   cuisine?: string;
+}
+
+export interface PlaceHighlight {
+  id: string;
+  highlightId?: string;
+  placeId?: string;
+  title: string;
+  content?: string;
+  coverImageUrl?: string;
+  imageUrl?: string;
+  sortOrder?: number;
+  isActive?: boolean;
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface OwnerProfile {
