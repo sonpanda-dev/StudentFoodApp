@@ -46,7 +46,6 @@ export const OwnerClaimsProfilePage: React.FC = () => {
   const [claimPhone, setClaimPhone] = useState('');
   const [claimNote, setClaimNote] = useState('');
   const [proofImages, setProofImages] = useState<string[]>([]);
-  const [proofUrlInput, setProofUrlInput] = useState('');
   const [uploading, setUploading] = useState(false);
   const [submittingClaim, setSubmittingClaim] = useState(false);
 
@@ -346,7 +345,7 @@ export const OwnerClaimsProfilePage: React.FC = () => {
                 ) : (
                   <ImagePlus className="w-3.5 h-3.5" />
                 )}
-                {uploading ? 'Đang tải...' : 'Tải ảnh chứng từ'}
+                {uploading ? 'Đang tải...' : 'Tải ảnh từ máy'}
                 <input
                   type="file"
                   accept="image/*"
@@ -356,27 +355,7 @@ export const OwnerClaimsProfilePage: React.FC = () => {
                 />
               </label>
             </div>
-            <div className="flex gap-2 max-w-lg">
-              <input
-                value={proofUrlInput}
-                onChange={(e) => setProofUrlInput(e.target.value)}
-                placeholder="Hoặc dán link ảnh chứng từ (https://...)"
-                className="flex-1 px-3.5 py-2 text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (proofUrlInput.trim()) {
-                    setProofImages((prev) => [...prev, proofUrlInput.trim()]);
-                    setProofUrlInput('');
-                  }
-                }}
-                className="px-3.5 py-2 rounded-full bg-sf-surface-variant text-sf-on-surface text-xs font-semibold"
-              >
-                Thêm
-              </button>
-            </div>
-            {proofImages.length > 0 && (
+            {proofImages.length > 0 ? (
               <div className="flex flex-wrap gap-2 pt-1">
                 {proofImages.map((url, idx) => (
                   <div key={idx} className="relative">
@@ -395,6 +374,10 @@ export const OwnerClaimsProfilePage: React.FC = () => {
                   </div>
                 ))}
               </div>
+            ) : (
+              <p className="text-[11px] text-sf-on-surface-variant">
+                Chọn ảnh giấy phép kinh doanh, bảng hiệu hoặc mặt tiền quán trực tiếp từ thiết bị của bạn.
+              </p>
             )}
           </div>
 

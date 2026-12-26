@@ -68,6 +68,7 @@ export const ownerApi = {
       title: string;
       content?: string;
       coverImageUrl?: string;
+      mediaUrl?: string;
       sortOrder?: number;
     }
   ) => {

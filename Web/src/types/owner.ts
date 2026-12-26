@@ -59,6 +59,8 @@ export interface PlaceHighlight {
   content?: string;
   coverImageUrl?: string;
   imageUrl?: string;
+  mediaUrl?: string;
+  mediaType?: 'IMAGE' | 'VIDEO' | string;
   sortOrder?: number;
   isActive?: boolean;
   createdAt?: number;

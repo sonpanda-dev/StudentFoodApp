@@ -10,19 +10,22 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Film,
   Globe,
   ImagePlus,
   Images,
-  Link2,
   Loader2,
   Megaphone,
+  Play,
   Plus,
   Save,
-  Sparkles,
   Star,
   Store,
   Trash2,
   UtensilsCrossed,
+  Video,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { ownerApi } from '../../api/ownerApi';
@@ -35,7 +38,6 @@ import {
   LoadingSpinner,
   PageHeader,
   SectionTitle,
-  StudentSwitch,
 } from '../../components/UiPrimitives';
 
 const PLACE_TYPE_OPTIONS = [
@@ -77,28 +79,20 @@ const OPENING_HOURS_PRESETS = [
   '00:00 - 23:59',
 ];
 
-const COMMON_BEST_FOR_TAGS = [
-  'Ăn sáng',
-  'Ăn trưa',
-  'Ăn tối',
-  'Ăn khuya',
-  'Tụ tập bạn bè',
-  'Học bài / Deadline',
-  'Hẹn hò',
-  'Mang về',
-  'Giá sinh viên',
+// Khớp 1-1 với từ khóa buildAmenities() trên PlaceDetail mobile
+const COMMON_AMENITIES = [
+  'Wi-Fi miễn phí',
+  'Giao hàng tận nơi',
+  'Có bãi đỗ xe',
+  'Tiền mặt',
+  'Chuyển khoản / QR',
+  'Quẹt thẻ',
+  'Sức chứa 30 khách',
+  'Sức chứa 50+ khách',
+  'Điều hòa',
 ];
 
-const COMMON_AMENITIES = [
-  'Wifi miễn phí',
-  'Điều hòa',
-  'Chỗ gửi xe miễn phí',
-  'Thanh toán QR / Chuyển khoản',
-  'Ổ cắm điện',
-  'Mang về (Take-away)',
-  'Bàn nhóm đông',
-  'Phục vụ khuya',
-];
+const MAX_VIDEO_BYTES = 30 * 1024 * 1024; // 30MB
 
 function parseStringList(raw?: string | null): string[] {
   if (!raw) return [];
@@ -121,6 +115,21 @@ function parseStringList(raw?: string | null): string[] {
 function formatVnd(amount?: number | null): string {
   if (amount == null || Number.isNaN(amount)) return '';
   return `${Math.round(amount).toLocaleString('vi-VN')}đ`;
+}
+
+function isVideoMedia(url?: string | null, mediaType?: string | null): boolean {
+  if (mediaType && mediaType.toUpperCase() === 'VIDEO') return true;
+  if (!url) return false;
+  const lower = url.toLowerCase();
+  if (lower.includes('/video/upload/')) return true;
+  const clean = lower.split('?')[0];
+  return (
+    clean.endsWith('.mp4') ||
+    clean.endsWith('.webm') ||
+    clean.endsWith('.mov') ||
+    clean.endsWith('.m4v') ||
+    clean.endsWith('.ogg')
+  );
 }
 
 export const OwnerPlacePage: React.FC = () => {
@@ -146,15 +155,11 @@ export const OwnerPlacePage: React.FC = () => {
   }>({ min: null, max: null, itemCount: 0 });
   const [claimStatus, setClaimStatus] = useState('');
 
-  // Facebook-style header media (Multi-photo Banner carousel + Centered Avatar)
+  // Facebook-style header media (Multi-photo Banner carousel + Centered Avatar — upload from device only)
   const [bannerPhotos, setBannerPhotos] = useState<string[]>([]);
   const [activeBannerIdx, setActiveBannerIdx] = useState(0);
   const [bannerHovered, setBannerHovered] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState('');
-  const [showBannerUrlInput, setShowBannerUrlInput] = useState(false);
-  const [bannerUrlDraft, setBannerUrlDraft] = useState('');
-  const [showAvatarUrlInput, setShowAvatarUrlInput] = useState(false);
-  const [avatarUrlDraft, setAvatarUrlDraft] = useState('');
 
   // Core Place Detail fields
   const [name, setName] = useState('');
@@ -175,22 +180,20 @@ export const OwnerPlacePage: React.FC = () => {
   const [timeSlots, setTimeSlots] = useState<string[]>([]);
   const [liveStatus, setLiveStatus] = useState('');
 
-  // Description, Student Note, Friendly switches, Tags & Amenities
+  // Description & Amenities (matches mobile PlaceDetail directly)
   const [description, setDescription] = useState('');
-  const [studentDiscountNote, setStudentDiscountNote] = useState('');
-  const [groupFriendly, setGroupFriendly] = useState(false);
-  const [studyFriendly, setStudyFriendly] = useState(false);
-  const [bestForTags, setBestForTags] = useState<string[]>([]);
-  const [customBestFor, setCustomBestFor] = useState('');
   const [amenities, setAmenities] = useState<string[]>([]);
   const [customAmenity, setCustomAmenity] = useState('');
 
-  // Place Highlights (Tin nổi bật của quán)
+  // Place Highlights (Tin nổi bật dạng TikTok: Video hoặc Ảnh + Caption)
   const [highlights, setHighlights] = useState<PlaceHighlight[]>([]);
   const [hlTitle, setHlTitle] = useState('');
   const [hlContent, setHlContent] = useState('');
-  const [hlImageUrl, setHlImageUrl] = useState('');
+  const [hlMediaUrl, setHlMediaUrl] = useState('');
+  const [hlMediaType, setHlMediaType] = useState<'IMAGE' | 'VIDEO' | null>(null);
+  const [hlPreviewMuted, setHlPreviewMuted] = useState(true);
   const [hlBusy, setHlBusy] = useState(false);
+  const [viewingHighlightIdx, setViewingHighlightIdx] = useState<number | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -236,10 +239,6 @@ export const OwnerPlacePage: React.FC = () => {
       setLiveStatus((place.liveStatus || '').toUpperCase());
 
       setDescription(place.description || '');
-      setStudentDiscountNote(place.studentDiscountNote || '');
-      setGroupFriendly(Boolean(place.groupFriendly));
-      setStudyFriendly(Boolean(place.studyFriendly));
-      setBestForTags(parseStringList(place.bestForTags));
       setAmenities(parseStringList(place.amenities));
 
       // Fetch menu (to auto-compute live price range) and highlights in parallel
@@ -294,12 +293,12 @@ export const OwnerPlacePage: React.FC = () => {
 
   // Auto-slide banner carousel every 4s (mirrors mobile PlaceHeroBanner)
   useEffect(() => {
-    if (bannerPhotos.length <= 1 || bannerHovered || showBannerUrlInput) return;
+    if (bannerPhotos.length <= 1 || bannerHovered) return;
     const timer = window.setInterval(() => {
       setActiveBannerIdx((prev) => (prev + 1) % bannerPhotos.length);
     }, 4000);
     return () => window.clearInterval(timer);
-  }, [bannerPhotos.length, bannerHovered, showBannerUrlInput]);
+  }, [bannerPhotos.length, bannerHovered]);
 
   useEffect(() => {
     if (bannerPhotos.length === 0) {
@@ -335,14 +334,10 @@ export const OwnerPlacePage: React.FC = () => {
         timeSlots: timeSlots.join(','),
         liveStatus,
         description: description.trim(),
-        studentDiscountNote: studentDiscountNote.trim(),
-        groupFriendly,
-        studyFriendly,
         avatarUrl: avatarUrl.trim(),
         coverUrl: cleanedBanners[0] || '',
         photos: cleanedBanners,
         amenities,
-        bestForTags,
       });
       if (res.data) {
         setLiveStatus((res.data.liveStatus || '').toUpperCase());
@@ -356,13 +351,23 @@ export const OwnerPlacePage: React.FC = () => {
     }
   };
 
-  const handleUploadImage = async (
+  const handleUploadMedia = async (
     e: React.ChangeEvent<HTMLInputElement>,
     target: 'banner' | 'avatar' | 'highlight'
   ) => {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
     const files = Array.from(fileList);
+
+    if (target === 'highlight') {
+      const f = files[0];
+      if (f.size > MAX_VIDEO_BYTES) {
+        setError('Tệp tải lên vượt quá giới hạn 30MB. Vui lòng chọn video/ảnh gọn hơn.');
+        e.target.value = '';
+        return;
+      }
+    }
+
     setUploadingTarget(target);
     setUploadProgress('');
     setError('');
@@ -381,14 +386,16 @@ export const OwnerPlacePage: React.FC = () => {
           setActiveBannerIdx(Math.max(0, next.length - uploadedUrls.length));
           return next;
         });
-        setShowBannerUrlInput(false);
       } else if (target === 'avatar') {
         const url = await ownerApi.uploadImage(files[0], 'avatars');
         setAvatarUrl(url);
-        setShowAvatarUrlInput(false);
       } else {
-        const url = await ownerApi.uploadImage(files[0], 'highlights');
-        setHlImageUrl(url);
+        const file = files[0];
+        const isVid = file.type.startsWith('video/');
+        setUploadProgress(isVid ? 'video' : 'ảnh');
+        const url = await ownerApi.uploadImage(file, 'highlights');
+        setHlMediaUrl(url);
+        setHlMediaType(isVid || isVideoMedia(url) ? 'VIDEO' : 'IMAGE');
       }
     } catch (err) {
       setError(extractErrorMessage(err));
@@ -397,20 +404,6 @@ export const OwnerPlacePage: React.FC = () => {
       setUploadProgress('');
       e.target.value = '';
     }
-  };
-
-  const addBannerUrl = (rawUrl: string) => {
-    const clean = rawUrl.trim();
-    if (!clean) return;
-    setBannerPhotos((prev) => {
-      if (prev.includes(clean)) {
-        setActiveBannerIdx(prev.indexOf(clean));
-        return prev;
-      }
-      const next = [...prev, clean];
-      setActiveBannerIdx(next.length - 1);
-      return next;
-    });
   };
 
   const removeBannerAt = (idx: number) => {
@@ -440,15 +433,12 @@ export const OwnerPlacePage: React.FC = () => {
     setActiveBannerIdx(0);
   };
 
-  const toggleItem = (list: string[], setList: React.Dispatch<React.SetStateAction<string[]>>, val: string) => {
+  const toggleItem = (
+    list: string[],
+    setList: React.Dispatch<React.SetStateAction<string[]>>,
+    val: string
+  ) => {
     setList(list.includes(val) ? list.filter((i) => i !== val) : [...list, val]);
-  };
-
-  const addCustomBestFor = () => {
-    const val = customBestFor.trim();
-    if (!val) return;
-    if (!bestForTags.includes(val)) setBestForTags((prev) => [...prev, val]);
-    setCustomBestFor('');
   };
 
   const addCustomAmenity = () => {
@@ -464,19 +454,25 @@ export const OwnerPlacePage: React.FC = () => {
       setError('Vui lòng nhập tiêu đề cho tin nổi bật.');
       return;
     }
+    if (!hlMediaUrl) {
+      setError('Vui lòng tải lên 1 ảnh hoặc video ngắn từ máy cho tin nổi bật.');
+      return;
+    }
     setHlBusy(true);
     setError('');
     try {
       const created = await ownerApi.createHighlight(placeId, {
         title: hlTitle.trim(),
         content: hlContent.trim() || undefined,
-        coverImageUrl: hlImageUrl.trim() || undefined,
+        coverImageUrl: hlMediaUrl,
+        mediaUrl: hlMediaUrl,
         sortOrder: highlights.length,
       });
       setHighlights((prev) => [created, ...prev]);
       setHlTitle('');
       setHlContent('');
-      setHlImageUrl('');
+      setHlMediaUrl('');
+      setHlMediaType(null);
       setSuccess('Đã đăng tin nổi bật mới lên trang chi tiết quán!');
     } catch (err) {
       setError(extractErrorMessage(err));
@@ -492,6 +488,7 @@ export const OwnerPlacePage: React.FC = () => {
     try {
       await ownerApi.deleteHighlight(id);
       setHighlights((prev) => prev.filter((h) => (h.id || h.highlightId) !== id));
+      setViewingHighlightIdx(null);
       setSuccess('Đã xóa tin nổi bật.');
     } catch (err) {
       setError(extractErrorMessage(err));
@@ -557,6 +554,9 @@ export const OwnerPlacePage: React.FC = () => {
         : `${formatVnd(autoPriceRange.min)} – ${formatVnd(autoPriceRange.max)}`
       : null;
 
+  const activeModalHighlight =
+    viewingHighlightIdx !== null ? highlights[viewingHighlightIdx] : null;
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -617,7 +617,9 @@ export const OwnerPlacePage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() =>
-                      setActiveBannerIdx((prev) => (prev - 1 + bannerPhotos.length) % bannerPhotos.length)
+                      setActiveBannerIdx(
+                        (prev) => (prev - 1 + bannerPhotos.length) % bannerPhotos.length
+                      )
                     }
                     className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center backdrop-blur-sm transition z-10"
                     title="Ảnh banner trước"
@@ -648,7 +650,7 @@ export const OwnerPlacePage: React.FC = () => {
                 )}
               </div>
 
-              {/* Bottom-left slide dot indicators (keeps clear of centered overlapping avatar) */}
+              {/* Bottom-left slide dot indicators */}
               {bannerPhotos.length > 1 && (
                 <div className="absolute left-3.5 bottom-3 flex items-center gap-1.5 z-10">
                   {bannerPhotos.slice(0, 10).map((_, idx) => (
@@ -672,14 +674,14 @@ export const OwnerPlacePage: React.FC = () => {
               <Images className="w-8 h-8 mb-1.5 opacity-85" />
               <p className="text-xs sm:text-sm font-bold">Chưa có ảnh banner cho quán</p>
               <p className="text-[11px] text-white/80 mt-0.5 max-w-md">
-                Bạn có thể thêm nhiều ảnh banner (mặt tiền, không gian, món đặc sắc) để trượt tự động trên trang chi tiết quán
+                Tải nhiều ảnh từ máy (mặt tiền, không gian, món đặc sắc) để trượt tự động trên trang chi tiết quán
               </p>
             </div>
           )}
 
-          {/* Banner Action Controls (Top-right so it never collides with centered avatar) */}
+          {/* Banner Action Controls — Upload from device only */}
           <div className="absolute right-3 top-3 flex flex-wrap items-center justify-end gap-1.5 z-10">
-            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/65 hover:bg-black/85 text-white text-xs font-semibold backdrop-blur-sm cursor-pointer transition">
+            <label className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/65 hover:bg-black/85 text-white text-xs font-semibold backdrop-blur-sm cursor-pointer transition">
               {uploadingTarget === 'banner' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
@@ -687,29 +689,16 @@ export const OwnerPlacePage: React.FC = () => {
               )}
               {uploadingTarget === 'banner'
                 ? `Đang tải ${uploadProgress}...`
-                : 'Thêm ảnh banner'}
+                : 'Tải ảnh banner'}
               <input
                 type="file"
                 accept="image/*"
                 multiple
                 disabled={uploadingTarget !== null}
-                onChange={(e) => handleUploadImage(e, 'banner')}
+                onChange={(e) => handleUploadMedia(e, 'banner')}
                 className="hidden"
               />
             </label>
-            <button
-              type="button"
-              onClick={() => {
-                setBannerUrlDraft('');
-                setShowBannerUrlInput((v) => !v);
-                setShowAvatarUrlInput(false);
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-black/55 hover:bg-black/75 text-white text-xs font-semibold backdrop-blur-sm transition"
-              title="Thêm ảnh banner bằng đường dẫn URL"
-            >
-              <Link2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Dán link</span>
-            </button>
             {bannerPhotos.length > 0 && (
               <button
                 type="button"
@@ -739,9 +728,9 @@ export const OwnerPlacePage: React.FC = () => {
               )}
             </div>
 
-            {/* Camera Upload Button on Avatar */}
+            {/* Camera Upload Button on Avatar — Upload from device only */}
             <label
-              title="Tải ảnh đại diện / logo quán"
+              title="Tải ảnh đại diện / logo quán từ máy"
               className="absolute right-0.5 bottom-0.5 w-9 h-9 rounded-full bg-sf-primary text-sf-on-primary border-2 border-sf-surface shadow flex items-center justify-center cursor-pointer hover:opacity-90 transition"
             >
               {uploadingTarget === 'avatar' ? (
@@ -753,26 +742,14 @@ export const OwnerPlacePage: React.FC = () => {
                 type="file"
                 accept="image/*"
                 disabled={uploadingTarget !== null}
-                onChange={(e) => handleUploadImage(e, 'avatar')}
+                onChange={(e) => handleUploadMedia(e, 'avatar')}
                 className="hidden"
               />
             </label>
           </div>
 
-          {/* Quick Avatar URL / Remove micro-actions */}
-          <div className="flex items-center justify-center gap-3 mt-2">
-            <button
-              type="button"
-              onClick={() => {
-                setAvatarUrlDraft(avatarUrl);
-                setShowAvatarUrlInput((v) => !v);
-                setShowBannerUrlInput(false);
-              }}
-              className="text-[11px] font-semibold text-sf-primary hover:underline inline-flex items-center gap-1"
-            >
-              <Link2 className="w-3 h-3" /> Dán link ảnh đại diện
-            </button>
-            {avatarUrl && (
+          {avatarUrl && (
+            <div className="mt-2">
               <button
                 type="button"
                 onClick={() => setAvatarUrl('')}
@@ -780,75 +757,11 @@ export const OwnerPlacePage: React.FC = () => {
               >
                 Gỡ ảnh đại diện
               </button>
-            )}
-          </div>
-
-          {/* Optional Inline URL Editors */}
-          {showBannerUrlInput && (
-            <div className="mt-3 max-w-lg mx-auto flex gap-2 p-2.5 rounded-2xl bg-sf-surface-variant/60 border border-sf-outline-variant">
-              <input
-                value={bannerUrlDraft}
-                onChange={(e) => setBannerUrlDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addBannerUrl(bannerUrlDraft);
-                    setBannerUrlDraft('');
-                  }
-                }}
-                placeholder="Dán đường dẫn ảnh banner muốn thêm (https://...)"
-                className="flex-1 px-3 py-1.5 text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  addBannerUrl(bannerUrlDraft);
-                  setBannerUrlDraft('');
-                }}
-                className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-sf-primary text-sf-on-primary text-xs font-bold"
-              >
-                <Plus className="w-3.5 h-3.5" /> Thêm
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowBannerUrlInput(false)}
-                className="p-1.5 text-sf-on-surface-variant"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-
-          {showAvatarUrlInput && (
-            <div className="mt-3 max-w-lg mx-auto flex gap-2 p-2.5 rounded-2xl bg-sf-surface-variant/60 border border-sf-outline-variant">
-              <input
-                value={avatarUrlDraft}
-                onChange={(e) => setAvatarUrlDraft(e.target.value)}
-                placeholder="Dán đường dẫn ảnh đại diện / logo (https://...)"
-                className="flex-1 px-3 py-1.5 text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  setAvatarUrl(avatarUrlDraft.trim());
-                  setShowAvatarUrlInput(false);
-                }}
-                className="px-3.5 py-1.5 rounded-full bg-sf-primary text-sf-on-primary text-xs font-bold"
-              >
-                Áp dụng
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowAvatarUrlInput(false)}
-                className="p-1.5 text-sf-on-surface-variant"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
           )}
 
           {/* Centered Name & Badges */}
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
             <h2 className="text-xl sm:text-2xl font-extrabold text-sf-on-surface">
               {name || 'Tên quán ăn'}
             </h2>
@@ -902,7 +815,7 @@ export const OwnerPlacePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Multi-photo Banner Filmstrip Manager (integrated directly into Header Card) */}
+        {/* Multi-photo Banner Filmstrip Manager */}
         <div className="px-5 sm:px-6 py-4 border-t border-sf-outline-variant/70 bg-sf-surface-variant/30 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -910,7 +823,7 @@ export const OwnerPlacePage: React.FC = () => {
                 Danh sách ảnh Banner quán ({bannerPhotos.length} ảnh)
               </p>
               <p className="text-[11px] text-sf-on-surface-variant">
-                Tất cả ảnh dưới đây sẽ chạy slide trên banner đầu trang Chi tiết quán. Ảnh #1 là ảnh bìa chính.
+                Tất cả ảnh dưới đây chạy slide trên banner đầu trang Chi tiết quán. Ảnh #1 là ảnh bìa chính.
               </p>
             </div>
             <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sf-primary-container text-sf-on-primary-container text-xs font-bold cursor-pointer hover:opacity-90 transition">
@@ -921,13 +834,13 @@ export const OwnerPlacePage: React.FC = () => {
               )}
               {uploadingTarget === 'banner'
                 ? `Đang tải ${uploadProgress}...`
-                : 'Chọn nhiều ảnh'}
+                : 'Chọn nhiều ảnh từ máy'}
               <input
                 type="file"
                 accept="image/*"
                 multiple
                 disabled={uploadingTarget !== null}
-                onChange={(e) => handleUploadImage(e, 'banner')}
+                onChange={(e) => handleUploadMedia(e, 'banner')}
                 className="hidden"
               />
             </label>
@@ -953,7 +866,6 @@ export const OwnerPlacePage: React.FC = () => {
                     <img src={url} alt={`Banner ${idx + 1}`} className="w-full h-full object-cover" />
                   </button>
 
-                  {/* Order badge */}
                   <span
                     className={`absolute left-2 top-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${
                       idx === 0
@@ -964,7 +876,6 @@ export const OwnerPlacePage: React.FC = () => {
                     {idx === 0 ? '#1 Bìa chính' : `#${idx + 1}`}
                   </span>
 
-                  {/* Remove button */}
                   <button
                     type="button"
                     onClick={() => removeBannerAt(idx)}
@@ -974,7 +885,6 @@ export const OwnerPlacePage: React.FC = () => {
                     <X className="w-3 h-3" />
                   </button>
 
-                  {/* Reorder & quick actions */}
                   <div className="flex items-center justify-between gap-1 p-1.5 border-t border-sf-outline-variant/60">
                     <div className="flex items-center gap-0.5">
                       <button
@@ -1028,14 +938,14 @@ export const OwnerPlacePage: React.FC = () => {
                 <Plus className="w-5 h-5" />
               )}
               <span className="text-[11px] font-bold">
-                {uploadingTarget === 'banner' ? `Đang tải ${uploadProgress}...` : 'Thêm ảnh banner'}
+                {uploadingTarget === 'banner' ? `Đang tải ${uploadProgress}...` : 'Thêm ảnh từ máy'}
               </span>
               <input
                 type="file"
                 accept="image/*"
                 multiple
                 disabled={uploadingTarget !== null}
-                onChange={(e) => handleUploadImage(e, 'banner')}
+                onChange={(e) => handleUploadMedia(e, 'banner')}
                 className="hidden"
               />
             </label>
@@ -1044,7 +954,7 @@ export const OwnerPlacePage: React.FC = () => {
       </AdminCard>
 
       {/* ================================================================ */}
-      {/* MAIN EDITABLE FORM (Full Place Detail Parity)                    */}
+      {/* MAIN EDITABLE FORM (Place Detail Parity — Clean & No Redundancy) */}
       {/* ================================================================ */}
       <form onSubmit={handleSave} className="space-y-5">
         {/* SECTION 1: Basic Info & Classification */}
@@ -1278,124 +1188,30 @@ export const OwnerPlacePage: React.FC = () => {
           </div>
         </AdminCard>
 
-        {/* SECTION 4: Description, Student Discount Note, Friendly Toggles, Best-for & Amenities */}
+        {/* SECTION 4: Giới thiệu & Tiện ích dịch vụ (1-1 với PlaceDetail mobile) */}
         <AdminCard className="p-6 space-y-5">
           <SectionTitle
-            title="Mô tả, Ưu đãi sinh viên & Tiện ích"
-            subtitle="Các thông tin này giúp sinh viên chọn quán nhanh hơn trên màn hình Chi tiết quán"
+            title="Giới thiệu quán & Tiện ích dịch vụ"
+            subtitle="Hiển thị trực tiếp trong thẻ Giới thiệu và dải Tiện ích & dịch vụ trên ứng dụng"
           />
 
-          <div className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
-                Giới thiệu quán ăn
-              </label>
-              <textarea
-                rows={3}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Giới thiệu hương vị đặc trưng, không gian quán, nguyên liệu tươi ngon..."
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
-                Ghi chú ưu đãi dành riêng cho sinh viên
-              </label>
-              <div className="relative">
-                <Sparkles className="w-4 h-4 text-sf-primary absolute left-3.5 top-3 pointer-events-none" />
-                <input
-                  value={studentDiscountNote}
-                  onChange={(e) => setStudentDiscountNote(e.target.value)}
-                  placeholder="VD: Mang thẻ sinh viên giảm 10%, miễn phí trà đá & thêm cơm..."
-                  className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-                />
-              </div>
-            </div>
-
-            {/* Group Friendly & Study Friendly switches */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-sf-surface-variant/45 border border-sf-outline-variant/70">
-                <div>
-                  <p className="text-xs font-bold text-sf-on-surface">Phù hợp đi nhóm đông</p>
-                  <p className="text-[11px] text-sf-on-surface-variant mt-0.5">
-                    Có bàn rộng cho nhóm bạn, CLB tụ tập
-                  </p>
-                </div>
-                <StudentSwitch
-                  checked={groupFriendly}
-                  onChange={() => setGroupFriendly((v) => !v)}
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-sf-surface-variant/45 border border-sf-outline-variant/70">
-                <div>
-                  <p className="text-xs font-bold text-sf-on-surface">Phù hợp học bài / Deadline</p>
-                  <p className="text-[11px] text-sf-on-surface-variant mt-0.5">
-                    Không gian yên tĩnh, có wifi & ổ điện
-                  </p>
-                </div>
-                <StudentSwitch
-                  checked={studyFriendly}
-                  onChange={() => setStudyFriendly((v) => !v)}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Best For Tags */}
-          <div className="space-y-2.5 pt-2 border-t border-sf-outline-variant/60">
-            <label className="block text-xs font-semibold text-sf-on-surface-variant">
-              Quán phù hợp nhất cho (Best For Tags)
+          <div>
+            <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
+              Giới thiệu quán ăn
             </label>
-            <div className="flex flex-wrap gap-2">
-              {Array.from(new Set([...COMMON_BEST_FOR_TAGS, ...bestForTags])).map((tag) => {
-                const selected = bestForTags.includes(tag);
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => toggleItem(bestForTags, setBestForTags, tag)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs border transition ${
-                      selected
-                        ? 'bg-sf-primary-container text-sf-on-primary-container border-sf-primary font-bold'
-                        : 'bg-sf-surface text-sf-on-surface-variant border-sf-outline-variant hover:bg-sf-surface-variant font-medium'
-                    }`}
-                  >
-                    {selected ? '✓ ' : '+ '}
-                    {tag}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex gap-2 max-w-md">
-              <input
-                value={customBestFor}
-                onChange={(e) => setCustomBestFor(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addCustomBestFor();
-                  }
-                }}
-                placeholder="Thêm nhãn phù hợp khác..."
-                className="flex-1 px-3.5 py-2 text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-              />
-              <button
-                type="button"
-                onClick={addCustomBestFor}
-                className="px-4 py-2 rounded-full bg-sf-soft border border-sf-card-border text-xs font-bold text-sf-primary hover:opacity-90"
-              >
-                Thêm
-              </button>
-            </div>
+            <textarea
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Giới thiệu hương vị đặc trưng, không gian quán, nguyên liệu tươi ngon..."
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+            />
           </div>
 
-          {/* Amenities */}
+          {/* Amenities synced with Android buildAmenities() */}
           <div className="space-y-2.5 pt-2 border-t border-sf-outline-variant/60">
             <label className="block text-xs font-semibold text-sf-on-surface-variant">
-              Tiện ích tại quán (Amenities)
+              Tiện ích & dịch vụ tại quán
             </label>
             <div className="flex flex-wrap gap-2">
               {Array.from(new Set([...COMMON_AMENITIES, ...amenities])).map((item) => {
@@ -1427,7 +1243,7 @@ export const OwnerPlacePage: React.FC = () => {
                     addCustomAmenity();
                   }
                 }}
-                placeholder="Thêm tiện ích khác..."
+                placeholder="Thêm tiện ích khác (VD: Sức chứa 80 khách)..."
                 className="flex-1 px-3.5 py-2 text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
               />
               <button
@@ -1455,133 +1271,435 @@ export const OwnerPlacePage: React.FC = () => {
       </form>
 
       {/* ================================================================ */}
-      {/* SECTION 6: PLACE HIGHLIGHTS (Tin nổi bật của quán trên Place Detail) */}
+      {/* SECTION 5: TIN NỔI BẬT DẠNG TIKTOK (Video hoặc Ảnh + Caption)    */}
       {/* ================================================================ */}
       <AdminCard className="p-6 space-y-5">
         <SectionTitle
-          title="Tin nổi bật của quán (Place Highlights)"
-          subtitle="Đăng thông báo món mới, giờ vàng, lịch nghỉ lễ... hiển thị nổi bật trên màn hình Chi tiết quán"
+          title="Tin nổi bật của quán (Ảnh & Video ngắn)"
+          subtitle="Đăng video ngắn hoặc ảnh dọc kèm mô tả giống TikTok để giới thiệu món mới, không gian, review thực tế"
         />
 
-        {/* Create new highlight inline panel */}
-        <div className="p-4 rounded-2xl bg-sf-surface-variant/45 border border-sf-outline-variant/80 space-y-3">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1">
-                Tiêu đề tin nổi bật *
-              </label>
-              <input
-                value={hlTitle}
-                onChange={(e) => setHlTitle(e.target.value)}
-                placeholder="VD: Ra mắt Combo Trưa Sinh Viên chỉ 29K!"
-                className="w-full px-3.5 py-2 text-xs rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1">
-                Ảnh minh họa (tùy chọn)
-              </label>
-              <div className="flex gap-2">
-                <input
-                  value={hlImageUrl}
-                  onChange={(e) => setHlImageUrl(e.target.value)}
-                  placeholder="URL ảnh hoặc bấm tải lên..."
-                  className="flex-1 px-3 py-2 text-xs rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-                />
-                <label className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-sf-soft border border-sf-card-border text-sf-primary text-xs font-bold cursor-pointer shrink-0 hover:opacity-90">
-                  {uploadingTarget === 'highlight' ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <ImagePlus className="w-3.5 h-3.5" />
-                  )}
-                  Tải ảnh
-                  <input
-                    type="file"
-                    accept="image/*"
-                    disabled={uploadingTarget !== null}
-                    onChange={(e) => handleUploadImage(e, 'highlight')}
-                    className="hidden"
-                  />
-                </label>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1">
-              Nội dung chi tiết
-            </label>
-            <textarea
-              rows={2}
-              value={hlContent}
-              onChange={(e) => setHlContent(e.target.value)}
-              placeholder="Mô tả chi tiết chương trình, món mới hoặc thông báo tới khách hàng..."
-              className="w-full px-3.5 py-2 text-xs rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-            />
-          </div>
-
-          <div className="flex justify-end">
-            <button
-              type="button"
-              disabled={hlBusy || !hlTitle.trim()}
-              onClick={handleAddHighlight}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sf-primary text-sf-on-primary text-xs font-bold disabled:opacity-50 hover:opacity-90 transition"
-            >
-              {hlBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Megaphone className="w-3.5 h-3.5" />}
-              Đăng tin nổi bật
-            </button>
-          </div>
-        </div>
-
-        {/* Highlights list */}
-        {highlights.length === 0 ? (
-          <p className="text-xs text-sf-on-surface-variant text-center py-4">
-            Chưa có tin nổi bật nào. Hãy đăng thông báo đầu tiên để thu hút sinh viên!
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {highlights.map((hl) => {
-              const hid = hl.id || hl.highlightId || '';
-              const img = hl.coverImageUrl || hl.imageUrl;
-              return (
-                <div
-                  key={hid}
-                  className="flex gap-3 p-3.5 rounded-2xl border border-sf-outline-variant bg-sf-surface items-start"
-                >
-                  {img ? (
-                    <img
-                      src={img}
-                      alt={hl.title}
-                      className="w-16 h-16 rounded-xl object-cover shrink-0 border border-sf-outline-variant/60"
+        {/* TikTok-style Highlight Creator */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-sf-surface-variant/40 border border-sf-outline-variant/80">
+          <div className="flex flex-col md:flex-row gap-5 items-start">
+            {/* Left: Vertical 9:16 Media Uploader & Live TikTok Preview */}
+            <div className="w-full sm:w-52 shrink-0 mx-auto md:mx-0">
+              {hlMediaUrl ? (
+                <div className="relative aspect-[9/16] rounded-2xl overflow-hidden bg-black border border-sf-outline-variant shadow-sm">
+                  {hlMediaType === 'VIDEO' || isVideoMedia(hlMediaUrl) ? (
+                    <video
+                      src={hlMediaUrl}
+                      autoPlay
+                      loop
+                      muted={hlPreviewMuted}
+                      playsInline
+                      className="w-full h-full object-cover"
                     />
                   ) : (
-                    <div className="w-12 h-12 rounded-xl bg-sf-soft text-sf-primary flex items-center justify-center shrink-0">
-                      <Megaphone className="w-5 h-5" />
-                    </div>
+                    <img
+                      src={hlMediaUrl}
+                      alt="Xem trước tin nổi bật"
+                      className="w-full h-full object-cover"
+                    />
                   )}
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-sf-on-surface line-clamp-1">{hl.title}</p>
-                    {hl.content && (
-                      <p className="text-[11px] text-sf-on-surface-variant mt-1 line-clamp-2">
-                        {hl.content}
+
+                  {/* Top overlay controls */}
+                  <div className="absolute inset-x-2 top-2 flex items-center justify-between gap-1 z-10">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/65 text-white text-[10px] font-bold backdrop-blur-sm">
+                      {hlMediaType === 'VIDEO' || isVideoMedia(hlMediaUrl) ? (
+                        <>
+                          <Video className="w-3 h-3" /> VIDEO
+                        </>
+                      ) : (
+                        <>
+                          <Images className="w-3 h-3" /> ẢNH
+                        </>
+                      )}
+                    </span>
+
+                    <div className="flex items-center gap-1">
+                      {(hlMediaType === 'VIDEO' || isVideoMedia(hlMediaUrl)) && (
+                        <button
+                          type="button"
+                          onClick={() => setHlPreviewMuted((m) => !m)}
+                          className="p-1.5 rounded-full bg-black/65 text-white hover:bg-black/85 backdrop-blur-sm"
+                          title={hlPreviewMuted ? 'Bật tiếng' : 'Tắt tiếng'}
+                        >
+                          {hlPreviewMuted ? (
+                            <VolumeX className="w-3.5 h-3.5" />
+                          ) : (
+                            <Volume2 className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHlMediaUrl('');
+                          setHlMediaType(null);
+                        }}
+                        className="p-1.5 rounded-full bg-black/65 text-white hover:bg-rose-600 backdrop-blur-sm transition"
+                        title="Xóa media"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* TikTok-style bottom caption preview */}
+                  <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/85 via-black/45 to-transparent text-white pointer-events-none">
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <div className="w-5 h-5 rounded-full overflow-hidden bg-white/20 shrink-0 border border-white/60 flex items-center justify-center">
+                        {avatarUrl ? (
+                          <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          <Store className="w-3 h-3 text-white" />
+                        )}
+                      </div>
+                      <span className="text-[10px] font-bold truncate opacity-95">
+                        {name || 'Quán của bạn'}
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold leading-snug line-clamp-2">
+                      {hlTitle.trim() || 'Tiêu đề tin nổi bật...'}
+                    </p>
+                    {hlContent.trim() && (
+                      <p className="text-[10px] text-white/85 mt-0.5 line-clamp-2">
+                        {hlContent.trim()}
                       </p>
                     )}
                   </div>
+                </div>
+              ) : (
+                <label className="flex flex-col items-center justify-center gap-2.5 aspect-[9/16] rounded-2xl border-2 border-dashed border-sf-outline-variant hover:border-sf-primary bg-sf-surface/80 hover:bg-sf-soft/40 cursor-pointer transition p-4 text-center">
+                  {uploadingTarget === 'highlight' ? (
+                    <>
+                      <Loader2 className="w-7 h-7 animate-spin text-sf-primary" />
+                      <span className="text-xs font-bold text-sf-primary">
+                        Đang tải {uploadProgress || 'media'} lên...
+                      </span>
+                      <span className="text-[10px] text-sf-on-surface-variant">
+                        Video có thể mất vài giây để xử lý
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <div className="w-12 h-12 rounded-2xl bg-sf-primary-container text-sf-primary flex items-center justify-center">
+                        <Film className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold text-sf-on-surface">
+                          Tải Video hoặc Ảnh
+                        </p>
+                        <p className="text-[10px] text-sf-on-surface-variant mt-1 leading-relaxed">
+                          Khuyên dùng khung dọc 9:16 giống TikTok. Hỗ trợ MP4, WebM, MOV, JPG, PNG (≤ 30MB).
+                        </p>
+                      </div>
+                    </>
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*,video/mp4,video/webm,video/quicktime"
+                    disabled={uploadingTarget !== null}
+                    onChange={(e) => handleUploadMedia(e, 'highlight')}
+                    className="hidden"
+                  />
+                </label>
+              )}
+
+              {hlMediaUrl && (
+                <label className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-sf-surface border border-sf-outline-variant hover:border-sf-primary text-[11px] font-bold text-sf-on-surface cursor-pointer transition">
+                  <ImagePlus className="w-3.5 h-3.5 text-sf-primary" />
+                  Đổi video / ảnh khác
+                  <input
+                    type="file"
+                    accept="image/*,video/mp4,video/webm,video/quicktime"
+                    disabled={uploadingTarget !== null}
+                    onChange={(e) => handleUploadMedia(e, 'highlight')}
+                    className="hidden"
+                  />
+                </label>
+              )}
+            </div>
+
+            {/* Right: Title & TikTok Caption Inputs */}
+            <div className="flex-1 w-full space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
+                  Tiêu đề tin nổi bật *
+                </label>
+                <input
+                  value={hlTitle}
+                  onChange={(e) => setHlTitle(e.target.value)}
+                  placeholder="VD: Cận cảnh tô Bún Bò Full Topping chỉ 35K cho sinh viên!"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
+                  Mô tả / Caption kèm theo
+                </label>
+                <textarea
+                  rows={5}
+                  value={hlContent}
+                  onChange={(e) => setHlContent(e.target.value)}
+                  placeholder="Viết caption thu hút giống TikTok: mô tả món mới, khung giờ vàng, địa chỉ dễ tìm, hashtag #sfood #sinhvien..."
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <p className="text-[11px] text-sf-on-surface-variant">
+                  Mẹo: Quay video dọc 10–20 giây cảnh chế biến món ăn hoặc không gian quán sẽ thu hút sinh viên bấm xem nhiều nhất.
+                </p>
+                <button
+                  type="button"
+                  disabled={hlBusy || uploadingTarget !== null || !hlTitle.trim() || !hlMediaUrl}
+                  onClick={handleAddHighlight}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full sf-gradient-btn text-white text-xs font-bold disabled:opacity-50 transition shrink-0"
+                >
+                  {hlBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Megaphone className="w-3.5 h-3.5" />
+                  )}
+                  Đăng tin nổi bật
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* TikTok-style 9:16 Highlights Feed Grid */}
+        {highlights.length === 0 ? (
+          <p className="text-xs text-sf-on-surface-variant text-center py-6">
+            Chưa có tin nổi bật nào. Hãy tải lên video hoặc ảnh đầu tiên để thu hút sinh viên!
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
+            {highlights.map((hl, idx) => {
+              const hid = hl.id || hl.highlightId || String(idx);
+              const mediaUrl = hl.mediaUrl || hl.coverImageUrl || hl.imageUrl || '';
+              const isVid = isVideoMedia(mediaUrl, hl.mediaType);
+
+              return (
+                <div
+                  key={hid}
+                  className="relative group aspect-[9/16] rounded-2xl overflow-hidden bg-black border border-sf-outline-variant cursor-pointer shadow-sm"
+                  onClick={() => setViewingHighlightIdx(idx)}
+                >
+                  {mediaUrl ? (
+                    isVid ? (
+                      <video
+                        src={mediaUrl}
+                        muted
+                        loop
+                        playsInline
+                        preload="metadata"
+                        onMouseEnter={(e) => {
+                          e.currentTarget.play().catch(() => {});
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.pause();
+                          e.currentTarget.currentTime = 0;
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <img
+                        src={mediaUrl}
+                        alt={hl.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    )
+                  ) : (
+                    <div className="w-full h-full sf-hero-gradient flex items-center justify-center">
+                      <Megaphone className="w-8 h-8 text-white/75" />
+                    </div>
+                  )}
+
+                  {/* Top-left media type badge */}
+                  <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] font-bold backdrop-blur-sm">
+                    {isVid ? (
+                      <>
+                        <Video className="w-3 h-3" /> Video
+                      </>
+                    ) : (
+                      <>
+                        <Images className="w-3 h-3" /> Ảnh
+                      </>
+                    )}
+                  </span>
+
+                  {/* Top-right Delete button */}
                   <button
                     type="button"
                     disabled={hlBusy}
-                    onClick={() => handleDeleteHighlight(hid)}
-                    className="p-1.5 rounded-full text-sf-on-surface-variant hover:text-rose-600 hover:bg-rose-500/10 transition shrink-0"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteHighlight(hid);
+                    }}
+                    className="absolute right-2.5 top-2.5 p-1.5 rounded-full bg-black/60 text-white hover:bg-rose-600 backdrop-blur-sm transition z-10"
                     title="Xóa tin nổi bật"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
+
+                  {/* Center Play overlay for Video */}
+                  {isVid && (
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <div className="w-11 h-11 rounded-full bg-black/50 text-white flex items-center justify-center backdrop-blur-sm border border-white/30 group-hover:scale-110 transition">
+                        <Play className="w-5 h-5 fill-white ml-0.5" />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TikTok-style Bottom Caption Overlay */}
+                  <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/90 via-black/50 to-transparent text-white">
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <div className="w-5 h-5 rounded-full overflow-hidden bg-white/20 shrink-0 border border-white/60 flex items-center justify-center">
+                        {avatarUrl ? (
+                          <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          <Store className="w-3 h-3 text-white" />
+                        )}
+                      </div>
+                      <span className="text-[10px] font-semibold truncate text-white/90">
+                        {name}
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold leading-snug line-clamp-2">{hl.title}</p>
+                    {hl.content && (
+                      <p className="text-[10px] text-white/80 mt-0.5 line-clamp-2">{hl.content}</p>
+                    )}
+                  </div>
                 </div>
               );
             })}
           </div>
         )}
       </AdminCard>
+
+      {/* ================================================================ */}
+      {/* TIKTOK-STYLE FULLSCREEN REEL VIEWER MODAL                        */}
+      {/* ================================================================ */}
+      {activeModalHighlight && viewingHighlightIdx !== null && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setViewingHighlightIdx(null)}
+        >
+          <div
+            className="relative w-full max-w-[390px] aspect-[9/16] max-h-[90vh] rounded-3xl overflow-hidden bg-black border border-white/15 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {(() => {
+              const mUrl =
+                activeModalHighlight.mediaUrl ||
+                activeModalHighlight.coverImageUrl ||
+                activeModalHighlight.imageUrl ||
+                '';
+              const isVid = isVideoMedia(mUrl, activeModalHighlight.mediaType);
+              return mUrl ? (
+                isVid ? (
+                  <video
+                    key={mUrl}
+                    src={mUrl}
+                    controls
+                    autoPlay
+                    loop
+                    playsInline
+                    className="w-full h-full object-contain bg-black"
+                  />
+                ) : (
+                  <img
+                    src={mUrl}
+                    alt={activeModalHighlight.title}
+                    className="w-full h-full object-cover"
+                  />
+                )
+              ) : (
+                <div className="w-full h-full sf-hero-gradient flex items-center justify-center">
+                  <Megaphone className="w-12 h-12 text-white/80" />
+                </div>
+              );
+            })()}
+
+            {/* Top Header Bar */}
+            <div className="absolute inset-x-0 top-0 p-3.5 flex items-center justify-between bg-gradient-to-b from-black/75 to-transparent">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 rounded-full overflow-hidden border border-white/70 bg-white/20 shrink-0 flex items-center justify-center">
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    <Store className="w-4 h-4 text-white" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-white truncate">{name}</p>
+                  <p className="text-[10px] text-white/75">
+                    Tin nổi bật {viewingHighlightIdx + 1} / {highlights.length}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingHighlightIdx(null)}
+                className="p-2 rounded-full bg-black/60 hover:bg-black/85 text-white transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Prev / Next arrows between highlights */}
+            {highlights.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setViewingHighlightIdx(
+                      (viewingHighlightIdx - 1 + highlights.length) % highlights.length
+                    )
+                  }
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-sm transition"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setViewingHighlightIdx((viewingHighlightIdx + 1) % highlights.length)
+                  }
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-sm transition"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
+
+            {/* Bottom Caption Overlay (leaves room above native video controls if video) */}
+            <div
+              className={`absolute inset-x-0 px-4 pt-10 pb-4 bg-gradient-to-t from-black/90 via-black/55 to-transparent text-white pointer-events-none ${
+                isVideoMedia(
+                  activeModalHighlight.mediaUrl ||
+                    activeModalHighlight.coverImageUrl ||
+                    activeModalHighlight.imageUrl,
+                  activeModalHighlight.mediaType
+                )
+                  ? 'bottom-12'
+                  : 'bottom-0'
+              }`}
+            >
+              <h3 className="text-sm font-extrabold leading-snug">{activeModalHighlight.title}</h3>
+              {activeModalHighlight.content && (
+                <p className="text-xs text-white/90 mt-1.5 whitespace-pre-line max-h-28 overflow-y-auto pointer-events-auto">
+                  {activeModalHighlight.content}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ================================================================ */}
       {/* DANGER ZONE                                                      */}

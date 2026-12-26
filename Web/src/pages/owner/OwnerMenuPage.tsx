@@ -572,17 +572,17 @@ export const OwnerMenuPage: React.FC = () => {
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1">
+                <div className="flex items-center justify-between mb-1.5">
                   <label className="text-xs font-semibold text-sf-on-surface-variant">
                     Hình ảnh món ăn
                   </label>
-                  <label className="inline-flex items-center gap-1 text-xs font-bold text-sf-primary cursor-pointer hover:underline">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sf-primary-container text-sf-on-primary-container text-xs font-bold cursor-pointer hover:opacity-90 transition">
                     {uploading ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
                       <ImagePlus className="w-3.5 h-3.5" />
                     )}
-                    {uploading ? 'Đang tải...' : 'Tải ảnh từ máy'}
+                    {uploading ? 'Đang tải...' : form.imageUrl ? 'Đổi ảnh từ máy' : 'Tải ảnh từ máy'}
                     <input
                       type="file"
                       accept="image/*"
@@ -592,18 +592,34 @@ export const OwnerMenuPage: React.FC = () => {
                     />
                   </label>
                 </div>
-                <input
-                  value={form.imageUrl}
-                  onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))}
-                  placeholder="https://..."
-                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-                />
-                {form.imageUrl && (
-                  <img
-                    src={form.imageUrl}
-                    alt=""
-                    className="mt-2 w-24 h-24 rounded-xl object-cover border border-sf-outline-variant"
-                  />
+                {form.imageUrl ? (
+                  <div className="relative inline-block">
+                    <img
+                      src={form.imageUrl}
+                      alt="Ảnh món ăn"
+                      className="w-28 h-28 rounded-2xl object-cover border border-sf-outline-variant"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, imageUrl: '' }))}
+                      className="absolute -top-2 -right-2 p-1 rounded-full bg-rose-600 text-white shadow hover:opacity-90"
+                      title="Gỡ ảnh món"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <label className="flex flex-col items-center justify-center gap-1.5 py-5 px-4 rounded-2xl border-2 border-dashed border-sf-outline-variant hover:border-sf-primary bg-sf-surface-variant/30 text-sf-on-surface-variant hover:text-sf-primary cursor-pointer transition">
+                    <ImagePlus className="w-5 h-5" />
+                    <span className="text-xs font-semibold">Chọn ảnh món ăn từ máy</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploading}
+                      onChange={handleUploadItemImage}
+                      className="hidden"
+                    />
+                  </label>
                 )}
               </div>
 
