@@ -168,9 +168,9 @@ export const OwnerDashboardPage: React.FC = () => {
         )}
         <div className="relative z-10 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
-            {overview.avatarUrl || overview.coverPhotoUrl ? (
+            {overview.avatarUrl ? (
               <img
-                src={overview.avatarUrl || overview.coverPhotoUrl}
+                src={overview.avatarUrl}
                 alt={overview.placeName}
                 className="w-16 h-16 rounded-full object-cover border-2 border-white/80 shadow shrink-0 bg-white/15"
               />

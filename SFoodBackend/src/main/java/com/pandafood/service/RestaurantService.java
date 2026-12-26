@@ -185,13 +185,10 @@ public class RestaurantService {
             );
         }
 
-        // Lấy danh sách ảnh (ưu tiên coverUrl / avatarUrl đứng đầu nếu có)
+        // Lấy danh sách ảnh banner (tách biệt hoàn toàn với avatarUrl của quán)
         List<String> photosList = new ArrayList<>();
         if (StringUtils.hasText(restaurant.getCoverUrl())) {
             photosList.add(restaurant.getCoverUrl().trim());
-        }
-        if (StringUtils.hasText(restaurant.getAvatarUrl()) && !photosList.contains(restaurant.getAvatarUrl().trim())) {
-            photosList.add(restaurant.getAvatarUrl().trim());
         }
         for (String photo : parseJsonArray(restaurant.getPhotos())) {
             if (StringUtils.hasText(photo) && !photosList.contains(photo.trim())) {
@@ -1640,9 +1637,7 @@ public class RestaurantService {
         List<String> photos = parseJsonArray(r.getPhotos());
         String cover = StringUtils.hasText(r.getCoverUrl())
                 ? r.getCoverUrl().trim()
-                : StringUtils.hasText(r.getAvatarUrl())
-                        ? r.getAvatarUrl().trim()
-                        : ((photos != null && !photos.isEmpty()) ? photos.get(0) : null);
+                : ((photos != null && !photos.isEmpty()) ? photos.get(0) : null);
 
         return RestaurantSummaryResponse.builder()
                 .placeId(r.getPlaceId())

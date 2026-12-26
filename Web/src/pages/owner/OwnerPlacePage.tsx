@@ -815,8 +815,22 @@ export const OwnerPlacePage: React.FC = () => {
             </label>
           </div>
 
-          {avatarUrl && (
-            <div className="mt-2">
+          <div className="mt-2 flex items-center justify-center gap-3">
+            <label className="text-[11px] font-semibold text-sf-primary hover:underline cursor-pointer">
+              {uploadingTarget === 'avatar'
+                ? 'Đang tải ảnh đại diện...'
+                : avatarUrl
+                ? 'Đổi ảnh đại diện'
+                : 'Tải ảnh đại diện riêng'}
+              <input
+                type="file"
+                accept="image/*"
+                disabled={uploadingTarget !== null}
+                onChange={(e) => handleUploadMedia(e, 'avatar')}
+                className="hidden"
+              />
+            </label>
+            {avatarUrl && (
               <button
                 type="button"
                 onClick={() => setAvatarUrl('')}
@@ -824,8 +838,8 @@ export const OwnerPlacePage: React.FC = () => {
               >
                 Gỡ ảnh đại diện
               </button>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* Centered Identity Block: Tên quán căn đúng giữa trục Avatar, badge Đã xác minh đặt gọn bên phải không kéo lệch tên */}
           <div className="mt-3 px-2 sm:px-28">
@@ -1057,19 +1071,14 @@ export const OwnerPlacePage: React.FC = () => {
                         type="button"
                         onClick={() => setBannerAsPrimary(idx)}
                         className="px-2 py-0.5 rounded-lg bg-sf-surface-variant hover:bg-sf-primary-container hover:text-sf-primary text-[10px] font-bold text-sf-on-surface-variant transition"
-                        title="Đưa lên đầu làm ảnh bìa chính"
+                        title="Đưa lên đầu làm ảnh banner chính"
                       >
                         Đặt #1
                       </button>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => setAvatarUrl(url)}
-                        className="px-2 py-0.5 rounded-lg bg-sf-surface-variant hover:bg-sf-primary-container hover:text-sf-primary text-[10px] font-bold text-sf-on-surface-variant transition"
-                        title="Dùng ảnh này làm ảnh đại diện"
-                      >
-                        Làm avatar
-                      </button>
+                      <span className="px-2 py-0.5 rounded-lg bg-sf-soft text-[10px] font-bold text-sf-primary">
+                        Bìa chính
+                      </span>
                     )}
                   </div>
                 </div>

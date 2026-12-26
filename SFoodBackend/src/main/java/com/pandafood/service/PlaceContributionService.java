@@ -169,10 +169,6 @@ public class PlaceContributionService {
                             restaurant.setCoverUrl(newUrl);
                             modified = true;
                         }
-                        if (restaurant.getAvatarUrl() == null || restaurant.getAvatarUrl().isBlank()) {
-                            restaurant.setAvatarUrl(newUrl);
-                            modified = true;
-                        }
                     }
                     if (modified) {
                         restaurantRepository.save(restaurant);
