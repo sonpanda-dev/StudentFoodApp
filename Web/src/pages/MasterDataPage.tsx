@@ -188,26 +188,28 @@ export const MasterDataPage: React.FC = () => {
                   : tab === 'categories'
                   ? 'Emoji / Icon'
                   : tab === 'universities'
-                  ? 'Tên viết tắt (VD: UTC)'
+                  ? 'Tên viết tắt (VD: UTC) *'
                   : 'Nhóm nhãn'}
               </label>
               <input
+                required={tab === 'universities'}
                 value={extra1}
                 onChange={(e) => setExtra1(e.target.value)}
                 className="w-full px-3.5 py-2 text-xs rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-                placeholder="Tùy chọn..."
+                placeholder={tab === 'universities' ? 'Bắt buộc (VD: UTC)' : 'Tùy chọn...'}
               />
             </div>
             {(tab === 'banners' || tab === 'universities') && (
               <div>
                 <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1">
-                  {tab === 'banners' ? 'URL ảnh banner' : 'Địa chỉ trường'}
+                  {tab === 'banners' ? 'URL ảnh banner *' : 'Địa chỉ trường'}
                 </label>
                 <input
+                  required={tab === 'banners'}
                   value={extra2}
                   onChange={(e) => setExtra2(e.target.value)}
                   className="w-full px-3.5 py-2 text-xs rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-                  placeholder="https://... hoặc địa chỉ"
+                  placeholder={tab === 'banners' ? 'https://... (bắt buộc)' : 'Địa chỉ...'}
                 />
               </div>
             )}

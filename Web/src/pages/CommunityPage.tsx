@@ -53,10 +53,12 @@ export const CommunityPage: React.FC = () => {
 
   const toggleStatus = async (post: GenericRecord) => {
     const id = String(post.postId || post.id);
-    const cur = String(post.status || 'PUBLISHED').toUpperCase();
-    const next = cur === 'HIDDEN' ? 'PUBLISHED' : 'HIDDEN';
+    const isHidden =
+      post.isActive === false ||
+      post.active === false ||
+      String(post.status || '').toUpperCase() === 'HIDDEN';
     try {
-      await adminApi.updateCommunityPostStatus(id, next);
+      await adminApi.updateCommunityPostStatus(id, isHidden);
       await load();
     } catch (err) {
       alert(extractErrorMessage(err));

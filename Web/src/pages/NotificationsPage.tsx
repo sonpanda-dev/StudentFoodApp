@@ -23,9 +23,10 @@ export const NotificationsPage: React.FC = () => {
   const [error, setError] = useState('');
 
   const [title, setTitle] = useState('');
-  const [message, setMessage] = useState('');
+  const [content, setContent] = useState('');
   const [targetRole, setTargetRole] = useState('ALL');
   const [sending, setSending] = useState(false);
+  const [successMsg, setSuccessMsg] = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -49,21 +50,27 @@ export const NotificationsPage: React.FC = () => {
 
   const handleBroadcast = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !message.trim()) return;
+    if (!title.trim() || !content.trim()) return;
     setSending(true);
+    setError('');
+    setSuccessMsg('');
     try {
-      await adminApi.broadcastNotification({
+      const res = await adminApi.broadcastNotification({
         title: title.trim(),
-        message: message.trim(),
-        type: 'SYSTEM',
-        targetRole: targetRole === 'ALL' ? undefined : targetRole,
+        content: content.trim(),
+        targetRole,
       });
+      const sentCount = res.data?.sentCount;
       setTitle('');
-      setMessage('');
+      setContent('');
       await load();
-      alert('Đã phát thông báo hệ thống thành công!');
+      setSuccessMsg(
+        sentCount != null
+          ? `Đã phát thông báo thành công tới ${sentCount} người dùng!`
+          : 'Đã phát thông báo hệ thống thành công!'
+      );
     } catch (err) {
-      alert(extractErrorMessage(err));
+      setError(extractErrorMessage(err));
     } finally {
       setSending(false);
     }
@@ -125,12 +132,23 @@ export const NotificationsPage: React.FC = () => {
             <textarea
               required
               rows={3}
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
               placeholder="Nhập nội dung thông báo gửi tới người dùng..."
               className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
             />
           </div>
+          {successMsg && (
+            <div
+              className="rounded-xl px-4 py-2.5 text-xs font-semibold"
+              style={{
+                backgroundColor: 'var(--sf-status-open-container)',
+                color: 'var(--sf-status-open)',
+              }}
+            >
+              {successMsg}
+            </div>
+          )}
           <div className="flex justify-end">
             <button
               type="submit"

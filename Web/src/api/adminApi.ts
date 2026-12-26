@@ -224,10 +224,10 @@ export const adminApi = {
     return res.data.data;
   },
 
-  updateReviewStatus: async (reviewId: string, status: string) => {
+  updateReviewStatus: async (reviewId: string, active: boolean, reason?: string) => {
     const res = await apiClient.put<ApiResponse<GenericRecord>>(
       `/api/v1/admin/reviews/${reviewId}/status`,
-      { status }
+      { active, reason }
     );
     return res.data;
   },
@@ -252,10 +252,10 @@ export const adminApi = {
     return res.data.data;
   },
 
-  updateCommunityPostStatus: async (postId: string, status: string) => {
+  updateCommunityPostStatus: async (postId: string, active: boolean, reason?: string) => {
     const res = await apiClient.put<ApiResponse<GenericRecord>>(
       `/api/v1/admin/community/posts/${postId}/status`,
-      { status }
+      { active, reason }
     );
     return res.data;
   },
@@ -361,11 +361,11 @@ export const adminApi = {
   },
   broadcastNotification: async (body: {
     title: string;
-    message: string;
-    type?: string;
+    content: string;
     targetRole?: string;
+    userId?: string;
   }) => {
-    const res = await apiClient.post<ApiResponse<GenericRecord>>(
+    const res = await apiClient.post<ApiResponse<{ sentCount?: number }>>(
       '/api/v1/admin/notifications/broadcast',
       body
     );

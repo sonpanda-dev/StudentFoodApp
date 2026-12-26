@@ -47,10 +47,12 @@ export const ReviewsPage: React.FC = () => {
 
   const toggleStatus = async (r: GenericRecord) => {
     const id = String(r.reviewId || r.id);
-    const cur = String(r.status || 'VISIBLE').toUpperCase();
-    const next = cur === 'HIDDEN' ? 'VISIBLE' : 'HIDDEN';
+    const isHidden =
+      r.isActive === false ||
+      r.active === false ||
+      String(r.status || '').toUpperCase() === 'HIDDEN';
     try {
-      await adminApi.updateReviewStatus(id, next);
+      await adminApi.updateReviewStatus(id, isHidden);
       await load();
     } catch (err) {
       alert(extractErrorMessage(err));
@@ -118,7 +120,7 @@ export const ReviewsPage: React.FC = () => {
           className="px-3.5 py-2 rounded-full bg-sf-surface border border-sf-outline-variant text-xs font-semibold text-sf-on-surface"
         >
           <option value="ALL">Mọi trạng thái</option>
-          <option value="VISIBLE">Đang hiển thị</option>
+          <option value="ACTIVE">Đang hiển thị</option>
           <option value="HIDDEN">Đã ẩn</option>
         </select>
       </div>
