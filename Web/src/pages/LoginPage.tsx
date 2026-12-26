@@ -21,7 +21,7 @@ import { adminApi } from '../api/adminApi';
 import { StudentBrandLogo, StudentBrandSwoosh } from '../components/BrandLogo';
 
 export const LoginPage: React.FC = () => {
-  const { login, isAuthenticated } = useAuth();
+  const { login, isAuthenticated, isAdmin, isOwner } = useAuth();
   const { preset, isDark, toggleDark, openPicker } = useTheme();
   const navigate = useNavigate();
 
@@ -33,9 +33,11 @@ export const LoginPage: React.FC = () => {
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/', { replace: true });
+      if (isAdmin) navigate('/', { replace: true });
+      else if (isOwner) navigate('/owner', { replace: true });
+      else navigate('/owner/claims', { replace: true });
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, isAdmin, isOwner, navigate]);
 
   // Đánh thức ngầm server Render trong khi người dùng nhập thông tin
   useEffect(() => {
@@ -47,8 +49,11 @@ export const LoginPage: React.FC = () => {
     setError('');
     setSubmitting(true);
     try {
-      await login(email.trim(), password);
-      navigate('/', { replace: true });
+      const loggedIn = await login(email.trim(), password);
+      const role = (loggedIn.role || '').toUpperCase();
+      if (role === 'ADMIN') navigate('/', { replace: true });
+      else if (role === 'OWNER') navigate('/owner', { replace: true });
+      else navigate('/owner/claims', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Đăng nhập thất bại.');
     } finally {
@@ -107,7 +112,7 @@ export const LoginPage: React.FC = () => {
             <StudentBrandLogo size="xl" />
             <StudentBrandSwoosh width={114} className="mt-1.5" />
             <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sf-primary-container text-sf-on-primary-container text-[11px] font-bold">
-              Cổng Quản Trị Hệ Thống
+              Cổng Quản Trị & Chủ Quán
             </div>
           </div>
 
@@ -127,7 +132,7 @@ export const LoginPage: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5 ml-1">
-                Email quản trị viên
+                Email tài khoản
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-sf-primary absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -136,7 +141,7 @@ export const LoginPage: React.FC = () => {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@sfood.vn"
+                  placeholder="owner@sfood.vn hoặc admin@sfood.vn"
                   className="w-full pl-10 pr-4 py-3 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface placeholder:text-sf-on-surface-variant/60 focus:outline-none focus:border-sf-primary focus:ring-2 focus:ring-sf-primary/20 transition"
                 />
               </div>
@@ -189,8 +194,8 @@ export const LoginPage: React.FC = () => {
         </div>
 
         <p className="text-center text-xs text-sf-on-surface-variant mt-5">
-          Chỉ tài khoản có quyền <span className="font-bold text-sf-primary">ADMIN</span> mới có thể
-          truy cập cổng quản trị.
+          Hệ thống tự động mở <span className="font-bold text-sf-primary">Cổng Admin</span> hoặc{' '}
+          <span className="font-bold text-sf-primary">Cổng Chủ quán</span> theo quyền tài khoản.
         </p>
       </div>
     </div>

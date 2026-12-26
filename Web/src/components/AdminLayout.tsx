@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   BadgePercent,
   BellRing,
@@ -142,6 +142,16 @@ export const AdminLayout: React.FC = () => {
             </div>
           </div>
         ))}
+
+        <div className="pt-2 border-t border-sf-outline-variant/60">
+          <Link
+            to="/owner"
+            className="flex items-center gap-3 px-3.5 py-2.5 rounded-full text-[13px] font-semibold text-sf-primary hover:bg-sf-soft transition"
+          >
+            <Store className="w-[18px] h-[18px] shrink-0" />
+            <span>Mở Cổng Chủ quán</span>
+          </Link>
+        </div>
       </nav>
 
       {/* Bottom profile card matching mobile Profile card */}

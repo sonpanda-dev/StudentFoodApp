@@ -1,0 +1,260 @@
+import React, { useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import {
+  BadgePercent,
+  FileCheck2,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Moon,
+  Palette,
+  ShieldCheck,
+  Star,
+  Store,
+  Sun,
+  UtensilsCrossed,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import { adminApi } from '../api/adminApi';
+import { StudentBrandLogo } from './BrandLogo';
+
+const OWNER_NAV_GROUPS: Array<{
+  title: string;
+  items: Array<{
+    to: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    end?: boolean;
+  }>;
+}> = [
+  {
+    title: 'Quản lý quán ăn',
+    items: [
+      { to: '/owner', label: 'Tổng quan quán', icon: LayoutDashboard, end: true },
+      { to: '/owner/place', label: 'Thông tin quán', icon: Store },
+      { to: '/owner/menu', label: 'Thực đơn (Menu)', icon: UtensilsCrossed },
+      { to: '/owner/promotions', label: 'Ưu đãi & Voucher', icon: BadgePercent },
+      { to: '/owner/reviews', label: 'Đánh giá khách hàng', icon: Star },
+    ],
+  },
+  {
+    title: 'Hồ sơ & Pháp lý',
+    items: [{ to: '/owner/claims', label: 'Hồ sơ & Nhận quyền quán', icon: FileCheck2 }],
+  },
+];
+
+export const OwnerLayout: React.FC = () => {
+  const { user, isAdmin, role, logout } = useAuth();
+  const { preset, isDark, toggleDark, openPicker } = useTheme();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [health, setHealth] = useState<'up' | 'down' | 'checking'>('checking');
+  const location = useLocation();
+
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [location.pathname]);
+
+  const checkHealth = () => {
+    setHealth('checking');
+    adminApi
+      .checkHealth()
+      .then((res) => setHealth(res?.status === 'UP' ? 'up' : 'down'))
+      .catch(() => setHealth('down'));
+  };
+
+  useEffect(() => {
+    checkHealth();
+  }, []);
+
+  const SidebarContent = (
+    <div className="flex flex-col h-full bg-sf-surface border-r border-sf-outline-variant/80 sf-theme-transition">
+      {/* Brand header */}
+      <div className="h-16 px-5 flex items-center justify-between border-b border-sf-outline-variant/60">
+        <div className="flex items-center gap-2.5">
+          <StudentBrandLogo size="md" />
+          <span className="px-2 py-0.5 rounded-full bg-sf-primary-container text-sf-on-primary-container text-[10px] font-bold tracking-wide">
+            CHỦ QUÁN
+          </span>
+        </div>
+        <button
+          onClick={() => setSidebarOpen(false)}
+          className="lg:hidden p-1.5 rounded-full text-sf-on-surface-variant hover:bg-sf-surface-variant"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+
+      {/* Navigation */}
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        {OWNER_NAV_GROUPS.map((group) => (
+          <div key={group.title}>
+            <div className="px-3 mb-2 flex items-center gap-1.5">
+              <span className="w-[3px] h-3 rounded-full bg-sf-primary/70" />
+              <span className="text-[11px] font-bold uppercase tracking-wider text-sf-on-surface-variant">
+                {group.title}
+              </span>
+            </div>
+            <div className="space-y-1">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    className={({ isActive }) =>
+                      `flex items-center gap-3 px-3.5 py-2.5 rounded-full text-[13px] transition sf-theme-transition ${
+                        isActive
+                          ? 'bg-sf-primary-container text-sf-on-primary-container font-bold'
+                          : 'text-sf-on-surface-variant hover:bg-sf-surface-variant hover:text-sf-on-surface font-medium'
+                      }`
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <Icon
+                          className={`w-[18px] h-[18px] shrink-0 ${
+                            isActive ? 'text-sf-primary' : 'text-sf-on-surface-variant'
+                          }`}
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+
+        {isAdmin && (
+          <div className="pt-2 border-t border-sf-outline-variant/60">
+            <Link
+              to="/"
+              className="flex items-center gap-3 px-3.5 py-2.5 rounded-full text-[13px] font-semibold text-sf-primary hover:bg-sf-soft transition"
+            >
+              <ShieldCheck className="w-[18px] h-[18px] shrink-0" />
+              <span>Chuyển về Cổng Admin</span>
+            </Link>
+          </div>
+        )}
+      </nav>
+
+      {/* Profile card */}
+      <div className="p-3 border-t border-sf-outline-variant/60">
+        <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-2xl bg-sf-soft/80 border border-sf-card-border">
+          <div className="w-9 h-9 rounded-full bg-sf-primary text-sf-on-primary font-bold text-xs flex items-center justify-center shrink-0">
+            {(user?.fullName || user?.email || 'O').charAt(0).toUpperCase()}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-bold text-sf-on-surface truncate">
+              {user?.fullName || 'Chủ quán SFood'}
+            </p>
+            <p className="text-[11px] text-sf-on-surface-variant truncate">
+              {role === 'STUDENT' ? 'Đang đăng ký Chủ quán' : user?.email}
+            </p>
+          </div>
+          <button
+            onClick={logout}
+            title="Đăng xuất"
+            className="p-1.5 rounded-full text-sf-on-surface-variant hover:text-rose-600 hover:bg-sf-surface transition"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex bg-sf-bg sf-theme-transition">
+      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">{SidebarContent}</aside>
+
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
+            onClick={() => setSidebarOpen(false)}
+          />
+          <aside className="relative w-64 max-w-[82vw] h-full z-10">{SidebarContent}</aside>
+        </div>
+      )}
+
+      <div className="flex-1 flex flex-col min-w-0 sf-ambient-bg sf-theme-transition">
+        <header className="sticky top-0 z-30 h-16 bg-sf-surface/85 backdrop-blur-md border-b border-sf-outline-variant/60 px-4 lg:px-8 flex items-center justify-between gap-3 sf-theme-transition">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              onClick={() => setSidebarOpen(true)}
+              className="lg:hidden p-2 rounded-full text-sf-on-surface hover:bg-sf-surface-variant"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="lg:hidden">
+              <StudentBrandLogo size="sm" />
+            </div>
+            <div className="hidden lg:flex items-center gap-2 text-xs text-sf-on-surface-variant">
+              <span className="font-semibold text-sf-on-surface">Cổng Chủ Quán SFood</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={openPicker}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-sf-soft border border-sf-card-border text-xs font-semibold text-sf-on-surface hover:opacity-90 transition"
+              title="Đổi chủ đề màu sắc (8 bảng màu đồng bộ bản mobile)"
+            >
+              <span
+                className="w-3.5 h-3.5 rounded-full shrink-0"
+                style={{
+                  background: `linear-gradient(135deg, ${preset.swatchStart}, ${preset.swatchEnd})`,
+                }}
+              />
+              <Palette className="w-3.5 h-3.5 text-sf-primary hidden sm:block" />
+              <span className="hidden sm:inline">{preset.displayName}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleDark}
+              title={isDark ? 'Chuyển sang chế độ Sáng' : 'Chuyển sang chế độ Tối'}
+              className="p-2 rounded-full bg-sf-surface border border-sf-outline-variant text-sf-on-surface hover:bg-sf-surface-variant transition"
+            >
+              {isDark ? (
+                <Sun className="w-4 h-4 text-amber-400" />
+              ) : (
+                <Moon className="w-4 h-4 text-sf-on-surface-variant" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={checkHealth}
+              title="Kiểm tra kết nối máy chủ"
+              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sf-surface border border-sf-outline-variant hover:bg-sf-surface-variant text-xs font-semibold transition"
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  health === 'up'
+                    ? 'bg-emerald-500'
+                    : health === 'checking'
+                    ? 'bg-amber-400 animate-pulse'
+                    : 'bg-rose-500'
+                }`}
+              />
+              <span className="text-sf-on-surface">
+                {health === 'up' ? 'Online' : health === 'checking' ? 'Đang kết nối...' : 'Offline'}
+              </span>
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 lg:p-7 max-w-[1400px] w-full mx-auto">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  );
+};

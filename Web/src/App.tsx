@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ThemeColorPickerModal } from './components/ThemeColorPickerModal';
 import { AdminLayout } from './components/AdminLayout';
+import { OwnerLayout } from './components/OwnerLayout';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { SuggestionsPage } from './pages/SuggestionsPage';
@@ -16,10 +17,19 @@ import { ReviewsPage } from './pages/ReviewsPage';
 import { CommunityPage } from './pages/CommunityPage';
 import { MasterDataPage } from './pages/MasterDataPage';
 import { NotificationsPage } from './pages/NotificationsPage';
+import { OwnerDashboardPage } from './pages/owner/OwnerDashboardPage';
+import { OwnerPlacePage } from './pages/owner/OwnerPlacePage';
+import { OwnerMenuPage } from './pages/owner/OwnerMenuPage';
+import { OwnerPromotionsPage } from './pages/owner/OwnerPromotionsPage';
+import { OwnerReviewsPage } from './pages/owner/OwnerReviewsPage';
+import { OwnerClaimsProfilePage } from './pages/owner/OwnerClaimsProfilePage';
 import { LoadingSpinner } from './components/UiPrimitives';
 
-const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated, isLoading } = useAuth();
+const AuthGuard: React.FC<{ children: React.ReactNode; requireAdmin?: boolean }> = ({
+  children,
+  requireAdmin = false,
+}) => {
+  const { isAuthenticated, isLoading, isAdmin, isOwner } = useAuth();
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center sf-ambient-bg">
@@ -30,7 +40,17 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
+  if (requireAdmin && !isAdmin) {
+    return <Navigate to={isOwner ? '/owner' : '/owner/claims'} replace />;
+  }
   return <>{children}</>;
+};
+
+const FallbackRedirect: React.FC = () => {
+  const { isAuthenticated, isAdmin, isOwner } = useAuth();
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (isAdmin) return <Navigate to="/" replace />;
+  return <Navigate to={isOwner ? '/owner' : '/owner/claims'} replace />;
 };
 
 export function App() {
@@ -40,12 +60,14 @@ export function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+
+            {/* Cổng Quản Trị Admin */}
             <Route
               path="/"
               element={
-                <ProtectedRoute>
+                <AuthGuard requireAdmin>
                   <AdminLayout />
-                </ProtectedRoute>
+                </AuthGuard>
               }
             >
               <Route index element={<DashboardPage />} />
@@ -60,7 +82,25 @@ export function App() {
               <Route path="master-data" element={<MasterDataPage />} />
               <Route path="notifications" element={<NotificationsPage />} />
             </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
+
+            {/* Cổng Chủ Quán (Owner Portal) */}
+            <Route
+              path="/owner"
+              element={
+                <AuthGuard>
+                  <OwnerLayout />
+                </AuthGuard>
+              }
+            >
+              <Route index element={<OwnerDashboardPage />} />
+              <Route path="place" element={<OwnerPlacePage />} />
+              <Route path="menu" element={<OwnerMenuPage />} />
+              <Route path="promotions" element={<OwnerPromotionsPage />} />
+              <Route path="reviews" element={<OwnerReviewsPage />} />
+              <Route path="claims" element={<OwnerClaimsProfilePage />} />
+            </Route>
+
+            <Route path="*" element={<FallbackRedirect />} />
           </Routes>
           <ThemeColorPickerModal />
         </BrowserRouter>

@@ -11,9 +11,13 @@ import type { UserMetadata } from '../types/api';
 
 interface AuthContextValue {
   user: UserMetadata | null;
+  role: string;
+  isAdmin: boolean;
+  isOwner: boolean;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<UserMetadata>;
+  refreshUser: () => Promise<void>;
   logout: () => void;
 }
 
@@ -31,6 +35,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
   const [isLoading, setIsLoading] = useState(true);
 
+  const refreshUser = async () => {
+    const res = await adminApi.getMe();
+    if (res.data) {
+      setUser(res.data);
+      localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(res.data));
+    }
+  };
+
   useEffect(() => {
     const { accessToken } = getStoredTokens();
     if (!accessToken) {
@@ -41,7 +53,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     adminApi
       .getMe()
       .then((res) => {
-        if (res.data && res.data.role?.toUpperCase() === 'ADMIN') {
+        if (res.data) {
           setUser(res.data);
           localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(res.data));
         } else {
@@ -69,14 +81,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!data?.accessToken || !data?.user) {
         throw new Error(res.message || 'Phản hồi đăng nhập không hợp lệ.');
       }
-      if (data.user.role?.toUpperCase() !== 'ADMIN') {
-        throw new Error(
-          `Tài khoản này có quyền "${data.user.role}", không phải ADMIN. Vui lòng đăng nhập bằng tài khoản Quản trị viên.`
-        );
-      }
       setStoredTokens(data.accessToken, data.refreshToken);
       localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(data.user));
       setUser(data.user);
+      return data.user;
     } catch (err) {
       throw new Error(extractErrorMessage(err));
     }
@@ -87,13 +95,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
   };
 
+  const role = (user?.role || '').toUpperCase();
+
   return (
     <AuthContext.Provider
       value={{
         user,
+        role,
+        isAdmin: role === 'ADMIN',
+        isOwner: role === 'OWNER',
         isAuthenticated: Boolean(user),
         isLoading,
         login,
+        refreshUser,
         logout,
       }}
     >
