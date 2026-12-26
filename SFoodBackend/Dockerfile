@@ -3,9 +3,8 @@ FROM gradle:8.8-jdk21 AS builder
 WORKDIR /app
 COPY gradle gradle
 COPY gradlew build.gradle settings.gradle ./
-RUN gradle dependencies --no-daemon || true
 COPY src src
-RUN gradle bootJar --no-daemon -x test
+RUN gradle bootJar --no-daemon -x test --max-workers=2
 
 # Stage 2: Runtime environment
 FROM eclipse-temurin:21-jre-alpine
