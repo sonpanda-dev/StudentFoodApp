@@ -21,4 +21,8 @@ COPY --from=builder --chown=pandafood:pandafood /app/build/libs/*.jar app.jar
 USER pandafood
 
 EXPOSE 8080
-ENTRYPOINT ["sh", "-c", "java -Duser.timezone=Asia/Ho_Chi_Minh -XX:MaxRAMPercentage=70.0 -XX:+UseSerialGC -Djava.security.egd=file:/dev/./urandom -jar app.jar"]
+
+# Tối ưu RAM cho Render Free (512MB): giới hạn Heap + Metaspace + CodeCache + DirectMemory + tắt C2 JIT spike
+ENV JAVA_OPTS="-Xms64m -Xmx192m -XX:MaxMetaspaceSize=144m -XX:ReservedCodeCacheSize=32m -XX:MaxDirectMemorySize=32m -Xss384k -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=25 -XX:+ExitOnOutOfMemoryError -Dio.netty.allocator.type=unpooled -Dio.netty.noPreferDirect=true -Djava.awt.headless=true"
+
+ENTRYPOINT ["sh", "-c", "exec java -Duser.timezone=Asia/Ho_Chi_Minh -Djava.security.egd=file:/dev/./urandom $JAVA_OPTS -jar app.jar"]
