@@ -586,75 +586,125 @@ export const StudentCommunityPage: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-sf-on-surface">
-            Cộng đồng Sinh viên SFood
+      {/* Native Android Community Top Bar (exact feed.png: Menu + SFood logo | Search + Chat) */}
+      <div className="flex items-center justify-between gap-2 pt-0.5">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={openUniPicker}
+            aria-label="Chọn khu vực trường học"
+            title="Chọn trường / Khu vực"
+            className="p-2 -ml-1 rounded-full text-sf-on-surface hover:bg-sf-surface-variant transition"
+          >
+            <GraduationCap aria-hidden="true" className="w-5 h-5" />
+          </button>
+          <span className="lg:hidden font-extrabold text-xl tracking-tight">
+            <span className="text-sf-primary">S</span>
+            <span className="text-sf-brand-title">Food</span>
+          </span>
+          <h1 className="hidden lg:block text-xl font-extrabold text-sf-on-surface">
+            Cộng đồng Sinh viên
           </h1>
-          <p className="text-xs text-sf-on-surface-variant mt-0.5">
-            Chia sẻ trải nghiệm quán ngon, video review, nhóm trường và hẹn kèo ăn cùng bạn bè
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1">
+          <Link
+            to="/student/explore"
+            aria-label="Tìm kiếm cộng đồng và quán ăn"
+            className="p-2 rounded-full text-sf-on-surface hover:bg-sf-surface-variant transition"
+          >
+            <MapPin aria-hidden="true" className="w-5 h-5" />
+          </Link>
           <Link
             to="/student/chat"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sf-surface border border-sf-card-border text-xs font-bold text-sf-on-surface hover:border-sf-primary/50 transition"
+            aria-label="Tin nhắn và chat nhóm"
+            className="p-2 rounded-full text-sf-on-surface hover:bg-sf-surface-variant transition"
           >
-            <MessageCircle aria-hidden="true" className="w-3.5 h-3.5 text-sf-primary" /> Tin nhắn
+            <MessageCircle aria-hidden="true" className="w-5 h-5" />
           </Link>
-          {tab === 'videos' ? (
-            <button
-              type="button"
-              onClick={() => setVideoModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full sf-gradient-btn text-white text-xs font-bold"
-            >
-              <Film aria-hidden="true" className="w-3.5 h-3.5" /> Đăng Video
-            </button>
-          ) : tab === 'friends' ? (
-            <button
-              type="button"
-              onClick={() => setBuddyModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full sf-gradient-btn text-white text-xs font-bold"
-            >
-              <Utensils aria-hidden="true" className="w-3.5 h-3.5" /> Rủ ăn cùng
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => openCreatePost()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full sf-gradient-btn text-white text-xs font-bold"
-            >
-              <Plus aria-hidden="true" className="w-3.5 h-3.5" /> Đăng bài
-            </button>
-          )}
         </div>
       </div>
 
-      {/* 5 Community Tabs */}
+      {/* Exact Android 5-Icon Horizontal Tab Bar with Red Underline (feed.png!) */}
       <div
         role="tablist"
         aria-label="Khu vực cộng đồng"
-        className="flex items-center gap-2 overflow-x-auto pb-1"
+        className="grid grid-cols-5 border-b border-sf-outline-variant/70 -mx-3.5 sm:mx-0"
       >
-        {COMM_TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.key}
-            onClick={() => changeTab(t.key)}
-            className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold transition ${
-              tab === t.key
-                ? 'bg-sf-primary text-sf-on-primary shadow-sm'
-                : 'bg-sf-surface border border-sf-card-border text-sf-on-surface-variant hover:text-sf-on-surface'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+        {[
+          { key: 'feed' as CommTab, label: 'Bảng tin', icon: MessageSquare },
+          { key: 'videos' as CommTab, label: 'Video ngắn', icon: Film },
+          { key: 'group' as CommTab, label: 'Nhóm trường', icon: Users },
+          { key: 'campus' as CommTab, label: 'Quanh trường', icon: MapPin },
+          { key: 'friends' as CommTab, label: 'Bạn bè', icon: UserCheck },
+        ].map((t) => {
+          const Icon = t.icon;
+          const active = tab === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              aria-label={t.label}
+              title={t.label}
+              onClick={() => changeTab(t.key)}
+              className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 py-2.5 border-b-[3px] transition ${
+                active
+                  ? 'border-sf-primary text-sf-primary font-bold'
+                  : 'border-transparent text-sf-on-surface-variant hover:text-sf-on-surface'
+              }`}
+            >
+              <Icon aria-hidden="true" className="w-5 h-5" />
+              <span className="hidden sm:inline text-xs">{t.label}</span>
+            </button>
+          );
+        })}
       </div>
+
+      {/* Facebook-style Composer Card on Feed & Group tabs (exact feed.png!) */}
+      {(tab === 'feed' || tab === 'group') && (
+        <AdminCard className="overflow-hidden">
+          <div className="p-3.5 flex items-center gap-3">
+            {user?.avatarUrl ? (
+              <img
+                src={user.avatarUrl}
+                alt={user.fullName}
+                className="w-11 h-11 rounded-full object-cover shrink-0"
+              />
+            ) : (
+              <div className="w-11 h-11 rounded-full bg-sf-primary text-white font-extrabold text-base flex items-center justify-center shrink-0">
+                {(user?.fullName || 'S').charAt(0).toUpperCase()}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => openCreatePost()}
+              className="flex-1 text-left px-4 py-2.5 rounded-full bg-sf-surface-variant/70 text-sm text-sf-on-surface-variant hover:bg-sf-surface-variant transition truncate"
+            >
+              Bạn đang nghĩ gì? Viết cảm nhận...
+            </button>
+          </div>
+          <div className="grid grid-cols-2 border-t border-sf-outline-variant/60 divide-x divide-sf-outline-variant/60">
+            <button
+              type="button"
+              onClick={() => openCreatePost()}
+              className="py-2.5 inline-flex items-center justify-center gap-2 text-xs font-bold text-sf-on-surface hover:bg-sf-soft/50 transition"
+            >
+              <ImagePlus aria-hidden="true" className="w-4 h-4 text-sf-primary" />
+              Ảnh / Cảm nhận
+            </button>
+            <button
+              type="button"
+              onClick={() => setVideoModalOpen(true)}
+              className="py-2.5 inline-flex items-center justify-center gap-2 text-xs font-bold text-sf-on-surface hover:bg-sf-soft/50 transition"
+            >
+              <Film aria-hidden="true" className="w-4 h-4 text-sf-primary" />
+              Video ngắn
+            </button>
+          </div>
+        </AdminCard>
+      )}
 
       {error && <AdminErrorBanner message={error} onRetry={loadTabData} />}
 
@@ -1233,7 +1283,7 @@ export const StudentCommunityPage: React.FC = () => {
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <input
+                <input aria-label="Nhập thông tin"
                   type="search"
                   value={squadSearch}
                   onChange={(e) => setSquadSearch(e.target.value)}
@@ -1360,13 +1410,13 @@ export const StudentCommunityPage: React.FC = () => {
         maxWidthClass="max-w-lg"
       >
         <form onSubmit={handleSavePostForm} className="space-y-3.5">
-          <input
+          <input aria-label="Nhập thông tin"
             value={pTitle}
             onChange={(e) => setPTitle(e.target.value)}
             placeholder="Tiêu đề bài viết (tùy chọn)"
             className="w-full px-3.5 py-2 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface"
           />
-          <textarea
+          <textarea aria-label="Nhập thông tin"
             required
             rows={4}
             value={pContent}
@@ -1455,14 +1505,14 @@ export const StudentCommunityPage: React.FC = () => {
         maxWidthClass="max-w-md"
       >
         <form onSubmit={handleSaveVideo} className="space-y-3.5">
-          <input
+          <input aria-label="Nhập thông tin"
             required
             value={vTitle}
             onChange={(e) => setVTitle(e.target.value)}
             placeholder="Tiêu đề video *"
             className="w-full px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
           />
-          <textarea
+          <textarea aria-label="Nhập thông tin"
             rows={2}
             value={vContent}
             onChange={(e) => setVContent(e.target.value)}
@@ -1578,7 +1628,7 @@ export const StudentCommunityPage: React.FC = () => {
             </div>
           )}
           <form onSubmit={handleSendComment} className="flex items-center gap-2">
-            <input
+            <input aria-label="Nhập thông tin"
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
               placeholder="Viết bình luận..."
@@ -1620,7 +1670,7 @@ export const StudentCommunityPage: React.FC = () => {
               </button>
             ))}
           </div>
-          <textarea
+          <textarea aria-label="Nhập thông tin"
             required
             rows={3}
             value={bMessage}
@@ -1628,7 +1678,7 @@ export const StudentCommunityPage: React.FC = () => {
             placeholder="VD: 12h trưa nay có ai rảnh đi ăn bún đậu cổng sau UTC không? Chia bill siêu rẻ!"
             className="w-full px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
           />
-          <input
+          <input aria-label="Nhập thông tin"
             value={bLocation}
             onChange={(e) => setBLocation(e.target.value)}
             placeholder="Khu vực / tên quán dự kiến (tùy chọn)"
@@ -1744,14 +1794,14 @@ export const StudentCommunityPage: React.FC = () => {
         maxWidthClass="max-w-md"
       >
         <form onSubmit={handleCreateSquad} className="space-y-3.5">
-          <input
+          <input aria-label="Nhập thông tin"
             required
             value={sqName}
             onChange={(e) => setSqName(e.target.value)}
             placeholder="Tên hội nhóm (VD: Hội mê Bún đậu Cầu Giấy) *"
             className="w-full px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
           />
-          <textarea
+          <textarea aria-label="Nhập thông tin"
             rows={3}
             value={sqDesc}
             onChange={(e) => setSqDesc(e.target.value)}
@@ -1759,13 +1809,13 @@ export const StudentCommunityPage: React.FC = () => {
             className="w-full px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
           />
           <div className="grid grid-cols-2 gap-2.5">
-            <input
+            <input aria-label="Nhập thông tin"
               value={sqCategory}
               onChange={(e) => setSqCategory(e.target.value)}
               placeholder="Chủ đề (VD: Ăn vặt, Cà phê)"
               className="px-3 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
             />
-            <input
+            <input aria-label="Nhập thông tin"
               value={sqLocation}
               onChange={(e) => setSqLocation(e.target.value)}
               placeholder="Khu vực hoạt động"
@@ -1853,7 +1903,7 @@ export const StudentCommunityPage: React.FC = () => {
                   className="p-3.5 rounded-2xl bg-sf-soft/60 border border-sf-card-border space-y-2.5"
                 >
                   <p className="text-xs font-bold text-sf-primary">Lên kèo đi ăn mới cho hội:</p>
-                  <input
+                  <input aria-label="Nhập thông tin"
                     required
                     value={meetupTitle}
                     onChange={(e) => setMeetupTitle(e.target.value)}
@@ -1861,14 +1911,14 @@ export const StudentCommunityPage: React.FC = () => {
                     className="w-full px-3 py-2 text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
                   />
                   <div className="grid grid-cols-2 gap-2">
-                    <input
+                    <input aria-label="Thời gian hẹn gặp"
                       required
                       type="datetime-local"
                       value={meetupDate}
                       onChange={(e) => setMeetupDate(e.target.value)}
                       className="px-3 py-2 text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
                     />
-                    <select
+                    <select aria-label="Số người tham gia dự kiến"
                       value={meetupTarget}
                       onChange={(e) => setMeetupTarget(e.target.value)}
                       className="px-3 py-2 text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"

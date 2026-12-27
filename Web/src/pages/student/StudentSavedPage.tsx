@@ -24,24 +24,27 @@ import type {
 import {
   AdminCard,
   AdminErrorBanner,
-  EmptyState,
   formatDateTime,
   LoadingSpinner,
-  PageHeader,
   useToast,
 } from '../../components/UiPrimitives';
-import { formatVnd, StudentGuestLoginCard, StudentPlaceCard } from '../../components/student/PlaceCard';
+import {
+  AndroidSectionHeader,
+  formatVnd,
+  StudentGuestLoginCard,
+  StudentPlaceHorizontalCard,
+} from '../../components/student/PlaceCard';
 
-type SavedFilter = 'all' | 'places' | 'deals' | 'posts' | 'videos' | 'reviews' | 'foods';
+type SavedFilter = 'all' | 'places' | 'deals' | 'foods' | 'posts' | 'videos' | 'reviews';
 
 const FILTERS: Array<{ key: SavedFilter; label: string }> = [
   { key: 'all', label: 'Tất cả' },
   { key: 'places', label: 'Quán ăn' },
-  { key: 'deals', label: 'Ưu đãi SV' },
+  { key: 'deals', label: 'Ưu đãi' },
+  { key: 'foods', label: 'Món ăn' },
   { key: 'posts', label: 'Bài viết' },
   { key: 'videos', label: 'Video' },
   { key: 'reviews', label: 'Đánh giá' },
-  { key: 'foods', label: 'Món ăn' },
 ];
 
 export const StudentSavedPage: React.FC = () => {
@@ -103,16 +106,6 @@ export const StudentSavedPage: React.FC = () => {
     setSearchParams(next === 'all' ? {} : { filter: next }, { replace: true });
   };
 
-  const handleUnsavePlace = async (place: RestaurantSummary) => {
-    try {
-      await studentApi.toggleFavoritePlace(place.placeId, true);
-      setPlaces((prev) => prev.filter((p) => p.placeId !== place.placeId));
-      showSuccess(`Đã bỏ lưu quán "${place.name}".`);
-    } catch (err) {
-      showError(extractErrorMessage(err));
-    }
-  };
-
   const handleUnsaveDeal = async (promoId: string) => {
     try {
       await studentApi.toggleSavePromotion(promoId);
@@ -138,7 +131,7 @@ export const StudentSavedPage: React.FC = () => {
             : d
         )
       );
-      showSuccess('Đã cập nhật đánh giá trạng thái ưu đãi.');
+      showSuccess('Đã cập nhật trạng thái ưu đãi.');
     } catch (err) {
       showError(extractErrorMessage(err));
     }
@@ -176,360 +169,296 @@ export const StudentSavedPage: React.FC = () => {
   if (!isAuthenticated) {
     return (
       <StudentGuestLoginCard
-        title="Đăng nhập để xem bộ sưu tập Đã lưu"
-        description="Lưu lại quán ruột, mã ưu đãi sinh viên, món ăn ngon, bài viết và video review yêu thích của bạn."
+        title="Đăng nhập để xem mục Đã lưu"
+        description="Lưu lại quán ăn, ưu đãi, món ăn, bài viết và video yêu thích để xem lại nhanh."
         redirect="/student/saved"
       />
     );
   }
 
-  const totalSaved =
-    places.length +
-    deals.length +
-    posts.length +
-    savedVideos.length +
-    savedReviews.length +
-    savedFoods.length;
+  const counts = {
+    all:
+      places.length +
+      deals.length +
+      posts.length +
+      savedVideos.length +
+      savedReviews.length +
+      savedFoods.length,
+    places: places.length,
+    deals: deals.length,
+    foods: savedFoods.length,
+    posts: posts.length,
+    videos: savedVideos.length,
+    reviews: savedReviews.length,
+  };
 
-  const showPlaces = filter === 'all' || filter === 'places';
-  const showDeals = filter === 'all' || filter === 'deals';
-  const showPosts = filter === 'all' || filter === 'posts';
-  const showVideos = filter === 'all' || filter === 'videos';
-  const showReviews = filter === 'all' || filter === 'reviews';
-  const showFoods = filter === 'all' || filter === 'foods';
+  const isActiveFilterEmpty = counts[filter] === 0;
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Đã lưu của bạn"
-        subtitle={`Quán ăn ruột, ưu đãi sinh viên, bài viết và món ăn đã đánh dấu (${totalSaved} mục)`}
-        onRefresh={load}
-      />
+    <div className="space-y-4">
+      {/* Clean Android Title matching saved.png */}
+      <h1 className="text-2xl font-extrabold text-sf-on-surface pt-1">Đã lưu</h1>
 
+      {/* Horizontal Scrollable Pill Filter Row (exact saved.png!) */}
       <div
         role="tablist"
         aria-label="Lọc mục đã lưu"
-        className="flex items-center gap-2 overflow-x-auto pb-1"
+        className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
       >
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            role="tab"
-            aria-selected={filter === f.key}
-            onClick={() => changeFilter(f.key)}
-            className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold transition ${
-              filter === f.key
-                ? 'bg-sf-primary text-sf-on-primary shadow-sm'
-                : 'bg-sf-surface border border-sf-card-border text-sf-on-surface-variant hover:text-sf-on-surface'
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
+        {FILTERS.map((f) => {
+          const active = filter === f.key;
+          return (
+            <button
+              key={f.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => changeFilter(f.key)}
+              className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold transition ${
+                active
+                  ? 'bg-sf-primary text-white shadow-sm'
+                  : 'bg-sf-surface border border-sf-outline-variant/85 text-sf-on-surface hover:border-sf-primary/40'
+              }`}
+            >
+              {f.label}
+            </button>
+          );
+        })}
       </div>
 
       {error && <AdminErrorBanner message={error} onRetry={load} />}
 
       {loading ? (
-        <LoadingSpinner label="Đang tải danh sách đã lưu..." />
-      ) : totalSaved === 0 ? (
-        <EmptyState
-          title="Bộ sưu tập Đã lưu đang trống"
-          subtitle="Bấm biểu tượng trái tim hoặc lưu trên quán ăn, ưu đãi hay bài viết để xem lại nhanh tại đây."
-          action={
-            <Link
-              to="/student/explore"
-              className="px-5 py-2.5 rounded-full bg-sf-primary text-sf-on-primary text-xs font-bold"
-            >
-              Khám phá quán ngay
-            </Link>
-          }
-        />
+        <LoadingSpinner label="Đang tải mục đã lưu..." />
+      ) : isActiveFilterEmpty ? (
+        /* Exact Android Empty State from saved.png! */
+        <div className="min-h-[55dvh] flex flex-col items-center justify-center text-center px-6 space-y-3">
+          <div className="w-16 h-16 rounded-full bg-sf-soft text-sf-on-primary-container flex items-center justify-center">
+            <Bookmark aria-hidden="true" className="w-7 h-7" />
+          </div>
+          <h2 className="text-base font-extrabold text-sf-on-surface">Chưa có mục nào được lưu</h2>
+          <p className="text-xs text-sf-on-surface-variant max-w-xs leading-relaxed">
+            Nhấn biểu tượng lưu trên quán ăn, món ăn, bài viết hoặc video để xem lại nhanh tại đây.
+          </p>
+        </div>
       ) : (
-        <div className="space-y-7">
-          {/* Saved Places */}
-          {showPlaces && (places.length > 0 || filter === 'places') && (
+        <div className="space-y-6">
+          {(filter === 'all' || filter === 'places') && places.length > 0 && (
             <section className="space-y-3">
-              <h2 className="text-base font-bold text-sf-on-surface">
-                Quán ăn yêu thích ({places.length})
-              </h2>
-              {places.length === 0 ? (
-                <EmptyState title="Chưa lưu quán ăn nào" />
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {places.map((p) => (
-                    <StudentPlaceCard
-                      key={p.placeId}
-                      place={p}
-                      isFavorited
-                      onFavoriteToggle={handleUnsavePlace}
-                    />
-                  ))}
-                </div>
-              )}
+              <AndroidSectionHeader title={`Quán ăn (${places.length})`} />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {places.map((p) => (
+                  <StudentPlaceHorizontalCard key={p.placeId} place={p} />
+                ))}
+              </div>
             </section>
           )}
 
-          {/* Saved Deals */}
-          {showDeals && (deals.length > 0 || filter === 'deals') && (
+          {(filter === 'all' || filter === 'deals') && deals.length > 0 && (
             <section className="space-y-3">
-              <h2 className="text-base font-bold text-sf-on-surface flex items-center gap-2">
-                <Tag aria-hidden="true" className="w-4 h-4 text-sf-primary" />
-                Ưu đãi sinh viên đã lưu ({deals.length})
-              </h2>
-              {deals.length === 0 ? (
-                <EmptyState title="Chưa lưu ưu đãi nào" />
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                  {deals.map((d) => (
-                    <AdminCard key={d.promoId} className="p-4 flex flex-col justify-between gap-3">
-                      <div className="space-y-1.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="px-2.5 py-0.5 rounded-full bg-sf-primary text-sf-on-primary text-[11px] font-bold">
-                            {d.discountType === 'PERCENT' || d.discountType === 'PERCENTAGE'
-                              ? `Giảm ${d.discountValue || 0}%`
-                              : d.discountValue
-                              ? `Giảm ${formatVnd(d.discountValue)}`
-                              : d.dealTag || 'Ưu đãi SV'}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label="Bỏ lưu ưu đãi"
-                            onClick={() => handleUnsaveDeal(d.promoId)}
-                            className="p-1.5 rounded-full text-sf-on-surface-variant hover:text-sf-status-closed"
-                          >
-                            <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                        <Link
-                          to={`/student/place/${d.placeId}`}
-                          className="block text-sm font-bold text-sf-on-surface hover:text-sf-primary"
-                        >
-                          {d.title}
-                        </Link>
-                        {d.placeName && (
-                          <p className="text-xs font-semibold text-sf-primary">{d.placeName}</p>
-                        )}
-                        {d.conditionText && (
-                          <p className="text-xs text-sf-on-surface-variant">{d.conditionText}</p>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-sf-outline-variant/50">
-                        {d.promoCode ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(d.promoCode || '');
-                              showSuccess(`Đã sao chép mã "${d.promoCode}"`);
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sf-soft text-sf-primary text-[11px] font-bold"
-                          >
-                            <Copy aria-hidden="true" className="w-3 h-3" /> {d.promoCode}
-                          </button>
-                        ) : (
-                          <Link
-                            to={`/student/place/${d.placeId}`}
-                            className="text-xs font-bold text-sf-primary hover:underline"
-                          >
-                            Xem quán →
-                          </Link>
-                        )}
-                        <div className="flex items-center gap-1 tabular-nums">
-                          <button
-                            type="button"
-                            onClick={() => handleVoteDeal(d.promoId, 'STILL_VALID')}
-                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold ${
-                              d.myVote === 'STILL_VALID'
-                                ? 'bg-sf-primary text-sf-on-primary'
-                                : 'bg-sf-surface-variant text-sf-on-surface-variant'
-                            }`}
-                          >
-                            <ThumbsUp aria-hidden="true" className="w-3 h-3" /> {d.confirmCount || 0}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleVoteDeal(d.promoId, 'EXPIRED')}
-                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold ${
-                              d.myVote === 'EXPIRED'
-                                ? 'bg-red-700 text-white'
-                                : 'bg-sf-surface-variant text-sf-on-surface-variant'
-                            }`}
-                          >
-                            <ThumbsDown aria-hidden="true" className="w-3 h-3" />{' '}
-                            {d.reportExpiredCount || 0}
-                          </button>
-                        </div>
-                      </div>
-                    </AdminCard>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* Saved Posts */}
-          {showPosts && (posts.length > 0 || filter === 'posts') && (
-            <section className="space-y-3">
-              <h2 className="text-base font-bold text-sf-on-surface flex items-center gap-2">
-                <MessageSquare aria-hidden="true" className="w-4 h-4 text-sf-primary" />
-                Bài viết cộng đồng đã lưu ({posts.length})
-              </h2>
-              {posts.length === 0 ? (
-                <EmptyState title="Chưa lưu bài viết nào" />
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                  {posts.map((p) => (
-                    <AdminCard key={p.postId} className="p-4 space-y-2">
+              <AndroidSectionHeader title={`Ưu đãi (${deals.length})`} />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {deals.map((d) => (
+                  <AdminCard key={d.promoId} className="p-4 flex flex-col justify-between gap-3">
+                    <div className="space-y-1">
                       <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="text-xs font-bold text-sf-primary">{p.authorName}</p>
-                          <p className="text-[11px] text-sf-on-surface-variant tabular-nums">
-                            {formatDateTime(p.createdAt)}
-                          </p>
-                        </div>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sf-primary text-white text-[11px] font-bold">
+                          <Tag aria-hidden="true" className="w-3 h-3" />
+                          {d.discountType === 'PERCENT' || d.discountType === 'PERCENTAGE'
+                            ? `Giảm ${d.discountValue || 0}%`
+                            : d.discountValue
+                            ? `Giảm ${formatVnd(d.discountValue)}`
+                            : d.dealTag || 'Ưu đãi SV'}
+                        </span>
                         <button
                           type="button"
-                          aria-label="Bỏ lưu bài viết"
-                          onClick={() => handleUnsavePost(p.postId)}
-                          className="p-1.5 rounded-full text-sf-on-surface-variant hover:text-sf-status-closed"
+                          aria-label="Bỏ lưu ưu đãi"
+                          onClick={() => handleUnsaveDeal(d.promoId)}
+                          className="p-1.5 rounded-full text-sf-on-surface-variant hover:text-sf-primary"
                         >
                           <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      {p.title && <h3 className="text-sm font-bold text-sf-on-surface">{p.title}</h3>}
-                      {p.content && (
-                        <p className="text-xs text-sf-on-surface-variant line-clamp-3">{p.content}</p>
+                      <Link
+                        to={`/student/place/${d.placeId}`}
+                        className="block text-sm font-extrabold text-sf-on-surface hover:text-sf-primary"
+                      >
+                        {d.title}
+                      </Link>
+                      {d.placeName && (
+                        <p className="text-xs font-bold text-sf-primary">{d.placeName}</p>
                       )}
-                      <Link
-                        to="/student/community"
-                        className="inline-block text-xs font-bold text-sf-primary hover:underline"
-                      >
-                        Mở trong Cộng đồng →
-                      </Link>
-                    </AdminCard>
-                  ))}
-                </div>
-              )}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-sf-outline-variant/50">
+                      {d.promoCode ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(d.promoCode || '');
+                            showSuccess(`Đã sao chép mã "${d.promoCode}"`);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sf-soft text-sf-primary text-xs font-bold"
+                        >
+                          <Copy aria-hidden="true" className="w-3 h-3" /> {d.promoCode}
+                        </button>
+                      ) : (
+                        <Link
+                          to={`/student/place/${d.placeId}`}
+                          className="text-xs font-bold text-sf-primary hover:underline"
+                        >
+                          Xem quán →
+                        </Link>
+                      )}
+                      <div className="flex items-center gap-1 tabular-nums">
+                        <button
+                          type="button"
+                          onClick={() => handleVoteDeal(d.promoId, 'STILL_VALID')}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                            d.myVote === 'STILL_VALID'
+                              ? 'bg-sf-primary text-white'
+                              : 'bg-sf-surface-variant text-sf-on-surface'
+                          }`}
+                        >
+                          <ThumbsUp aria-hidden="true" className="w-3 h-3" /> {d.confirmCount || 0}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleVoteDeal(d.promoId, 'EXPIRED')}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                            d.myVote === 'EXPIRED'
+                              ? 'bg-red-700 text-white'
+                              : 'bg-sf-surface-variant text-sf-on-surface'
+                          }`}
+                        >
+                          <ThumbsDown aria-hidden="true" className="w-3 h-3" />{' '}
+                          {d.reportExpiredCount || 0}
+                        </button>
+                      </div>
+                    </div>
+                  </AdminCard>
+                ))}
+              </div>
             </section>
           )}
 
-          {/* Saved Videos, Reviews, Foods generic favorites */}
-          {showVideos && (savedVideos.length > 0 || filter === 'videos') && (
+          {(filter === 'all' || filter === 'posts') && posts.length > 0 && (
             <section className="space-y-3">
-              <h2 className="text-base font-bold text-sf-on-surface flex items-center gap-2">
-                <Film aria-hidden="true" className="w-4 h-4 text-sf-primary" />
-                Video ngắn đã lưu ({savedVideos.length})
-              </h2>
-              {savedVideos.length === 0 ? (
-                <EmptyState title="Chưa lưu video nào" />
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {savedVideos.map((v) => (
-                    <AdminCard key={v.favoriteId} className="p-3.5 flex items-center justify-between gap-3">
-                      <Link
-                        to="/student/community?tab=videos"
-                        className="flex items-center gap-2.5 min-w-0"
-                      >
-                        <Film aria-hidden="true" className="w-4 h-4 text-sf-primary shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-sf-on-surface truncate">
-                            Video #{v.targetId.slice(0, 8)}
-                          </p>
-                          <p className="text-[11px] text-sf-on-surface-variant tabular-nums">
-                            Đã lưu {formatDateTime(v.createdAt)}
-                          </p>
-                        </div>
-                      </Link>
-                      <button
-                        type="button"
-                        aria-label="Bỏ lưu video"
-                        onClick={() => handleRemoveGenericFav(v.targetId, 'VIDEO')}
-                        className="p-1.5 rounded-full text-sf-on-surface-variant hover:text-sf-status-closed"
-                      >
-                        <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
-                      </button>
-                    </AdminCard>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
-          {showReviews && (savedReviews.length > 0 || filter === 'reviews') && (
-            <section className="space-y-3">
-              <h2 className="text-base font-bold text-sf-on-surface flex items-center gap-2">
-                <Star aria-hidden="true" className="w-4 h-4 text-sf-primary" />
-                Đánh giá đã lưu ({savedReviews.length})
-              </h2>
-              {savedReviews.length === 0 ? (
-                <EmptyState title="Chưa lưu đánh giá nào" />
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {savedReviews.map((r) => (
-                    <AdminCard key={r.favoriteId} className="p-3.5 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Bookmark aria-hidden="true" className="w-4 h-4 text-sf-primary shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-sf-on-surface truncate">
-                            Đánh giá #{r.targetId.slice(0, 8)}
-                          </p>
-                          <p className="text-[11px] text-sf-on-surface-variant tabular-nums">
-                            Đã lưu {formatDateTime(r.createdAt)}
-                          </p>
-                        </div>
+              <AndroidSectionHeader title={`Bài viết (${posts.length})`} />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {posts.map((p) => (
+                  <AdminCard key={p.postId} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-sf-primary">{p.authorName}</p>
+                        <p className="text-[11px] text-sf-on-surface-variant tabular-nums">
+                          {formatDateTime(p.createdAt)}
+                        </p>
                       </div>
                       <button
                         type="button"
-                        aria-label="Bỏ lưu đánh giá"
-                        onClick={() => handleRemoveGenericFav(r.targetId, 'REVIEW')}
-                        className="p-1.5 rounded-full text-sf-on-surface-variant hover:text-sf-status-closed"
+                        aria-label="Bỏ lưu bài viết"
+                        onClick={() => handleUnsavePost(p.postId)}
+                        className="p-1.5 rounded-full text-sf-on-surface-variant hover:text-sf-primary"
                       >
                         <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
                       </button>
-                    </AdminCard>
-                  ))}
-                </div>
-              )}
+                    </div>
+                    {p.title && <h3 className="text-sm font-bold text-sf-on-surface">{p.title}</h3>}
+                    {p.content && (
+                      <p className="text-xs text-sf-on-surface-variant line-clamp-3">{p.content}</p>
+                    )}
+                    <Link
+                      to="/student/community"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-sf-primary hover:underline"
+                    >
+                      <MessageSquare aria-hidden="true" className="w-3.5 h-3.5" /> Mở bài viết →
+                    </Link>
+                  </AdminCard>
+                ))}
+              </div>
             </section>
           )}
 
-          {showFoods && (savedFoods.length > 0 || filter === 'foods') && (
+          {(filter === 'all' || filter === 'foods') && savedFoods.length > 0 && (
             <section className="space-y-3">
-              <h2 className="text-base font-bold text-sf-on-surface flex items-center gap-2">
-                <Utensils aria-hidden="true" className="w-4 h-4 text-sf-primary" />
-                Món ăn đã lưu ({savedFoods.length})
-              </h2>
-              {savedFoods.length === 0 ? (
-                <EmptyState title="Chưa lưu món ăn nào" />
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {savedFoods.map((f) => (
-                    <AdminCard key={f.favoriteId} className="p-3.5 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Utensils aria-hidden="true" className="w-4 h-4 text-sf-primary shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-sf-on-surface truncate">
-                            Món ăn #{f.targetId.slice(0, 8)}
-                          </p>
-                          <p className="text-[11px] text-sf-on-surface-variant tabular-nums">
-                            Đã lưu {formatDateTime(f.createdAt)}
-                          </p>
-                        </div>
+              <AndroidSectionHeader title={`Món ăn (${savedFoods.length})`} />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {savedFoods.map((f) => (
+                  <AdminCard key={f.favoriteId} className="p-3.5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Utensils aria-hidden="true" className="w-4 h-4 text-sf-primary shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-sf-on-surface truncate">
+                          Món ăn #{f.targetId.slice(0, 8)}
+                        </p>
+                        <p className="text-[11px] text-sf-on-surface-variant tabular-nums">
+                          {formatDateTime(f.createdAt)}
+                        </p>
                       </div>
-                      <button
-                        type="button"
-                        aria-label="Bỏ lưu món ăn"
-                        onClick={() => handleRemoveGenericFav(f.targetId, 'ITEM_FOOD')}
-                        className="p-1.5 rounded-full text-sf-on-surface-variant hover:text-sf-status-closed"
-                      >
-                        <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
-                      </button>
-                    </AdminCard>
-                  ))}
-                </div>
-              )}
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Bỏ lưu món ăn"
+                      onClick={() => handleRemoveGenericFav(f.targetId, 'ITEM_FOOD')}
+                      className="p-1.5 rounded-full text-sf-on-surface-variant hover:text-sf-primary"
+                    >
+                      <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
+                    </button>
+                  </AdminCard>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {(filter === 'all' || filter === 'videos') && savedVideos.length > 0 && (
+            <section className="space-y-3">
+              <AndroidSectionHeader title={`Video (${savedVideos.length})`} />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {savedVideos.map((v) => (
+                  <AdminCard key={v.favoriteId} className="p-3.5 flex items-center justify-between gap-3">
+                    <Link to="/student/community?tab=videos" className="flex items-center gap-2.5 min-w-0">
+                      <Film aria-hidden="true" className="w-4 h-4 text-sf-primary shrink-0" />
+                      <span className="text-xs font-bold text-sf-on-surface truncate">
+                        Video #{v.targetId.slice(0, 8)}
+                      </span>
+                    </Link>
+                    <button
+                      type="button"
+                      aria-label="Bỏ lưu video"
+                      onClick={() => handleRemoveGenericFav(v.targetId, 'VIDEO')}
+                      className="p-1.5 rounded-full text-sf-on-surface-variant hover:text-sf-primary"
+                    >
+                      <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
+                    </button>
+                  </AdminCard>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {(filter === 'all' || filter === 'reviews') && savedReviews.length > 0 && (
+            <section className="space-y-3">
+              <AndroidSectionHeader title={`Đánh giá (${savedReviews.length})`} />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {savedReviews.map((r) => (
+                  <AdminCard key={r.favoriteId} className="p-3.5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Star aria-hidden="true" className="w-4 h-4 text-amber-500 shrink-0" />
+                      <span className="text-xs font-bold text-sf-on-surface truncate">
+                        Đánh giá #{r.targetId.slice(0, 8)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Bỏ lưu đánh giá"
+                      onClick={() => handleRemoveGenericFav(r.targetId, 'REVIEW')}
+                      className="p-1.5 rounded-full text-sf-on-surface-variant hover:text-sf-primary"
+                    >
+                      <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
+                    </button>
+                  </AdminCard>
+                ))}
+              </div>
             </section>
           )}
         </div>

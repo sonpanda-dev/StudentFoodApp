@@ -2014,13 +2014,13 @@ export const StudentPlaceDetailPage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <input
+            <input aria-label="Nhập thông tin"
               value={revTitle}
               onChange={(e) => setRevTitle(e.target.value)}
               placeholder="Tiêu đề ngắn (tùy chọn)"
               className="px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface"
             />
-            <input
+            <input aria-label="Nhập thông tin"
               type="number"
               min={0}
               step={1000}
@@ -2031,7 +2031,7 @@ export const StudentPlaceDetailPage: React.FC = () => {
             />
           </div>
 
-          <textarea
+          <textarea aria-label="Nhập thông tin"
             required
             minLength={5}
             rows={4}
@@ -2170,7 +2170,7 @@ export const StudentPlaceDetailPage: React.FC = () => {
           )}
 
           <form onSubmit={handleSendComment} className="flex items-center gap-2 pt-2 border-t border-sf-outline-variant/60">
-            <input
+            <input aria-label="Nhập thông tin"
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
               placeholder="Viết bình luận..."
@@ -2204,7 +2204,7 @@ export const StudentPlaceDetailPage: React.FC = () => {
             <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1">
               Nhóm món
             </label>
-            <select
+            <select aria-label="Nhóm món ăn"
               value={dishCat}
               onChange={(e) => setDishCat(e.target.value)}
               className="w-full px-3 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
@@ -2216,14 +2216,14 @@ export const StudentPlaceDetailPage: React.FC = () => {
               ))}
             </select>
           </div>
-          <input
+          <input aria-label="Nhập thông tin"
             required
             value={dishName}
             onChange={(e) => setDishName(e.target.value)}
             placeholder="Tên món ăn (VD: Cơm sườn bì chả) *"
             className="w-full px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
           />
-          <input
+          <input aria-label="Nhập thông tin"
             required
             type="number"
             min={1000}
@@ -2233,7 +2233,7 @@ export const StudentPlaceDetailPage: React.FC = () => {
             placeholder="Giá bán (VNĐ) *"
             className="w-full px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface tabular-nums"
           />
-          <textarea
+          <textarea aria-label="Nhập thông tin"
             rows={2}
             value={dishDesc}
             onChange={(e) => setDishDesc(e.target.value)}
@@ -2307,7 +2307,7 @@ export const StudentPlaceDetailPage: React.FC = () => {
               className="w-full h-44 object-cover rounded-2xl border border-sf-outline-variant"
             />
           )}
-          <input
+          <input aria-label="Nhập thông tin"
             value={contribCaption}
             onChange={(e) => setContribCaption(e.target.value)}
             placeholder="Mô tả ảnh (VD: Bảng giá menu mới 2026)"
@@ -2340,7 +2340,7 @@ export const StudentPlaceDetailPage: React.FC = () => {
         maxWidthClass="max-w-md"
       >
         <form onSubmit={handleSubmitDeal} className="space-y-3.5">
-          <input
+          <input aria-label="Nhập thông tin"
             required
             value={dealTitle}
             onChange={(e) => setDealTitle(e.target.value)}
@@ -2348,7 +2348,7 @@ export const StudentPlaceDetailPage: React.FC = () => {
             className="w-full px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
           />
           <div className="grid grid-cols-2 gap-2.5">
-            <select
+            <select aria-label="Loại ưu đãi"
               value={dealDiscountType}
               onChange={(e) => setDealDiscountType(e.target.value)}
               className="px-3 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
@@ -2358,7 +2358,7 @@ export const StudentPlaceDetailPage: React.FC = () => {
               <option value="FREEBIE">Tặng kèm</option>
               <option value="INFO">Thông tin chung</option>
             </select>
-            <input
+            <input aria-label="Nhập thông tin"
               type="number"
               min={0}
               value={dealDiscountVal}
@@ -2367,19 +2367,19 @@ export const StudentPlaceDetailPage: React.FC = () => {
               className="px-3 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface tabular-nums"
             />
           </div>
-          <input
+          <input aria-label="Nhập thông tin"
             value={dealCode}
             onChange={(e) => setDealCode(e.target.value)}
             placeholder="Mã ưu đãi nếu có (VD: SFOODSV)"
             className="w-full px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
           />
-          <input
+          <input aria-label="Nhập thông tin"
             value={dealCondition}
             onChange={(e) => setDealCondition(e.target.value)}
             placeholder="Điều kiện áp dụng (VD: Xuất trình thẻ sinh viên)"
             className="w-full px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
           />
-          <input
+          <input aria-label="Ngày hết hạn ưu đãi"
             type="date"
             value={dealEndDate}
             onChange={(e) => setDealEndDate(e.target.value)}
@@ -2412,31 +2412,31 @@ export const StudentPlaceDetailPage: React.FC = () => {
         maxWidthClass="max-w-md"
       >
         <form onSubmit={handleSubmitEditSuggestion} className="space-y-3">
-          <input
+          <input aria-label="Nhập thông tin"
             value={editName}
             onChange={(e) => setEditName(e.target.value)}
             placeholder="Tên quán mới"
             className="w-full px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
           />
-          <input
+          <input aria-label="Nhập thông tin"
             value={editAddress}
             onChange={(e) => setEditAddress(e.target.value)}
             placeholder="Địa chỉ chính xác"
             className="w-full px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
           />
-          <input
+          <input aria-label="Nhập thông tin"
             value={editHours}
             onChange={(e) => setEditHours(e.target.value)}
             placeholder="Giờ mở cửa (VD: 07:00 - 22:00)"
             className="w-full px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
           />
-          <input
+          <input aria-label="Nhập thông tin"
             value={editPhone}
             onChange={(e) => setEditPhone(e.target.value)}
             placeholder="Số điện thoại quán"
             className="w-full px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
           />
-          <textarea
+          <textarea aria-label="Nhập thông tin"
             rows={2}
             value={editReason}
             onChange={(e) => setEditReason(e.target.value)}
@@ -2487,7 +2487,7 @@ export const StudentPlaceDetailPage: React.FC = () => {
               </label>
             ))}
           </div>
-          <textarea
+          <textarea aria-label="Nhập thông tin"
             rows={3}
             value={reportDesc}
             onChange={(e) => setReportDesc(e.target.value)}
