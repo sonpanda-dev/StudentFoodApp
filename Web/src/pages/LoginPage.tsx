@@ -28,13 +28,49 @@ import { studentApi } from '../api/studentApi';
 import { extractErrorMessage } from '../api/client';
 import type { UniversityItem } from '../types/student';
 import { StudentBrandLogo, StudentBrandSwoosh } from '../components/BrandLogo';
+import {
+  requestFacebookAccessToken,
+  requestGoogleAccessToken,
+} from '../utils/socialAuth';
+
+const GoogleBrandIcon: React.FC<{ className?: string }> = ({ className = 'w-[18px] h-[18px]' }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
+    <path
+      fill="#4285F4"
+      d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+    />
+  </svg>
+);
+
+const FacebookBrandIcon: React.FC<{ className?: string }> = ({
+  className = 'w-[18px] h-[18px]',
+}) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
+    <path
+      fill="#1877F2"
+      d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.1 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.41c0-3.025 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.971H15.83c-1.491 0-1.956.93-1.956 1.886v2.267h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.1 24 12.073z"
+    />
+  </svg>
+);
 
 type AuthMode = 'login' | 'register' | 'forgot';
 type RegisterStep = 'email' | 'otp' | 'details';
 type ForgotStep = 'email' | 'reset';
 
 export const LoginPage: React.FC = () => {
-  const { login, isAuthenticated, isAdmin, isOwner } = useAuth();
+  const { login, loginWithGoogle, loginWithFacebook, isAuthenticated, isAdmin, isOwner } = useAuth();
   const { preset, isDark, toggleDark, openPicker } = useTheme();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -73,6 +109,7 @@ export const LoginPage: React.FC = () => {
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
+  const [socialLoading, setSocialLoading] = useState<'google' | 'facebook' | null>(null);
   const [error, setError] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
 
@@ -143,6 +180,19 @@ export const LoginPage: React.FC = () => {
     setInfoMsg('');
   };
 
+  const redirectAfterAuth = (userRole?: string) => {
+    const role = (userRole || '').toUpperCase();
+    if (redirectPath && redirectPath.startsWith('/')) {
+      navigate(redirectPath, { replace: true });
+    } else if (role === 'ADMIN') {
+      navigate('/', { replace: true });
+    } else if (role === 'OWNER') {
+      navigate('/owner', { replace: true });
+    } else {
+      navigate('/student', { replace: true });
+    }
+  };
+
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -150,20 +200,49 @@ export const LoginPage: React.FC = () => {
     setSubmitting(true);
     try {
       const loggedIn = await login(email.trim(), password);
-      const role = (loggedIn.role || '').toUpperCase();
-      if (redirectPath && redirectPath.startsWith('/')) {
-        navigate(redirectPath, { replace: true });
-      } else if (role === 'ADMIN') {
-        navigate('/', { replace: true });
-      } else if (role === 'OWNER') {
-        navigate('/owner', { replace: true });
-      } else {
-        navigate('/student', { replace: true });
-      }
+      redirectAfterAuth(loggedIn.role);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Đăng nhập thất bại.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    if (submitting || socialLoading) return;
+    setError('');
+    setInfoMsg('');
+    setSocialLoading('google');
+    try {
+      const accessToken = await requestGoogleAccessToken();
+      const loggedIn = await loginWithGoogle({
+        accessToken,
+        role: mode === 'register' ? regRole : 'STUDENT',
+      });
+      redirectAfterAuth(loggedIn.role);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Đăng nhập Google thất bại.');
+    } finally {
+      setSocialLoading(null);
+    }
+  };
+
+  const handleFacebookLogin = async () => {
+    if (submitting || socialLoading) return;
+    setError('');
+    setInfoMsg('');
+    setSocialLoading('facebook');
+    try {
+      const accessToken = await requestFacebookAccessToken();
+      const loggedIn = await loginWithFacebook({
+        accessToken,
+        role: mode === 'register' ? regRole : 'STUDENT',
+      });
+      redirectAfterAuth(loggedIn.role);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Đăng nhập Facebook thất bại.');
+    } finally {
+      setSocialLoading(null);
     }
   };
 
@@ -533,10 +612,10 @@ export const LoginPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-1 space-y-2.5">
+              <div className="pt-1 space-y-3.5">
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || socialLoading !== null}
                   className="w-full h-[50px] rounded-full sf-gradient-btn text-white font-bold text-[15px] relative flex items-center justify-center transition disabled:opacity-65"
                 >
                   {submitting ? (
@@ -551,6 +630,46 @@ export const LoginPage: React.FC = () => {
                     </>
                   )}
                 </button>
+
+                {/* Divider "Hoặc" matching Android LoginScreen */}
+                <div className="flex items-center gap-3 py-0.5">
+                  <span aria-hidden="true" className="flex-1 h-px bg-sf-outline-variant/80" />
+                  <span className="text-xs font-medium text-sf-on-surface-variant">Hoặc</span>
+                  <span aria-hidden="true" className="flex-1 h-px bg-sf-outline-variant/80" />
+                </div>
+
+                {/* Social Login Buttons (Google + Facebook matching Android SocialLoginButton) */}
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={handleGoogleLogin}
+                    disabled={submitting || socialLoading !== null}
+                    aria-label="Đăng nhập bằng Google"
+                    className="h-[46px] px-4 rounded-full border border-sf-outline-variant bg-sf-surface hover:bg-sf-surface-variant/70 hover:border-sf-primary/40 text-sf-on-surface text-xs font-bold inline-flex items-center justify-center gap-2 transition disabled:opacity-60"
+                  >
+                    {socialLoading === 'google' ? (
+                      <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin text-sf-primary" />
+                    ) : (
+                      <GoogleBrandIcon />
+                    )}
+                    <span>Google</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleFacebookLogin}
+                    disabled={submitting || socialLoading !== null}
+                    aria-label="Đăng nhập bằng Facebook"
+                    className="h-[46px] px-4 rounded-full border border-sf-outline-variant bg-sf-surface hover:bg-sf-surface-variant/70 hover:border-sf-primary/40 text-sf-on-surface text-xs font-bold inline-flex items-center justify-center gap-2 transition disabled:opacity-60"
+                  >
+                    {socialLoading === 'facebook' ? (
+                      <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin text-[#1877F2]" />
+                    ) : (
+                      <FacebookBrandIcon />
+                    )}
+                    <span>Facebook</span>
+                  </button>
+                </div>
 
                 <Link
                   to="/student"
@@ -595,12 +714,51 @@ export const LoginPage: React.FC = () => {
               </div>
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || socialLoading !== null}
                 className="w-full h-[50px] rounded-full sf-gradient-btn text-white font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-65 transition"
               >
                 {submitting && <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" />}
                 {submitting ? 'Đang gửi mã OTP...' : 'Gửi mã xác thực OTP'}
               </button>
+
+              {/* Divider "Hoặc" + Social Quick Register */}
+              <div className="flex items-center gap-3 py-0.5">
+                <span aria-hidden="true" className="flex-1 h-px bg-sf-outline-variant/80" />
+                <span className="text-xs font-medium text-sf-on-surface-variant">Hoặc đăng ký nhanh</span>
+                <span aria-hidden="true" className="flex-1 h-px bg-sf-outline-variant/80" />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={handleGoogleLogin}
+                  disabled={submitting || socialLoading !== null}
+                  aria-label="Đăng ký nhanh bằng Google"
+                  className="h-[46px] px-4 rounded-full border border-sf-outline-variant bg-sf-surface hover:bg-sf-surface-variant/70 hover:border-sf-primary/40 text-sf-on-surface text-xs font-bold inline-flex items-center justify-center gap-2 transition disabled:opacity-60"
+                >
+                  {socialLoading === 'google' ? (
+                    <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin text-sf-primary" />
+                  ) : (
+                    <GoogleBrandIcon />
+                  )}
+                  <span>Google</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleFacebookLogin}
+                  disabled={submitting || socialLoading !== null}
+                  aria-label="Đăng ký nhanh bằng Facebook"
+                  className="h-[46px] px-4 rounded-full border border-sf-outline-variant bg-sf-surface hover:bg-sf-surface-variant/70 hover:border-sf-primary/40 text-sf-on-surface text-xs font-bold inline-flex items-center justify-center gap-2 transition disabled:opacity-60"
+                >
+                  {socialLoading === 'facebook' ? (
+                    <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin text-[#1877F2]" />
+                  ) : (
+                    <FacebookBrandIcon />
+                  )}
+                  <span>Facebook</span>
+                </button>
+              </div>
             </form>
           )}
 

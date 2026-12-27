@@ -20,9 +20,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 
@@ -40,6 +46,9 @@ public class AuthService {
     private final JwtService tokenProvider;
     private final SecureRandom secureRandom = new SecureRandom();
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final HttpClient socialHttpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
 
     // ==========================================
     // API 1: POST /api/v1/auth/check-email
@@ -282,17 +291,37 @@ public class AuthService {
     // ==========================================
     @Transactional
     public GoogleLoginResponse loginGoogle(GoogleLoginRequest request) {
-        // Xác thực Google ID Token (giả lập hoặc qua Google API)
-        String googleEmail;
-        String googleName;
+        String googleEmail = null;
+        String googleName = "Google User";
         String googlePicture = null;
-
-        // Bóc tách payload cơ bản hoặc fallback
         String googleSub = null;
+
         try {
-            googleEmail = "google_user_" + System.currentTimeMillis() + "@gmail.com";
-            googleName = "Google User";
-            if (request.getIdToken().contains(".")) {
+            if (StringUtils.hasText(request.getAccessToken())) {
+                HttpRequest httpReq = HttpRequest.newBuilder()
+                        .uri(URI.create("https://www.googleapis.com/oauth2/v3/userinfo"))
+                        .header("Authorization", "Bearer " + request.getAccessToken().trim())
+                        .timeout(Duration.ofSeconds(10))
+                        .GET()
+                        .build();
+                HttpResponse<String> resp = socialHttpClient.send(httpReq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+                    throw new AppException(ErrorCode.GOOGLE_TOKEN_INVALID);
+                }
+                JsonNode node = objectMapper.readTree(resp.body());
+                if (node.hasNonNull("sub") && !node.get("sub").asText().trim().isEmpty()) {
+                    googleSub = node.get("sub").asText().trim();
+                }
+                if (node.hasNonNull("email") && !node.get("email").asText().trim().isEmpty()) {
+                    googleEmail = node.get("email").asText().trim().toLowerCase();
+                }
+                if (node.hasNonNull("name") && !node.get("name").asText().trim().isEmpty()) {
+                    googleName = node.get("name").asText().trim();
+                }
+                if (node.hasNonNull("picture") && !node.get("picture").asText().trim().isEmpty()) {
+                    googlePicture = node.get("picture").asText().trim();
+                }
+            } else if (StringUtils.hasText(request.getIdToken()) && request.getIdToken().contains(".")) {
                 String[] parts = request.getIdToken().split("\\.");
                 if (parts.length >= 2) {
                     String payloadJson = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
@@ -310,46 +339,132 @@ public class AuthService {
                         googlePicture = payloadNode.get("picture").asText().trim();
                     }
                 }
+            } else {
+                throw new AppException(ErrorCode.GOOGLE_TOKEN_INVALID);
             }
+        } catch (AppException e) {
+            throw e;
         } catch (Exception e) {
             throw new AppException(ErrorCode.GOOGLE_TOKEN_INVALID);
         }
 
+        if (!StringUtils.hasText(googleEmail)) {
+            throw new AppException(ErrorCode.GOOGLE_TOKEN_INVALID, "Không lấy được email từ tài khoản Google.");
+        }
+
+        return completeSocialLogin(
+                "GOOGLE",
+                googleSub,
+                googleEmail,
+                googleName,
+                googlePicture,
+                request.getRole(),
+                request.getDeviceId(),
+                request.getDeviceName()
+        );
+    }
+
+    // ==========================================
+    // API 6B: POST /api/v1/auth/facebook
+    // ==========================================
+    @Transactional
+    public GoogleLoginResponse loginFacebook(FacebookLoginRequest request) {
+        String fbId;
+        String fbName = "Facebook User";
+        String fbEmail = null;
+        String fbPicture = null;
+
+        try {
+            String encodedToken = URLEncoder.encode(request.getAccessToken().trim(), StandardCharsets.UTF_8);
+            String url = "https://graph.facebook.com/me?fields=id,name,email,picture.type(large)&access_token=" + encodedToken;
+            HttpRequest httpReq = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .timeout(Duration.ofSeconds(10))
+                    .GET()
+                    .build();
+            HttpResponse<String> resp = socialHttpClient.send(httpReq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+                throw new AppException(ErrorCode.GOOGLE_TOKEN_INVALID, "Facebook Access Token không hợp lệ hoặc đã hết hạn.");
+            }
+            JsonNode node = objectMapper.readTree(resp.body());
+            fbId = node.hasNonNull("id") ? node.get("id").asText().trim() : null;
+            if (!StringUtils.hasText(fbId)) {
+                throw new AppException(ErrorCode.GOOGLE_TOKEN_INVALID, "Không xác thực được tài khoản Facebook.");
+            }
+            if (node.hasNonNull("name") && !node.get("name").asText().trim().isEmpty()) {
+                fbName = node.get("name").asText().trim();
+            }
+            if (node.hasNonNull("email") && !node.get("email").asText().trim().isEmpty()) {
+                fbEmail = node.get("email").asText().trim().toLowerCase();
+            } else {
+                fbEmail = "fb_" + fbId + "@facebook.sfood.vn";
+            }
+            if (node.has("picture") && node.get("picture").has("data") && node.get("picture").get("data").hasNonNull("url")) {
+                fbPicture = node.get("picture").get("data").get("url").asText().trim();
+            }
+        } catch (AppException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new AppException(ErrorCode.GOOGLE_TOKEN_INVALID, "Không thể xác thực tài khoản Facebook lúc này.");
+        }
+
+        return completeSocialLogin(
+                "FACEBOOK",
+                fbId,
+                fbEmail,
+                fbName,
+                fbPicture,
+                request.getRole(),
+                request.getDeviceId(),
+                request.getDeviceName()
+        );
+    }
+
+    private GoogleLoginResponse completeSocialLogin(
+            String provider,
+            String providerId,
+            String email,
+            String fullName,
+            String pictureUrl,
+            String requestedRole,
+            String deviceId,
+            String deviceName
+    ) {
         boolean isNewUser = false;
-        User user = userRepository.findByEmail(googleEmail).orElse(null);
+        User user = userRepository.findByEmail(email).orElse(null);
 
         if (user != null) {
             if (user.getStatus() == UserStatus.BANNED) {
                 throw new AppException(ErrorCode.ACCOUNT_BANNED);
             }
-            if (user.getAvatarUrl() == null && googlePicture != null) {
-                user.setAvatarUrl(googlePicture);
+            if (user.getAvatarUrl() == null && pictureUrl != null) {
+                user.setAvatarUrl(pictureUrl);
             }
             if (!user.isEmailVerified()) {
                 user.setEmailVerified(true);
             }
-            if (user.getProviderId() == null && googleSub != null) {
-                user.setProviderId(googleSub);
+            if (user.getProviderId() == null && providerId != null) {
+                user.setProviderId(providerId);
             }
         } else {
             isNewUser = true;
             Role assignedRole = Role.STUDENT;
-            if (StringUtils.hasText(request.getRole()) && "OWNER".equalsIgnoreCase(request.getRole().trim())) {
+            if (StringUtils.hasText(requestedRole) && "OWNER".equalsIgnoreCase(requestedRole.trim())) {
                 assignedRole = Role.OWNER;
             }
 
             String userId = UUID.randomUUID().toString();
-            String username = googleEmail.split("@")[0] + "_" + (1000 + secureRandom.nextInt(9000));
+            String username = email.split("@")[0] + "_" + (1000 + secureRandom.nextInt(9000));
 
             user = User.builder()
                     .userId(userId)
                     .username(username)
-                    .email(googleEmail)
-                    .authProvider("GOOGLE")
-                    .providerId(googleSub)
+                    .email(email)
+                    .authProvider(provider)
+                    .providerId(providerId)
                     .emailVerified(true)
-                    .fullName(googleName)
-                    .avatarUrl(googlePicture)
+                    .fullName(fullName)
+                    .avatarUrl(pictureUrl)
                     .role(assignedRole)
                     .status(UserStatus.ACTIVE)
                     .lastAccessAt(Instant.now())
@@ -373,8 +488,8 @@ public class AuthService {
         String accessToken = tokenProvider.generateAccessToken(user.getUserId(), user.getEmail(), user.getRole().name(), jti);
         String refreshToken = tokenProvider.generateRefreshToken(user.getUserId(), jti);
 
-        authRedisService.saveRefreshToken(user.getUserId(), jti, request.getDeviceId(), tokenProvider.getRefreshTokenExpirationMs() / 1000);
-        persistRefreshToken(user, jti, refreshToken, request.getDeviceName() != null ? request.getDeviceName() : request.getDeviceId());
+        authRedisService.saveRefreshToken(user.getUserId(), jti, deviceId, tokenProvider.getRefreshTokenExpirationMs() / 1000);
+        persistRefreshToken(user, jti, refreshToken, deviceName != null ? deviceName : deviceId);
 
         return GoogleLoginResponse.builder()
                 .tokenType("Bearer")

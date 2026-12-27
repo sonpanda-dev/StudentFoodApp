@@ -33,6 +33,25 @@ export const adminApi = {
     return res.data;
   },
 
+  loginGoogle: async (payload: {
+    idToken?: string;
+    accessToken?: string;
+    role?: 'STUDENT' | 'OWNER';
+    deviceName?: string;
+  }) => {
+    const res = await apiClient.post<ApiResponse<LoginResponse>>('/api/v1/auth/google', payload);
+    return res.data;
+  },
+
+  loginFacebook: async (payload: {
+    accessToken: string;
+    role?: 'STUDENT' | 'OWNER';
+    deviceName?: string;
+  }) => {
+    const res = await apiClient.post<ApiResponse<LoginResponse>>('/api/v1/auth/facebook', payload);
+    return res.data;
+  },
+
   getMe: async () => {
     const res = await apiClient.get<ApiResponse<UserMetadata>>('/api/v1/auth/me');
     return res.data;

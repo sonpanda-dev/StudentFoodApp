@@ -18,6 +18,15 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<UserMetadata>;
+  loginWithGoogle: (payload: {
+    idToken?: string;
+    accessToken?: string;
+    role?: 'STUDENT' | 'OWNER';
+  }) => Promise<UserMetadata>;
+  loginWithFacebook: (payload: {
+    accessToken: string;
+    role?: 'STUDENT' | 'OWNER';
+  }) => Promise<UserMetadata>;
   refreshUser: () => Promise<void>;
   logout: () => void;
 }
@@ -91,6 +100,51 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const loginWithGoogle = async (payload: {
+    idToken?: string;
+    accessToken?: string;
+    role?: 'STUDENT' | 'OWNER';
+  }) => {
+    try {
+      const res = await adminApi.loginGoogle({
+        ...payload,
+        deviceName: 'SFood Web',
+      });
+      const data = res.data;
+      if (!data?.accessToken || !data?.user) {
+        throw new Error(res.message || 'Đăng nhập Google thất bại.');
+      }
+      setStoredTokens(data.accessToken, data.refreshToken);
+      localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(data.user));
+      setUser(data.user);
+      return data.user;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  };
+
+  const loginWithFacebook = async (payload: {
+    accessToken: string;
+    role?: 'STUDENT' | 'OWNER';
+  }) => {
+    try {
+      const res = await adminApi.loginFacebook({
+        ...payload,
+        deviceName: 'SFood Web',
+      });
+      const data = res.data;
+      if (!data?.accessToken || !data?.user) {
+        throw new Error(res.message || 'Đăng nhập Facebook thất bại.');
+      }
+      setStoredTokens(data.accessToken, data.refreshToken);
+      localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(data.user));
+      setUser(data.user);
+      return data.user;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  };
+
   const logout = () => {
     clearStoredAuth();
     setUser(null);
@@ -109,6 +163,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated: Boolean(user),
         isLoading,
         login,
+        loginWithGoogle,
+        loginWithFacebook,
         refreshUser,
         logout,
       }}

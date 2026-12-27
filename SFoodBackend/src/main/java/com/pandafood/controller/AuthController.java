@@ -85,13 +85,24 @@ public class AuthController {
 
     // API 6: Đăng nhập bằng Google
     @PostMapping({"/google", "/google-login"})
-    @Operation(summary = "API 6: Đăng nhập bằng Google ID Token (hỗ trợ Account Linking)")
+    @Operation(summary = "API 6: Đăng nhập bằng Google ID Token hoặc Access Token (hỗ trợ Account Linking)")
     public ResponseEntity<ApiResponse<GoogleLoginResponse>> loginGoogle(
             @Valid @RequestBody GoogleLoginRequest request
     ) {
         GoogleLoginResponse response = authService.loginGoogle(request);
         HttpStatus status = Boolean.TRUE.equals(response.getIsNewUser()) ? HttpStatus.CREATED : HttpStatus.OK;
         return ResponseEntity.status(status).body(ApiResponse.success("Đăng nhập Google thành công.", response));
+    }
+
+    // API 6B: Đăng nhập bằng Facebook
+    @PostMapping({"/facebook", "/facebook-login"})
+    @Operation(summary = "API 6B: Đăng nhập bằng Facebook Access Token (hỗ trợ Account Linking)")
+    public ResponseEntity<ApiResponse<GoogleLoginResponse>> loginFacebook(
+            @Valid @RequestBody FacebookLoginRequest request
+    ) {
+        GoogleLoginResponse response = authService.loginFacebook(request);
+        HttpStatus status = Boolean.TRUE.equals(response.getIsNewUser()) ? HttpStatus.CREATED : HttpStatus.OK;
+        return ResponseEntity.status(status).body(ApiResponse.success("Đăng nhập Facebook thành công.", response));
     }
 
     // API 7: Lấy thông tin người dùng hiện tại
