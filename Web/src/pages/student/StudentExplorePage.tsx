@@ -1,7 +1,9 @@
 import React, { useEffect, useId, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  ArrowLeft,
   Clock,
+  Flame,
   History,
   RotateCcw,
   Search,
@@ -23,12 +25,26 @@ import {
   Pagination,
   useToast,
 } from '../../components/UiPrimitives';
-import { StudentPlaceCard } from '../../components/student/PlaceCard';
+import {
+  AndroidSectionHeader,
+  StudentPlaceHorizontalCard,
+} from '../../components/student/PlaceCard';
+
+const POPULAR_SEARCHES = [
+  'Cơm tấm',
+  'Bún đậu',
+  'Trà sữa',
+  'Cà phê',
+  'Phở bò',
+  'Bánh mì',
+  'Ăn vặt',
+  'Lẩu nướng',
+];
 
 const STUDENT_PRESETS = [
   { value: 'END_OF_MONTH', label: 'Cuối tháng < 25K' },
   { value: 'DAILY_LUNCH', label: 'Cơm trưa 25K–40K' },
-  { value: 'STUDY_DEADLINE', label: 'Chạy deadline (Wi-Fi + ĐH)' },
+  { value: 'STUDY_DEADLINE', label: 'Chạy deadline' },
   { value: 'QUICK_BITE', label: 'Ăn nhanh vào ca' },
   { value: 'GROUP_BILL', label: 'Đi nhóm chia bill' },
   { value: 'LATE_NIGHT', label: 'Cứu đói sau 22h' },
@@ -41,17 +57,7 @@ const SORT_OPTIONS = [
   { value: 'price_desc', label: 'Giá cao → thấp' },
 ];
 
-const AMENITY_OPTIONS = [
-  'Wi-Fi',
-  'Điều hòa',
-  'Chỗ đậu xe',
-  'Thanh toán QR',
-  'Giao hàng',
-  'Học bài',
-  'Đi nhóm',
-];
-
-const RATING_OPTIONS = [0, 3.5, 4.0, 4.5, 4.8];
+const AMENITY_OPTIONS = ['Wi-Fi', 'Điều hòa', 'Chỗ đậu xe', 'Thanh toán QR', 'Giao hàng', 'Học bài'];
 
 export const StudentExplorePage: React.FC = () => {
   const { isAuthenticated } = useAuth();
@@ -73,7 +79,7 @@ export const StudentExplorePage: React.FC = () => {
   const [amenity, setAmenity] = useState(searchParams.get('amenity') || '');
   const [sortBy, setSortBy] = useState(searchParams.get('sortBy') || 'rating');
   const [page, setPage] = useState(0);
-  const [showFilters, setShowFilters] = useState(true);
+  const [showFilters, setShowFilters] = useState(Boolean(type || maxPrice || studentPreset));
 
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [history, setHistory] = useState<SearchHistoryRecord[]>([]);
@@ -82,14 +88,8 @@ export const StudentExplorePage: React.FC = () => {
   const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [favoritedIds, setFavoritedIds] = useState<Record<string, boolean>>({});
 
   const searchInputId = useId();
-  const sortId = useId();
-  const uniId = useId();
-  const catId = useId();
-  const minPriceId = useId();
-  const maxPriceId = useId();
 
   useEffect(() => {
     studentApi
@@ -101,8 +101,7 @@ export const StudentExplorePage: React.FC = () => {
   const loadHistory = async () => {
     if (!isAuthenticated) return;
     try {
-      const list = await studentApi.getSearchHistory(10);
-      setHistory(list);
+      setHistory(await studentApi.getSearchHistory(10));
     } catch {
       // ignore
     }
@@ -113,12 +112,13 @@ export const StudentExplorePage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated]);
 
-  const loadPlaces = async () => {
+  const loadPlaces = async (queryOverride?: string) => {
+    const activeQ = queryOverride !== undefined ? queryOverride : q;
     setLoading(true);
     setError('');
     try {
       const res = await studentApi.searchPlaces({
-        q: q.trim() || undefined,
+        q: activeQ.trim() || undefined,
         type: type || undefined,
         universityId: universityId || undefined,
         studentPreset: studentPreset || undefined,
@@ -146,10 +146,10 @@ export const StudentExplorePage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type, universityId, studentPreset, minRating, openNow, amenity, sortBy, page]);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const runSearch = (keyword: string) => {
+    setQ(keyword);
     setPage(0);
-    const trimmed = q.trim();
+    const trimmed = keyword.trim();
     const next = new URLSearchParams(searchParams);
     if (trimmed) next.set('q', trimmed);
     else next.delete('q');
@@ -157,7 +157,7 @@ export const StudentExplorePage: React.FC = () => {
     if (trimmed && isAuthenticated) {
       studentApi.addSearchHistory(trimmed).then(loadHistory).catch(() => {});
     }
-    loadPlaces();
+    loadPlaces(trimmed);
   };
 
   const resetAllFilters = () => {
@@ -173,377 +173,330 @@ export const StudentExplorePage: React.FC = () => {
     setSortBy('rating');
     setPage(0);
     setSearchParams({}, { replace: true });
-  };
-
-  const handleDeleteHistory = async (id: number) => {
-    try {
-      await studentApi.deleteSearchHistoryItem(id);
-      setHistory((prev) => prev.filter((h) => h.historyId !== id));
-    } catch {
-      // ignore
-    }
+    loadPlaces('');
   };
 
   const handleClearHistory = async () => {
     try {
       await studentApi.clearSearchHistory();
       setHistory([]);
-      showSuccess('Đã xóa toàn bộ lịch sử tìm kiếm.');
-    } catch (err) {
-      showError(extractErrorMessage(err));
-    }
-  };
-
-  const handleFavoriteToggle = async (place: RestaurantSummary) => {
-    if (!isAuthenticated) {
-      navigate(`/login?redirect=${encodeURIComponent('/student/explore')}`);
-      return;
-    }
-    const current = Boolean(favoritedIds[place.placeId]);
-    try {
-      const res = await studentApi.toggleFavoritePlace(place.placeId, current);
-      setFavoritedIds((prev) => ({ ...prev, [place.placeId]: Boolean(res?.isFavorited) }));
-      showSuccess(res?.isFavorited ? `Đã lưu "${place.name}".` : `Đã bỏ lưu "${place.name}".`);
+      showSuccess('Đã xóa lịch sử tìm kiếm.');
     } catch (err) {
       showError(extractErrorMessage(err));
     }
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-sf-on-surface">
-            Tìm kiếm &amp; Lọc quán nâng cao
-          </h1>
-          <p className="text-xs text-sf-on-surface-variant mt-0.5 tabular-nums">
-            Tìm thấy <strong className="text-sf-on-surface">{totalElements}</strong> quán ăn phù hợp
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowFilters((v) => !v)}
-            aria-expanded={showFilters}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sf-surface border border-sf-card-border text-xs font-bold text-sf-on-surface hover:border-sf-primary/50 transition"
-          >
-            <SlidersHorizontal aria-hidden="true" className="w-3.5 h-3.5 text-sf-primary" />
-            {showFilters ? 'Ẩn bộ lọc' : 'Hiện bộ lọc'}
-          </button>
-          <button
-            type="button"
-            onClick={resetAllFilters}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sf-surface-variant text-sf-on-surface-variant text-xs font-semibold hover:text-sf-on-surface transition"
-          >
-            <RotateCcw aria-hidden="true" className="w-3.5 h-3.5" /> Đặt lại
-          </button>
-        </div>
-      </div>
+    <div className="space-y-4">
+      {/* Exact Android Search Header (search.png): Back arrow + Rainbow Pill Search Bar + Filter Toggle */}
+      <div className="flex items-center gap-2 pt-1">
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          aria-label="Quay lại"
+          className="p-2 rounded-full text-sf-on-surface hover:bg-sf-surface-variant shrink-0"
+        >
+          <ArrowLeft aria-hidden="true" className="w-5 h-5" />
+        </button>
 
-      {/* Search bar + Search History */}
-      <AdminCard className="p-4 sm:p-5 space-y-4">
-        <form onSubmit={handleSearchSubmit} className="flex flex-wrap sm:flex-nowrap gap-2.5">
-          <div className="relative flex-1 min-w-[200px]">
-            <label htmlFor={searchInputId} className="sr-only">
-              Từ khóa tìm kiếm quán ăn
-            </label>
-            <Search
-              aria-hidden="true"
-              className="w-4 h-4 text-sf-primary absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
-            />
-            <input
-              id={searchInputId}
-              type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Tên quán, tên món, đường phố..."
-              className="w-full pl-11 pr-4 py-2.5 text-base sm:text-sm rounded-full border border-sf-outline-variant bg-sf-bg text-sf-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sf-primary/35 focus:border-sf-primary transition"
-            />
-          </div>
-          <button
-            type="submit"
-            className="px-6 py-2.5 rounded-full sf-gradient-btn text-white text-xs font-bold transition shrink-0"
-          >
-            Áp dụng tìm kiếm
-          </button>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            runSearch(q);
+          }}
+          className="sf-rainbow-search flex-1 h-12 rounded-full flex items-center px-3.5 gap-2"
+        >
+          <Search aria-hidden="true" className="w-5 h-5 text-sf-primary shrink-0" />
+          <label htmlFor={searchInputId} className="sr-only">
+            Tìm món ăn, quán ngon, địa chỉ
+          </label>
+          <input
+            id={searchInputId}
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Tìm món ăn, quán ngon, địa chỉ..."
+            className="w-full bg-transparent text-base sm:text-sm text-sf-on-surface placeholder:text-sf-on-surface-variant/75 focus:outline-none"
+          />
+          {q && (
+            <button
+              type="button"
+              aria-label="Xóa từ khóa"
+              onClick={() => runSearch('')}
+              className="p-1 rounded-full text-sf-on-surface-variant hover:text-sf-on-surface"
+            >
+              <X aria-hidden="true" className="w-4 h-4" />
+            </button>
+          )}
         </form>
 
-        {/* Search History */}
-        {history.length > 0 && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sf-on-surface-variant">
-                <History aria-hidden="true" className="w-3.5 h-3.5 text-sf-primary" />
-                Tìm kiếm gần đây
-              </span>
-              <button
-                type="button"
-                onClick={handleClearHistory}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-sf-on-surface-variant hover:text-sf-status-closed transition"
-              >
-                <Trash2 aria-hidden="true" className="w-3 h-3" /> Xóa hết
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {history.map((h) => (
-                <span
-                  key={h.historyId}
-                  className="inline-flex items-center gap-1 pl-3 pr-1.5 py-1 rounded-full bg-sf-soft border border-sf-card-border text-xs font-semibold text-sf-on-surface"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQ(h.keyword);
-                      setPage(0);
-                      setTimeout(loadPlaces, 0);
-                    }}
-                    className="hover:text-sf-primary transition"
-                  >
-                    {h.keyword}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Xóa từ khóa ${h.keyword}`}
-                    onClick={() => handleDeleteHistory(h.historyId)}
-                    className="p-0.5 rounded-full text-sf-on-surface-variant hover:text-sf-status-closed"
-                  >
-                    <X aria-hidden="true" className="w-3 h-3" />
-                  </button>
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
+        <button
+          type="button"
+          aria-label="Bật hoặc tắt bộ lọc nâng cao"
+          aria-expanded={showFilters}
+          onClick={() => setShowFilters((v) => !v)}
+          className={`w-11 h-11 rounded-full border flex items-center justify-center shrink-0 transition ${
+            showFilters
+              ? 'bg-sf-primary border-sf-primary text-white'
+              : 'bg-sf-surface border-sf-outline-variant text-sf-primary'
+          }`}
+        >
+          <SlidersHorizontal aria-hidden="true" className="w-5 h-5" />
+        </button>
+      </div>
 
-        {/* Student Quick Presets */}
-        <div className="space-y-2">
-          <p className="text-xs font-bold text-sf-on-surface-variant">
-            Gợi ý nhanh chuẩn Sinh viên:
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {STUDENT_PRESETS.map((preset) => {
-              const active = studentPreset === preset.value;
-              return (
-                <button
-                  key={preset.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    setStudentPreset(active ? '' : preset.value);
-                    setPage(0);
-                  }}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition ${
-                    active
-                      ? 'bg-sf-primary text-sf-on-primary shadow-sm'
-                      : 'bg-sf-soft border border-sf-card-border text-sf-on-surface hover:border-sf-primary/50'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
-          </div>
+      {/* Popular Searches (Exact Android search.png blush flame pills!) */}
+      <section className="space-y-2.5">
+        <AndroidSectionHeader title="Tìm kiếm phổ biến" />
+        <div className="flex flex-wrap gap-2">
+          {POPULAR_SEARCHES.map((kw) => (
+            <button
+              key={kw}
+              type="button"
+              onClick={() => runSearch(kw)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition ${
+                q.toLowerCase() === kw.toLowerCase()
+                  ? 'bg-sf-primary border-sf-primary text-white'
+                  : 'bg-sf-soft border-sf-card-border text-sf-primary hover:bg-sf-primary-container'
+              }`}
+            >
+              <Flame aria-hidden="true" className="w-3.5 h-3.5" />
+              {kw}
+            </button>
+          ))}
         </div>
+      </section>
 
-        {/* Detailed Filter Panel */}
-        {showFilters && (
-          <div className="pt-3 border-t border-sf-outline-variant/60 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-              <div>
-                <label htmlFor={sortId} className="block text-[11px] font-bold text-sf-on-surface-variant mb-1">
-                  Sắp xếp
-                </label>
-                <select
-                  id={sortId}
-                  value={sortBy}
-                  onChange={(e) => {
-                    setSortBy(e.target.value);
-                    setPage(0);
+      {/* Recent Search History */}
+      {history.length > 0 && (
+        <section className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sf-on-surface-variant">
+              <History aria-hidden="true" className="w-3.5 h-3.5 text-sf-primary" /> Gần đây
+            </span>
+            <button
+              type="button"
+              onClick={handleClearHistory}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-sf-on-surface-variant hover:text-sf-primary"
+            >
+              <Trash2 aria-hidden="true" className="w-3 h-3" /> Xóa tất cả
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {history.map((h) => (
+              <span
+                key={h.historyId}
+                className="inline-flex items-center gap-1 pl-3 pr-1.5 py-1 rounded-full bg-sf-surface border border-sf-outline-variant/80 text-xs font-semibold"
+              >
+                <button type="button" onClick={() => runSearch(h.keyword)}>
+                  {h.keyword}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Xóa ${h.keyword}`}
+                  onClick={async () => {
+                    await studentApi.deleteSearchHistoryItem(h.historyId).catch(() => {});
+                    setHistory((prev) => prev.filter((x) => x.historyId !== h.historyId));
                   }}
-                  className="w-full px-3 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sf-primary/35"
+                  className="p-0.5 text-sf-on-surface-variant"
                 >
-                  {SORT_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <X aria-hidden="true" className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
 
-              <div>
-                <label htmlFor={uniId} className="block text-[11px] font-bold text-sf-on-surface-variant mb-1">
-                  Trường đại học
-                </label>
-                <select
-                  id={uniId}
-                  value={universityId}
-                  onChange={(e) => {
-                    setUniversityId(e.target.value);
-                    setPage(0);
-                  }}
-                  className="w-full px-3 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sf-primary/35"
-                >
-                  <option value="">Tất cả trường</option>
-                  {universities.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.shortName || u.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+      {/* Student Quick Presets Row */}
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+        {STUDENT_PRESETS.map((preset) => {
+          const active = studentPreset === preset.value;
+          return (
+            <button
+              key={preset.value}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                setStudentPreset(active ? '' : preset.value);
+                setPage(0);
+              }}
+              className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition ${
+                active
+                  ? 'bg-sf-primary text-white'
+                  : 'bg-sf-surface border border-sf-outline-variant/85 text-sf-on-surface'
+              }`}
+            >
+              {preset.label}
+            </button>
+          );
+        })}
+      </div>
 
-              <div>
-                <label htmlFor={catId} className="block text-[11px] font-bold text-sf-on-surface-variant mb-1">
-                  Danh mục
-                </label>
-                <select
-                  id={catId}
-                  value={type}
-                  onChange={(e) => {
-                    setType(e.target.value);
-                    setPage(0);
-                  }}
-                  className="w-full px-3 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sf-primary/35"
-                >
-                  <option value="">Tất cả danh mục</option>
-                  {categories.map((c) => (
-                    <option key={c.categoryId} value={c.name}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+      {/* Collapsible Advanced Filter Card */}
+      {showFilters && (
+        <AdminCard className="p-4 space-y-3.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold text-sf-on-surface">Bộ lọc chi tiết</span>
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="inline-flex items-center gap-1 text-xs font-bold text-sf-primary"
+            >
+              <RotateCcw aria-hidden="true" className="w-3.5 h-3.5" /> Đặt lại
+            </button>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <select
+              aria-label="Sắp xếp"
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value);
+                setPage(0);
+              }}
+              className="px-3 py-2 text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
+            >
+              {SORT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Trường đại học"
+              value={universityId}
+              onChange={(e) => {
+                setUniversityId(e.target.value);
+                setPage(0);
+              }}
+              className="px-3 py-2 text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
+            >
+              <option value="">Tất cả trường</option>
+              {universities.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.shortName || u.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Danh mục"
+              value={type}
+              onChange={(e) => {
+                setType(e.target.value);
+                setPage(0);
+              }}
+              className="px-3 py-2 text-xs rounded-xl border border-sf-outline-variant bg-sf-surface"
+            >
+              <option value="">Tất cả danh mục</option>
+              {categories.map((c) => (
+                <option key={c.categoryId} value={c.name}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <input
+              type="number"
+              aria-label="Giá tối thiểu (VNĐ)"
+              min={0}
+              step={5000}
+              value={minPrice}
+              onChange={(e) => setMinPrice(e.target.value)}
+              onBlur={() => loadPlaces()}
+              placeholder="Giá từ (đ)"
+              className="px-3 py-2 text-xs rounded-xl border border-sf-outline-variant bg-sf-surface tabular-nums"
+            />
+            <input
+              type="number"
+              aria-label="Giá tối đa (VNĐ)"
+              min={0}
+              step={5000}
+              value={maxPrice}
+              onChange={(e) => setMaxPrice(e.target.value)}
+              onBlur={() => loadPlaces()}
+              placeholder="Giá đến (đ)"
+              className="px-3 py-2 text-xs rounded-xl border border-sf-outline-variant bg-sf-surface tabular-nums"
+            />
+          </div>
 
-              <div>
-                <label htmlFor={minPriceId} className="block text-[11px] font-bold text-sf-on-surface-variant mb-1">
-                  Giá từ (VNĐ)
-                </label>
-                <input
-                  id={minPriceId}
-                  type="number"
-                  min={0}
-                  step={5000}
-                  value={minPrice}
-                  onChange={(e) => setMinPrice(e.target.value)}
-                  onBlur={loadPlaces}
-                  placeholder="VD: 15000"
-                  className="w-full px-3 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sf-primary/35"
-                />
-              </div>
-
-              <div>
-                <label htmlFor={maxPriceId} className="block text-[11px] font-bold text-sf-on-surface-variant mb-1">
-                  Giá đến (VNĐ)
-                </label>
-                <input
-                  id={maxPriceId}
-                  type="number"
-                  min={0}
-                  step={5000}
-                  value={maxPrice}
-                  onChange={(e) => setMaxPrice(e.target.value)}
-                  onBlur={loadPlaces}
-                  placeholder="VD: 50000"
-                  className="w-full px-3 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sf-primary/35"
-                />
-              </div>
-            </div>
-
-            {/* Rating + Open Now + Amenities */}
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setOpenNow((v) => !v);
+                setPage(0);
+              }}
+              className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold ${
+                openNow
+                  ? 'bg-sf-primary text-white'
+                  : 'bg-sf-surface-variant text-sf-on-surface-variant'
+              }`}
+            >
+              <Clock aria-hidden="true" className="w-3 h-3" /> Đang mở
+            </button>
+            {[4.0, 4.5].map((r) => (
               <button
+                key={r}
                 type="button"
-                aria-pressed={openNow}
                 onClick={() => {
-                  setOpenNow((v) => !v);
+                  setMinRating(minRating === r ? 0 : r);
                   setPage(0);
                 }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition ${
-                  openNow
-                    ? 'bg-sf-primary text-sf-on-primary'
-                    : 'bg-sf-surface border border-sf-outline-variant text-sf-on-surface-variant'
+                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold tabular-nums ${
+                  minRating === r
+                    ? 'bg-sf-primary text-white'
+                    : 'bg-sf-surface-variant text-sf-on-surface-variant'
                 }`}
               >
-                <Clock aria-hidden="true" className="w-3.5 h-3.5" /> Đang mở cửa
+                <Star aria-hidden="true" className="w-3 h-3 fill-amber-400 text-amber-500" /> ≥{r}
               </button>
-
-              {RATING_OPTIONS.filter((r) => r > 0).map((r) => {
-                const active = minRating === r;
-                return (
-                  <button
-                    key={r}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      setMinRating(active ? 0 : r);
-                      setPage(0);
-                    }}
-                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold tabular-nums transition ${
-                      active
-                        ? 'bg-sf-primary text-sf-on-primary'
-                        : 'bg-sf-surface border border-sf-outline-variant text-sf-on-surface-variant'
-                    }`}
-                  >
-                    <Star aria-hidden="true" className="w-3 h-3 fill-amber-400 text-amber-500" />
-                    Từ {r.toFixed(1)}
-                  </button>
-                );
-              })}
-
-              {AMENITY_OPTIONS.map((am) => {
-                const active = amenity === am;
-                return (
-                  <button
-                    key={am}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      setAmenity(active ? '' : am);
-                      setPage(0);
-                    }}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
-                      active
-                        ? 'bg-sf-primary-container text-sf-on-primary-container border border-sf-primary/40'
-                        : 'bg-sf-surface border border-sf-outline-variant text-sf-on-surface-variant'
-                    }`}
-                  >
-                    {am}
-                  </button>
-                );
-              })}
-            </div>
+            ))}
+            {AMENITY_OPTIONS.map((am) => (
+              <button
+                key={am}
+                type="button"
+                onClick={() => {
+                  setAmenity(amenity === am ? '' : am);
+                  setPage(0);
+                }}
+                className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                  amenity === am
+                    ? 'bg-sf-primary-container text-sf-primary'
+                    : 'bg-sf-surface-variant text-sf-on-surface-variant'
+                }`}
+              >
+                {am}
+              </button>
+            ))}
           </div>
-        )}
-      </AdminCard>
+        </AdminCard>
+      )}
 
-      {error && <AdminErrorBanner message={error} onRetry={loadPlaces} />}
+      {/* Results Header */}
+      <AndroidSectionHeader title={`Kết quả phù hợp (${totalElements})`} />
+
+      {error && <AdminErrorBanner message={error} onRetry={() => loadPlaces()} />}
 
       {loading ? (
-        <LoadingSpinner label="Đang tìm quán ăn phù hợp..." />
+        <LoadingSpinner label="Đang tìm quán ngon..." />
       ) : places.length === 0 ? (
         <EmptyState
-          title="Không tìm thấy quán ăn nào khớp bộ lọc"
-          subtitle="Hãy thử bỏ bớt một số điều kiện lọc hoặc mở rộng mức giá."
+          title="Không tìm thấy quán ăn phù hợp"
+          subtitle="Thử từ khóa khác hoặc bỏ bớt điều kiện lọc."
           action={
             <button
               type="button"
               onClick={resetAllFilters}
-              className="px-4 py-2 rounded-full bg-sf-primary text-sf-on-primary text-xs font-bold"
+              className="px-4 py-2 rounded-full bg-sf-primary text-white text-xs font-bold"
             >
-              Xóa toàn bộ bộ lọc
+              Đặt lại bộ lọc
             </button>
           }
         />
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {places.map((p) => (
-              <StudentPlaceCard
-                key={p.placeId}
-                place={p}
-                isFavorited={favoritedIds[p.placeId]}
-                onFavoriteToggle={handleFavoriteToggle}
-              />
+              <StudentPlaceHorizontalCard key={p.placeId} place={p} />
             ))}
           </div>
           <AdminCard className="overflow-hidden">
