@@ -858,78 +858,189 @@ export const StudentPlaceDetailPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Hero Photo Banner + Core Info Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Gallery */}
-        <div className="lg:col-span-6 space-y-2.5">
-          <div className="relative h-64 sm:h-80 rounded-[26px] overflow-hidden border border-sf-card-border bg-sf-surface-variant">
-            {galleryPhotos.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setLightboxUrl(galleryPhotos[photoIdx])}
-                className="w-full h-full block"
-                aria-label="Xem ảnh toàn màn hình"
-              >
-                <img
-                  src={galleryPhotos[photoIdx]}
-                  alt={place.name}
-                  fetchPriority="high"
-                  className="w-full h-full object-cover"
-                />
-              </button>
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-sf-on-surface-variant/40">
-                <Utensils aria-hidden="true" className="w-12 h-12" />
-              </div>
-            )}
-
-            {galleryPhotos.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  aria-label="Ảnh trước"
-                  onClick={() =>
-                    setPhotoIdx((i) => (i - 1 + galleryPhotos.length) % galleryPhotos.length)
-                  }
-                  className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 text-white flex items-center justify-center hover:bg-black/70"
-                >
-                  <ChevronLeft aria-hidden="true" className="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Ảnh tiếp theo"
-                  onClick={() => setPhotoIdx((i) => (i + 1) % galleryPhotos.length)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 text-white flex items-center justify-center hover:bg-black/70"
-                >
-                  <ChevronRight aria-hidden="true" className="w-5 h-5" />
-                </button>
-                <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-black/60 text-white text-[11px] font-bold tabular-nums">
-                  {photoIdx + 1} / {galleryPhotos.length}
-                </span>
-              </>
-            )}
-          </div>
+      {/* =====================================================================
+          MOBILE GALLERY CAROUSEL (< 1024px — kept 100% intact)
+         ===================================================================== */}
+      <div className="lg:hidden space-y-2.5">
+        <div className="relative h-64 sm:h-80 rounded-[26px] overflow-hidden border border-sf-card-border bg-sf-surface-variant">
+          {galleryPhotos.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setLightboxUrl(galleryPhotos[photoIdx])}
+              className="w-full h-full block"
+              aria-label="Xem ảnh toàn màn hình"
+            >
+              <img
+                src={galleryPhotos[photoIdx]}
+                alt={place.name}
+                fetchPriority="high"
+                className="w-full h-full object-cover"
+              />
+            </button>
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-sf-on-surface-variant/40">
+              <Utensils aria-hidden="true" className="w-12 h-12" />
+            </div>
+          )}
 
           {galleryPhotos.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {galleryPhotos.slice(0, 12).map((u, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => setPhotoIdx(i)}
-                  className={`shrink-0 w-16 h-12 rounded-xl overflow-hidden border-2 transition ${
-                    i === photoIdx ? 'border-sf-primary' : 'border-transparent opacity-70 hover:opacity-100'
-                  }`}
-                >
-                  <img src={u} alt="" loading="lazy" className="w-full h-full object-cover" />
-                </button>
-              ))}
-            </div>
+            <>
+              <button
+                type="button"
+                aria-label="Ảnh trước"
+                onClick={() =>
+                  setPhotoIdx((i) => (i - 1 + galleryPhotos.length) % galleryPhotos.length)
+                }
+                className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 text-white flex items-center justify-center hover:bg-black/70"
+              >
+                <ChevronLeft aria-hidden="true" className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Ảnh tiếp theo"
+                onClick={() => setPhotoIdx((i) => (i + 1) % galleryPhotos.length)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 text-white flex items-center justify-center hover:bg-black/70"
+              >
+                <ChevronRight aria-hidden="true" className="w-5 h-5" />
+              </button>
+              <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-black/60 text-white text-[11px] font-bold tabular-nums">
+                {photoIdx + 1} / {galleryPhotos.length}
+              </span>
+            </>
           )}
         </div>
 
-        {/* Core Info Card */}
-        <AdminCard className="lg:col-span-6 p-5 sm:p-6 space-y-4">
+        {galleryPhotos.length > 1 && (
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {galleryPhotos.slice(0, 12).map((u, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => setPhotoIdx(i)}
+                className={`shrink-0 w-16 h-12 rounded-xl overflow-hidden border-2 transition ${
+                  i === photoIdx ? 'border-sf-primary' : 'border-transparent opacity-70 hover:opacity-100'
+                }`}
+              >
+                <img src={u} alt="" loading="lazy" className="w-full h-full object-cover" />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* =====================================================================
+          DESKTOP AIRBNB-STYLE 5-PHOTO BENTO GALLERY (lg+)
+         ===================================================================== */}
+      <section aria-label="Bộ sưu tập ảnh quán ăn" className="hidden lg:block">
+        {galleryPhotos.length === 0 ? (
+          <div className="h-[260px] rounded-[28px] border border-sf-outline-variant/65 bg-sf-surface-variant flex flex-col items-center justify-center gap-2 text-sf-on-surface-variant/60">
+            <Utensils aria-hidden="true" className="w-12 h-12" />
+            <span className="text-xs font-bold">Chưa có ảnh quán ăn</span>
+          </div>
+        ) : galleryPhotos.length === 1 ? (
+          <button
+            type="button"
+            onClick={() => setLightboxUrl(galleryPhotos[0])}
+            aria-label="Xem ảnh toàn màn hình"
+            className="w-full h-[390px] rounded-[28px] overflow-hidden border border-sf-outline-variant/65 bg-sf-surface-variant block group shadow-sm"
+          >
+            <img
+              src={galleryPhotos[0]}
+              alt={place.name}
+              fetchPriority="high"
+              className="w-full h-full object-cover group-hover:scale-[1.02] transition duration-300"
+            />
+          </button>
+        ) : galleryPhotos.length === 2 ? (
+          <div className="grid grid-cols-2 gap-2.5 h-[390px] rounded-[28px] overflow-hidden border border-sf-outline-variant/65 shadow-sm">
+            {galleryPhotos.slice(0, 2).map((u, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => setLightboxUrl(u)}
+                aria-label={`Xem ảnh ${idx + 1} toàn màn hình`}
+                className="relative w-full h-full overflow-hidden group bg-sf-surface-variant"
+              >
+                <img
+                  src={u}
+                  alt={`${place.name} - ảnh ${idx + 1}`}
+                  fetchPriority={idx === 0 ? 'high' : 'auto'}
+                  className="w-full h-full object-cover group-hover:scale-[1.03] transition duration-300"
+                />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="relative grid grid-cols-4 grid-rows-2 gap-2.5 h-[400px] rounded-[28px] overflow-hidden border border-sf-outline-variant/65 shadow-sm bg-sf-surface-variant">
+            {/* Primary Large Tile (Left 2 cols x 2 rows) */}
+            <button
+              type="button"
+              onClick={() => setLightboxUrl(galleryPhotos[0])}
+              aria-label="Xem ảnh chính toàn màn hình"
+              className="col-span-2 row-span-2 relative w-full h-full overflow-hidden group"
+            >
+              <img
+                src={galleryPhotos[0]}
+                alt={place.name}
+                fetchPriority="high"
+                className="w-full h-full object-cover group-hover:scale-[1.03] transition duration-300"
+              />
+            </button>
+
+            {/* Right 2x2 Sub-grid (up to 4 thumbnails) */}
+            {galleryPhotos.slice(1, 5).map((u, idx, arr) => {
+              const isLast = idx === arr.length - 1;
+              const extraCount = galleryPhotos.length - 5;
+              const spanClass =
+                arr.length === 2
+                  ? 'col-span-2 row-span-1'
+                  : arr.length === 3 && idx === 2
+                  ? 'col-span-2 row-span-1'
+                  : 'col-span-1 row-span-1';
+
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setLightboxUrl(u)}
+                  aria-label={`Xem ảnh ${idx + 2} toàn màn hình`}
+                  className={`${spanClass} relative w-full h-full overflow-hidden group`}
+                >
+                  <img
+                    src={u}
+                    alt={`${place.name} - ảnh ${idx + 2}`}
+                    loading="lazy"
+                    className="w-full h-full object-cover group-hover:scale-[1.04] transition duration-300"
+                  />
+                  {isLast && extraCount > 0 && (
+                    <span className="absolute inset-0 bg-black/45 text-white text-sm font-extrabold flex items-center justify-center">
+                      +{extraCount} ảnh nữa
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => setActiveSection('photos')}
+              className="absolute bottom-4 right-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/95 text-[#161816] text-xs font-extrabold shadow-md hover:bg-white transition"
+            >
+              <Camera aria-hidden="true" className="w-3.5 h-3.5 text-sf-primary" />
+              Tất cả {galleryPhotos.length} ảnh
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* =====================================================================
+          12-COLUMN EDITORIAL WORKSPACE:
+          Mobile: Core Info Card on top (order-1), Tabs & Content below (order-2)
+          Desktop (lg+): Left 8 cols Tabs/Content (order-1), Right 4 cols Sticky Info Card (order-2)
+         ===================================================================== */}
+      <div className="flex flex-col lg:grid lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+        {/* Core Info Card (Top on Mobile, Sticky Right 4-Col Sidebar on Desktop) */}
+        <AdminCard className="w-full order-1 lg:order-2 lg:col-span-4 lg:sticky lg:top-[88px] p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <span
               className="px-2.5 py-0.5 rounded-full text-xs font-bold"
@@ -1034,6 +1145,41 @@ export const StudentPlaceDetailPage: React.FC = () => {
             </div>
           )}
 
+          {/* Desktop Quick Primary CTAs inside Sticky Sidebar */}
+          <div className="hidden lg:grid lg:grid-cols-2 gap-2.5 pt-1">
+            <button
+              type="button"
+              disabled={checkInBusy}
+              onClick={handleCheckIn}
+              className="h-11 rounded-2xl sf-gradient-btn text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 disabled:opacity-50 transition tabular-nums"
+            >
+              {checkInBusy ? (
+                <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" />
+              ) : (
+                <MapPin aria-hidden="true" className="w-4 h-4" />
+              )}
+              Check-in ({place.checkInCount || 0})
+            </button>
+            {place.latitude != null && place.longitude != null ? (
+              <a
+                href={`https://www.google.com/maps/dir/?api=1&destination=${place.latitude},${place.longitude}`}
+                target="_blank"
+                rel="noreferrer"
+                className="h-11 rounded-2xl border-2 border-sf-primary text-sf-primary text-xs font-extrabold flex items-center justify-center gap-1.5 hover:bg-sf-soft transition"
+              >
+                <Navigation aria-hidden="true" className="w-4 h-4" /> Chỉ đường
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openWriteReview()}
+                className="h-11 rounded-2xl border-2 border-sf-primary text-sf-primary text-xs font-extrabold flex items-center justify-center gap-1.5 hover:bg-sf-soft transition"
+              >
+                <Star aria-hidden="true" className="w-4 h-4" /> Viết đánh giá
+              </button>
+            )}
+          </div>
+
           {/* Crowdsourced Live Status */}
           <div className="pt-2 border-t border-sf-outline-variant/60 space-y-2">
             <p className="text-[11px] font-bold text-sf-on-surface-variant flex items-center gap-1.5">
@@ -1080,7 +1226,9 @@ export const StudentPlaceDetailPage: React.FC = () => {
             </div>
           </div>
         </AdminCard>
-      </div>
+
+        {/* Left 8-Col Editorial Column (Below Info Card on Mobile, Left Main Column on Desktop) */}
+        <div className="w-full order-2 lg:order-1 lg:col-span-8 space-y-5 min-w-0">
 
       {/* Highlights / Stories Strip */}
       {highlights.length > 0 && (
@@ -1869,6 +2017,8 @@ export const StudentPlaceDetailPage: React.FC = () => {
           )}
         </AdminCard>
       )}
+        </div>
+      </div>
 
       {/* ===== MODALS ===== */}
 

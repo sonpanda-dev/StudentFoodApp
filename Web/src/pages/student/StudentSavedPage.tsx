@@ -5,6 +5,7 @@ import {
   Copy,
   Film,
   MessageSquare,
+  RefreshCw,
   Star,
   Tag,
   ThumbsDown,
@@ -32,6 +33,7 @@ import {
   AndroidSectionHeader,
   formatVnd,
   StudentGuestLoginCard,
+  StudentPlaceCard,
   StudentPlaceHorizontalCard,
 } from '../../components/student/PlaceCard';
 
@@ -104,6 +106,16 @@ export const StudentSavedPage: React.FC = () => {
   const changeFilter = (next: SavedFilter) => {
     setFilter(next);
     setSearchParams(next === 'all' ? {} : { filter: next }, { replace: true });
+  };
+
+  const handleUnsavePlace = async (place: RestaurantSummary) => {
+    try {
+      await studentApi.toggleFavoritePlace(place.placeId, true);
+      setPlaces((prev) => prev.filter((p) => p.placeId !== place.placeId));
+      showSuccess('Đã bỏ lưu quán ăn.');
+    } catch (err) {
+      showError(extractErrorMessage(err));
+    }
   };
 
   const handleUnsaveDeal = async (promoId: string) => {
@@ -195,11 +207,30 @@ export const StudentSavedPage: React.FC = () => {
   const isActiveFilterEmpty = counts[filter] === 0;
 
   return (
-    <div className="space-y-4">
-      {/* Clean Android Title matching saved.png */}
-      <h1 className="text-2xl font-extrabold text-sf-on-surface pt-1">Đã lưu</h1>
+    <div className="space-y-4 lg:space-y-6">
+      {/* Header: Clean Android Title on Mobile, Editorial Header Bar on Desktop */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <div>
+          <h1 className="text-2xl lg:text-3xl font-extrabold text-sf-on-surface tracking-tight">
+            Đã lưu
+          </h1>
+          <p className="hidden lg:block text-sm text-sf-on-surface-variant mt-0.5">
+            Bộ sưu tập quán ngon, mã ưu đãi và bài review sinh viên bạn đã đánh dấu ({counts.all} mục).
+          </p>
+        </div>
 
-      {/* Horizontal Scrollable Pill Filter Row (exact saved.png!) */}
+        <button
+          type="button"
+          onClick={load}
+          disabled={loading}
+          className="hidden lg:inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sf-surface border border-sf-outline-variant/85 text-xs font-bold text-sf-on-surface hover:border-sf-primary/60 hover:text-sf-primary transition disabled:opacity-50"
+        >
+          <RefreshCw aria-hidden="true" className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          Làm mới
+        </button>
+      </div>
+
+      {/* Horizontal Scrollable Pill Filter Row (exact saved.png on Mobile, count badges on Desktop) */}
       <div
         role="tablist"
         aria-label="Lọc mục đã lưu"
@@ -214,13 +245,16 @@ export const StudentSavedPage: React.FC = () => {
               role="tab"
               aria-selected={active}
               onClick={() => changeFilter(f.key)}
-              className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold transition ${
+              className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold transition tabular-nums ${
                 active
                   ? 'bg-sf-primary text-white shadow-sm'
                   : 'bg-sf-surface border border-sf-outline-variant/85 text-sf-on-surface hover:border-sf-primary/40'
               }`}
             >
               {f.label}
+              <span className={`hidden lg:inline ml-1.5 ${active ? 'text-white/85' : 'text-sf-on-surface-variant'}`}>
+                ({counts[f.key]})
+              </span>
             </button>
           );
         })}
@@ -242,24 +276,36 @@ export const StudentSavedPage: React.FC = () => {
           </p>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-6 lg:space-y-8">
           {(filter === 'all' || filter === 'places') && places.length > 0 && (
-            <section className="space-y-3">
+            <section className="space-y-3.5">
               <AndroidSectionHeader title={`Quán ăn (${places.length})`} />
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {/* Mobile & Tablet (< 1024px): Horizontal Android cards */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:hidden">
                 {places.map((p) => (
                   <StudentPlaceHorizontalCard key={p.placeId} place={p} />
+                ))}
+              </div>
+              {/* Desktop (lg+): 3–4 Column Visual Photo Cards */}
+              <div className="hidden lg:grid lg:grid-cols-3 xl:grid-cols-4 gap-5">
+                {places.map((p) => (
+                  <StudentPlaceCard
+                    key={p.placeId}
+                    place={p}
+                    isFavorited={true}
+                    onFavoriteToggle={handleUnsavePlace}
+                  />
                 ))}
               </div>
             </section>
           )}
 
           {(filter === 'all' || filter === 'deals') && deals.length > 0 && (
-            <section className="space-y-3">
+            <section className="space-y-3.5">
               <AndroidSectionHeader title={`Ưu đãi (${deals.length})`} />
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {deals.map((d) => (
-                  <AdminCard key={d.promoId} className="p-4 flex flex-col justify-between gap-3">
+                  <AdminCard key={d.promoId} className="p-4 flex flex-col justify-between gap-3 hover:border-sf-primary/40 transition">
                     <div className="space-y-1">
                       <div className="flex items-start justify-between gap-2">
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sf-primary text-white text-[11px] font-bold">
@@ -342,11 +388,11 @@ export const StudentSavedPage: React.FC = () => {
           )}
 
           {(filter === 'all' || filter === 'posts') && posts.length > 0 && (
-            <section className="space-y-3">
+            <section className="space-y-3.5">
               <AndroidSectionHeader title={`Bài viết (${posts.length})`} />
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {posts.map((p) => (
-                  <AdminCard key={p.postId} className="p-4 space-y-2">
+                  <AdminCard key={p.postId} className="p-4 space-y-2 hover:border-sf-primary/40 transition">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="text-xs font-bold text-sf-primary">{p.authorName}</p>
@@ -380,9 +426,9 @@ export const StudentSavedPage: React.FC = () => {
           )}
 
           {(filter === 'all' || filter === 'foods') && savedFoods.length > 0 && (
-            <section className="space-y-3">
+            <section className="space-y-3.5">
               <AndroidSectionHeader title={`Món ăn (${savedFoods.length})`} />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {savedFoods.map((f) => (
                   <AdminCard key={f.favoriteId} className="p-3.5 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -411,9 +457,9 @@ export const StudentSavedPage: React.FC = () => {
           )}
 
           {(filter === 'all' || filter === 'videos') && savedVideos.length > 0 && (
-            <section className="space-y-3">
+            <section className="space-y-3.5">
               <AndroidSectionHeader title={`Video (${savedVideos.length})`} />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {savedVideos.map((v) => (
                   <AdminCard key={v.favoriteId} className="p-3.5 flex items-center justify-between gap-3">
                     <Link to="/student/community?tab=videos" className="flex items-center gap-2.5 min-w-0">
@@ -437,9 +483,9 @@ export const StudentSavedPage: React.FC = () => {
           )}
 
           {(filter === 'all' || filter === 'reviews') && savedReviews.length > 0 && (
-            <section className="space-y-3">
+            <section className="space-y-3.5">
               <AndroidSectionHeader title={`Đánh giá (${savedReviews.length})`} />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {savedReviews.map((r) => (
                   <AdminCard key={r.favoriteId} className="p-3.5 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">

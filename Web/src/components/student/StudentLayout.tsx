@@ -8,10 +8,13 @@ import {
   HeartHandshake,
   Home,
   LogIn,
+  MapPin,
   MessageCircle,
   Moon,
   Palette,
+  Search,
   Shield,
+  Sparkles,
   Store,
   Sun,
   User,
@@ -34,7 +37,7 @@ const STUDENT_TABS = [
 ];
 
 const ROUTE_TITLES: Array<{ match: (p: string) => boolean; title: string }> = [
-  { match: (p) => p === '/student', title: 'SFood — Trang chủ Sinh viên' },
+  { match: (p) => p === '/student', title: 'SFood — Khám phá Ẩm thực Sinh viên' },
   { match: (p) => p.startsWith('/student/explore'), title: 'Tìm kiếm & Lọc quán — SFood' },
   { match: (p) => p.startsWith('/student/nearby'), title: 'Gần đây — Bản đồ SFood' },
   { match: (p) => p.startsWith('/student/place/'), title: 'Chi tiết quán ăn — SFood' },
@@ -49,9 +52,6 @@ const ROUTE_TITLES: Array<{ match: (p: string) => boolean; title: string }> = [
   { match: (p) => p.startsWith('/student/profile'), title: 'Hồ sơ — SFood' },
 ];
 
-/**
- * 4-point Gemini Sparkle SVG matching Android Home AI FAB (home.png)
- */
 const GeminiSparkleIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
     <path d="M12 2C12.9 7.2 16.8 11.1 22 12C16.8 12.9 12.9 16.8 12 22C11.1 16.8 7.2 12.9 2 12C7.2 11.1 11.1 7.2 12 2Z" />
@@ -120,32 +120,34 @@ export const StudentLayout: React.FC = () => {
         </div>
       )}
 
-      {/* Desktop Topbar (always shown on lg+, hidden on mobile for root tabs that have native Android headers) */}
+      {/* Premium Desktop Sticky Glass Header (hidden on mobile for native Android root tabs) */}
       <header
         className={`${
           isNativeHeaderMobileRoute ? 'hidden lg:block' : 'block'
-        } sticky top-0 z-sticky bg-sf-surface/95 backdrop-blur-md border-b border-sf-outline-variant/65 sf-theme-transition`}
+        } sticky top-0 z-sticky bg-sf-surface/90 backdrop-blur-xl border-b border-sf-outline-variant/60 sf-theme-transition`}
       >
-        <div className="max-w-[1240px] mx-auto px-4 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="max-w-[1360px] mx-auto px-4 lg:px-8 h-16 lg:h-[72px] flex items-center justify-between gap-4">
+          {/* Left: Brand + Campus Selector */}
+          <div className="flex items-center gap-3.5 min-w-0">
             <Link to="/student" className="shrink-0 flex items-center" aria-label="Trang chủ SFood">
-              <StudentBrandLogo size="sm" />
+              <StudentBrandLogo size="md" />
             </Link>
 
             <button
               type="button"
               onClick={openUniPicker}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sf-surface-variant/75 text-xs font-bold text-sf-on-surface hover:bg-sf-soft transition max-w-[230px]"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-sf-surface-variant/70 hover:bg-sf-soft border border-transparent hover:border-sf-card-border text-xs font-bold text-sf-on-surface transition max-w-[230px]"
               title="Đổi trường đại học hoặc vị trí GPS"
             >
-              <GraduationCap aria-hidden="true" className="w-3.5 h-3.5 text-sf-primary shrink-0" />
+              <MapPin aria-hidden="true" className="w-3.5 h-3.5 text-sf-primary shrink-0" />
               <span className="truncate">{locationLabel}</span>
             </button>
           </div>
 
+          {/* Center: Sleek Desktop Navigation Pill Bar */}
           <nav
             aria-label="Điều hướng chính SFood Sinh viên"
-            className="hidden lg:flex items-center gap-1"
+            className="hidden lg:flex items-center gap-1 bg-sf-surface-variant/55 p-1 rounded-full border border-sf-outline-variant/50"
           >
             {STUDENT_TABS.map((item) => {
               const Icon = item.icon;
@@ -155,10 +157,10 @@ export const StudentLayout: React.FC = () => {
                   to={item.to}
                   end={item.end}
                   className={({ isActive }) =>
-                    `inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold transition ${
+                    `inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition ${
                       isActive
-                        ? 'bg-sf-primary-container text-sf-primary'
-                        : 'text-sf-on-surface-variant hover:bg-sf-soft hover:text-sf-on-surface'
+                        ? 'bg-sf-surface text-sf-primary shadow-sm'
+                        : 'text-sf-on-surface-variant hover:text-sf-on-surface'
                     }`
                   }
                 >
@@ -169,11 +171,34 @@ export const StudentLayout: React.FC = () => {
             })}
           </nav>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Right: Action Cluster */}
+          <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
+            {/* Desktop Quick AI Trigger */}
+            <button
+              type="button"
+              onClick={() => openAi()}
+              className="hidden xl:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sf-soft border border-sf-card-border text-sf-primary text-xs font-extrabold hover:bg-sf-primary-container transition"
+            >
+              <Sparkles aria-hidden="true" className="w-3.5 h-3.5" />
+              Hỏi AI
+            </button>
+
+            {!isHomeRoute && (
+              <Link
+                to="/student/explore"
+                aria-label="Tìm kiếm quán ăn"
+                title="Tìm kiếm & Lọc quán"
+                className="hidden lg:inline-flex p-2.5 rounded-full text-sf-on-surface-variant hover:bg-sf-soft hover:text-sf-primary transition"
+              >
+                <Search aria-hidden="true" className="w-[18px] h-[18px]" />
+              </Link>
+            )}
+
             {isAdmin && (
               <Link
                 to="/"
-                className="hidden xl:inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-sf-soft text-sf-primary text-xs font-bold"
+                title="Chuyển sang Cổng Quản trị Admin"
+                className="hidden 2xl:inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-sf-soft text-sf-primary text-xs font-bold"
               >
                 <Shield aria-hidden="true" className="w-3.5 h-3.5" /> Admin
               </Link>
@@ -181,39 +206,45 @@ export const StudentLayout: React.FC = () => {
             {isOwner && (
               <Link
                 to="/owner"
-                className="hidden xl:inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-sf-soft text-sf-primary text-xs font-bold"
+                title="Chuyển sang Cổng Chủ quán"
+                className="hidden 2xl:inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-sf-soft text-sf-primary text-xs font-bold"
               >
                 <Store aria-hidden="true" className="w-3.5 h-3.5" /> Chủ quán
               </Link>
             )}
+
             {isAuthenticated && (
               <>
                 <Link
                   to="/student/chat"
                   aria-label="Tin nhắn"
-                  className="p-2 rounded-full text-sf-on-surface-variant hover:bg-sf-soft hover:text-sf-primary transition"
+                  title="Tin nhắn & Chat nhóm"
+                  className="p-2.5 rounded-full text-sf-on-surface-variant hover:bg-sf-soft hover:text-sf-primary transition"
                 >
                   <MessageCircle aria-hidden="true" className="w-[18px] h-[18px]" />
                 </Link>
                 <Link
                   to="/student/notifications"
                   aria-label="Thông báo"
-                  className="relative p-2 rounded-full text-sf-on-surface-variant hover:bg-sf-soft hover:text-sf-primary transition"
+                  title="Thông báo"
+                  className="relative p-2.5 rounded-full text-sf-on-surface-variant hover:bg-sf-soft hover:text-sf-primary transition"
                 >
                   <Bell aria-hidden="true" className="w-[18px] h-[18px]" />
                   {unreadNotifications > 0 && (
-                    <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-sf-primary text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-sf-primary text-white text-[10px] font-extrabold flex items-center justify-center tabular-nums">
                       {unreadNotifications > 99 ? '99+' : unreadNotifications}
                     </span>
                   )}
                 </Link>
               </>
             )}
+
             <button
               type="button"
               onClick={openPicker}
               aria-label={`Đổi chủ đề màu sắc (${preset.displayName})`}
-              className="hidden sm:inline-flex p-2 rounded-full text-sf-on-surface-variant hover:bg-sf-soft hover:text-sf-primary transition"
+              title={`Chủ đề màu: ${preset.displayName}`}
+              className="hidden sm:inline-flex p-2.5 rounded-full text-sf-on-surface-variant hover:bg-sf-soft hover:text-sf-primary transition"
             >
               <Palette aria-hidden="true" className="w-[18px] h-[18px]" />
             </button>
@@ -222,7 +253,7 @@ export const StudentLayout: React.FC = () => {
               onClick={toggleDark}
               aria-label={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
               aria-pressed={isDark}
-              className="p-2 rounded-full text-sf-on-surface-variant hover:bg-sf-soft transition"
+              className="p-2.5 rounded-full text-sf-on-surface-variant hover:bg-sf-soft transition"
             >
               {isDark ? (
                 <Sun aria-hidden="true" className="w-[18px] h-[18px] text-amber-400" />
@@ -234,7 +265,7 @@ export const StudentLayout: React.FC = () => {
             {isAuthenticated ? (
               <Link
                 to="/student/profile"
-                className="hidden sm:inline-flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-sf-soft border border-sf-card-border"
+                className="hidden sm:inline-flex items-center gap-2 pl-1.5 pr-3.5 py-1.5 rounded-full bg-sf-soft border border-sf-card-border hover:border-sf-primary/50 transition"
               >
                 {user?.avatarUrl ? (
                   <img
@@ -243,18 +274,18 @@ export const StudentLayout: React.FC = () => {
                     className="w-7 h-7 rounded-full object-cover"
                   />
                 ) : (
-                  <span className="w-7 h-7 rounded-full bg-sf-primary text-white text-xs font-bold flex items-center justify-center">
+                  <span className="w-7 h-7 rounded-full bg-sf-primary text-white text-xs font-extrabold flex items-center justify-center">
                     {(user?.fullName || 'S').charAt(0).toUpperCase()}
                   </span>
                 )}
-                <span className="text-xs font-bold text-sf-on-surface max-w-[100px] truncate">
+                <span className="text-xs font-bold text-sf-on-surface max-w-[110px] truncate">
                   {user?.fullName || 'Sinh viên'}
                 </span>
               </Link>
             ) : (
               <Link
                 to="/login?redirect=/student"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full sf-gradient-btn text-white text-xs font-bold"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full sf-gradient-btn text-white text-xs font-extrabold"
               >
                 <LogIn aria-hidden="true" className="w-3.5 h-3.5" /> Đăng nhập
               </Link>
@@ -263,7 +294,7 @@ export const StudentLayout: React.FC = () => {
         </div>
       </header>
 
-      {/* Main Content — Full-bleed on Nearby Map, clean mobile container on other screens */}
+      {/* Main Content — Full-bleed on Nearby Map, spacious 1360px canvas on desktop */}
       <main
         id="student-main-content"
         ref={mainRef}
@@ -271,26 +302,151 @@ export const StudentLayout: React.FC = () => {
         className={
           isNearbyRoute
             ? 'flex-1 w-full relative overflow-hidden focus:outline-none'
-            : 'flex-1 w-full max-w-[1120px] mx-auto px-3.5 sm:px-5 pt-2.5 lg:pt-5 pb-24 lg:pb-10 focus:outline-none'
+            : 'flex-1 w-full max-w-[1360px] mx-auto px-3.5 sm:px-5 lg:px-8 pt-2.5 lg:pt-7 pb-24 lg:pb-14 focus:outline-none'
         }
       >
         <Outlet />
       </main>
 
-      {/* Iconic Circular Red Gemini AI FAB — shown on Home screen just like Android home.png! */}
+      {/* Premium Desktop Editorial Footer (desktop only, hidden on full-bleed map) */}
+      {!isNearbyRoute && (
+        <footer className="hidden lg:block border-t border-sf-outline-variant/65 bg-sf-surface/80 mt-auto">
+          <div className="max-w-[1360px] mx-auto px-8 py-10 grid grid-cols-12 gap-8">
+            <div className="col-span-4 space-y-3">
+              <StudentBrandLogo size="md" />
+              <p className="text-xs text-sf-on-surface-variant leading-relaxed max-w-sm">
+                Nền tảng khám phá ẩm thực dành riêng cho sinh viên Việt Nam — tìm quán ngon giá mềm quanh trường, bản đồ vỉa hè trực tiếp, ưu đãi độc quyền và cộng đồng review chân thực.
+              </p>
+              <button
+                type="button"
+                onClick={openUniPicker}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-sf-soft border border-sf-card-border text-xs font-bold text-sf-primary hover:opacity-90 transition"
+              >
+                <GraduationCap aria-hidden="true" className="w-3.5 h-3.5" />
+                Khu vực: {locationLabel}
+              </button>
+            </div>
+
+            <div className="col-span-3 space-y-2.5">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-sf-on-surface">
+                Khám phá
+              </p>
+              <ul className="space-y-2 text-xs text-sf-on-surface-variant">
+                <li>
+                  <Link to="/student/explore" className="hover:text-sf-primary transition">
+                    Tìm kiếm &amp; Lọc quán nâng cao
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/student/nearby" className="hover:text-sf-primary transition">
+                    Bản đồ quán ăn &amp; Ghim vỉa hè
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/student/weather" className="hover:text-sf-primary transition">
+                    Gợi ý món ngon theo thời tiết
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/student/leaderboard" className="hover:text-sf-primary transition">
+                    Bảng xếp hạng Tuần SFood
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/student/suggest-place" className="hover:text-sf-primary transition">
+                    Đề xuất quán mới (+20 điểm)
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="col-span-3 space-y-2.5">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-sf-on-surface">
+                Cộng đồng &amp; Kết nối
+              </p>
+              <ul className="space-y-2 text-xs text-sf-on-surface-variant">
+                <li>
+                  <Link to="/student/community?tab=feed" className="hover:text-sf-primary transition">
+                    Bảng tin Review sinh viên
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/student/community?tab=videos" className="hover:text-sf-primary transition">
+                    Video ngắn ẩm thực (Reels)
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/student/community?tab=friends" className="hover:text-sf-primary transition">
+                    Rủ bạn ăn cùng (Food Buddy)
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/student/community?tab=friends" className="hover:text-sf-primary transition">
+                    Hội nhóm ẩm thực (Foodie Squads)
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/student/chat" className="hover:text-sf-primary transition">
+                    Tin nhắn &amp; Chat nhóm
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="col-span-2 space-y-2.5">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-sf-on-surface">
+                Tài khoản &amp; Đối tác
+              </p>
+              <ul className="space-y-2 text-xs text-sf-on-surface-variant">
+                <li>
+                  <Link to="/student/profile" className="hover:text-sf-primary transition">
+                    Điểm thưởng &amp; Danh hiệu
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/student/saved" className="hover:text-sf-primary transition">
+                    Bộ sưu tập Đã lưu
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/owner/claims" className="hover:text-sf-primary transition">
+                    Đăng ký Chủ quán
+                  </Link>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openAi()}
+                    className="hover:text-sf-primary transition font-bold text-sf-primary"
+                  >
+                    Trợ lý AI StudentFood
+                  </button>
+                </li>
+              </ul>
+            </div>
+          </div>
+          <div className="border-t border-sf-outline-variant/50 py-4 px-8 max-w-[1360px] mx-auto flex items-center justify-between text-[11px] text-sf-on-surface-variant">
+            <span>© {new Date().getFullYear()} SFood — StudentFood Platform. Đồng bộ Web &amp; Android.</span>
+            <span>Hotline: 1900 1234 · support@studentfood.vn</span>
+          </div>
+        </footer>
+      )}
+
+      {/* Iconic Circular Red Gemini AI FAB — mobile Home (home.png) + desktop floating pill */}
       {isHomeRoute && (
         <button
           type="button"
           onClick={() => openAi()}
           aria-label="Mở Trợ lý AI StudentFood"
           title="Trợ lý AI StudentFood"
-          className="fixed right-4 bottom-[82px] lg:bottom-7 lg:right-7 z-sticky w-14 h-14 rounded-full bg-sf-primary text-white shadow-[0_10px_24px_-4px_rgba(200,30,30,0.55)] flex items-center justify-center hover:scale-105 active:scale-95 transition"
+          className="fixed right-4 bottom-[82px] lg:bottom-7 lg:right-7 z-sticky w-14 h-14 lg:w-auto lg:h-12 lg:px-5 rounded-full bg-sf-primary text-white shadow-[0_10px_24px_-4px_rgba(200,30,30,0.55)] flex items-center justify-center gap-2 hover:scale-105 active:scale-95 transition"
         >
-          <GeminiSparkleIcon className="w-7 h-7" />
+          <GeminiSparkleIcon className="w-7 h-7 lg:w-5 lg:h-5" />
+          <span className="hidden lg:inline text-xs font-extrabold">Hỏi AI ăn gì?</span>
         </button>
       )}
 
-      {/* Exact Android 5-Tab Bottom Navigation Bar (home.png, nearby.png, feed.png, saved.png, profile.png) */}
+      {/* Exact Android 5-Tab Bottom Navigation Bar (mobile only) */}
       <nav
         aria-label="Thanh điều hướng di động"
         className="lg:hidden fixed bottom-0 left-0 right-0 z-sticky bg-sf-surface border-t border-sf-outline-variant/65 pb-[env(safe-area-inset-bottom)]"
@@ -334,7 +490,6 @@ export const StudentLayout: React.FC = () => {
         </div>
       </nav>
 
-      {/* Global Student Modals */}
       <AiAssistantModal />
       <UniversityPickerModal />
     </div>
