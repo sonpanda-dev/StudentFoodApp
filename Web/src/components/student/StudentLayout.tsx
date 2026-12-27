@@ -67,7 +67,9 @@ export const StudentLayout: React.FC = () => {
     openUniPicker,
     unreadNotifications,
     isOnline,
+    aiOpen,
     openAi,
+    closeAi,
   } = useStudent();
 
   const routerLocation = useLocation();
@@ -95,7 +97,8 @@ export const StudentLayout: React.FC = () => {
     : studentLoc.label;
 
   return (
-    <div className="min-h-dvh flex flex-col bg-sf-bg text-sf-on-surface sf-theme-transition">
+    <div className="min-h-dvh flex bg-sf-bg text-sf-on-surface sf-theme-transition">
+      <div className="flex-1 flex flex-col min-w-0">
       {/* Skip link */}
       <a
         href="#student-main-content"
@@ -173,11 +176,17 @@ export const StudentLayout: React.FC = () => {
 
           {/* Right: Action Cluster */}
           <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
-            {/* Desktop Quick AI Trigger */}
+            {/* Desktop Quick AI Right Sidebar Toggle */}
             <button
               type="button"
-              onClick={() => openAi()}
-              className="hidden xl:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sf-soft border border-sf-card-border text-sf-primary text-xs font-extrabold hover:bg-sf-primary-container transition"
+              onClick={() => (aiOpen ? closeAi() : openAi())}
+              aria-pressed={aiOpen}
+              aria-label={aiOpen ? 'Đóng thanh Trợ lý AI bên phải' : 'Mở thanh Trợ lý AI bên phải'}
+              className={`hidden lg:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold transition sf-theme-transition ${
+                aiOpen
+                  ? 'bg-sf-primary text-white shadow-sm'
+                  : 'bg-sf-soft border border-sf-card-border text-sf-primary hover:bg-sf-primary-container'
+              }`}
             >
               <Sparkles aria-hidden="true" className="w-3.5 h-3.5" />
               Hỏi AI
@@ -432,14 +441,16 @@ export const StudentLayout: React.FC = () => {
         </footer>
       )}
 
-      {/* Iconic Circular Red Gemini AI FAB — mobile Home (home.png) + desktop floating pill */}
+      {/* Iconic Circular Red Gemini AI FAB — mobile Home (home.png) + desktop floating pill (ẩn trên desktop khi Right Sidebar AI đang mở) */}
       {isHomeRoute && (
         <button
           type="button"
           onClick={() => openAi()}
           aria-label="Mở Trợ lý AI StudentFood"
           title="Trợ lý AI StudentFood"
-          className="fixed right-4 bottom-[82px] lg:bottom-7 lg:right-7 z-sticky w-14 h-14 lg:w-auto lg:h-12 lg:px-5 rounded-full bg-sf-primary text-white shadow-[0_10px_24px_-4px_rgba(200,30,30,0.55)] flex items-center justify-center gap-2 hover:scale-105 active:scale-95 transition"
+          className={`fixed right-4 bottom-[82px] lg:bottom-7 lg:right-7 z-sticky w-14 h-14 lg:w-auto lg:h-12 lg:px-5 rounded-full bg-sf-primary text-white shadow-[0_10px_24px_-4px_rgba(200,30,30,0.55)] items-center justify-center gap-2 hover:scale-105 active:scale-95 transition ${
+            aiOpen ? 'flex lg:hidden' : 'flex'
+          }`}
         >
           <GeminiSparkleIcon className="w-7 h-7 lg:w-5 lg:h-5" />
           <span className="hidden lg:inline text-xs font-extrabold">Hỏi AI ăn gì?</span>
@@ -490,6 +501,9 @@ export const StudentLayout: React.FC = () => {
         </div>
       </nav>
 
+      </div>
+
+      {/* Desktop Right Sidebar / Mobile Bottom Sheet AI */}
       <AiAssistantModal />
       <UniversityPickerModal />
     </div>
