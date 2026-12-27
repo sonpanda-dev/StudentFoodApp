@@ -4,6 +4,7 @@ import {
   Bookmark,
   Calendar,
   Check,
+  Compass,
   Download,
   Film,
   GraduationCap,
@@ -17,6 +18,7 @@ import {
   Send,
   Share2,
   Trash2,
+  Trophy,
   UserCheck,
   UserPlus,
   Users,
@@ -585,82 +587,173 @@ export const StudentCommunityPage: React.FC = () => {
   }
 
   return (
-    <div className="space-y-5">
-      {/* Native Android Community Top Bar (exact feed.png: Menu + SFood logo | Search + Chat) */}
-      <div className="flex items-center justify-between gap-2 pt-0.5">
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={openUniPicker}
-            aria-label="Chọn khu vực trường học"
-            title="Chọn trường / Khu vực"
-            className="p-2 -ml-1 rounded-full text-sf-on-surface hover:bg-sf-surface-variant transition"
-          >
-            <GraduationCap aria-hidden="true" className="w-5 h-5" />
-          </button>
-          <span className="lg:hidden font-extrabold text-xl tracking-tight">
-            <span className="text-sf-primary">S</span>
-            <span className="text-sf-brand-title">Food</span>
-          </span>
-          <h1 className="hidden lg:block text-xl font-extrabold text-sf-on-surface">
-            Cộng đồng Sinh viên
-          </h1>
-        </div>
-
-        <div className="flex items-center gap-1">
-          <Link
-            to="/student/explore"
-            aria-label="Tìm kiếm cộng đồng và quán ăn"
-            className="p-2 rounded-full text-sf-on-surface hover:bg-sf-surface-variant transition"
-          >
-            <MapPin aria-hidden="true" className="w-5 h-5" />
-          </Link>
-          <Link
-            to="/student/chat"
-            aria-label="Tin nhắn và chat nhóm"
-            className="p-2 rounded-full text-sf-on-surface hover:bg-sf-surface-variant transition"
-          >
-            <MessageCircle aria-hidden="true" className="w-5 h-5" />
-          </Link>
-        </div>
-      </div>
-
-      {/* Exact Android 5-Icon Horizontal Tab Bar with Red Underline (feed.png!) */}
-      <div
-        role="tablist"
-        aria-label="Khu vực cộng đồng"
-        className="grid grid-cols-5 border-b border-sf-outline-variant/70 -mx-3.5 sm:mx-0"
-      >
-        {[
-          { key: 'feed' as CommTab, label: 'Bảng tin', icon: MessageSquare },
-          { key: 'videos' as CommTab, label: 'Video ngắn', icon: Film },
-          { key: 'group' as CommTab, label: 'Nhóm trường', icon: Users },
-          { key: 'campus' as CommTab, label: 'Quanh trường', icon: MapPin },
-          { key: 'friends' as CommTab, label: 'Bạn bè', icon: UserCheck },
-        ].map((t) => {
-          const Icon = t.icon;
-          const active = tab === t.key;
-          return (
+    <div className="space-y-4 lg:space-y-0">
+      {/* =====================================================================
+          MOBILE NATIVE ANDROID COMMUNITY TOP BAR & 5-ICON TABS (100% feed.png)
+         ===================================================================== */}
+      <div className="lg:hidden space-y-3">
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <div className="flex items-center gap-2.5">
             <button
-              key={t.key}
               type="button"
-              role="tab"
-              aria-selected={active}
-              aria-label={t.label}
-              title={t.label}
-              onClick={() => changeTab(t.key)}
-              className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 py-2.5 border-b-[3px] transition ${
-                active
-                  ? 'border-sf-primary text-sf-primary font-bold'
-                  : 'border-transparent text-sf-on-surface-variant hover:text-sf-on-surface'
-              }`}
+              onClick={openUniPicker}
+              aria-label="Chọn khu vực trường học"
+              title="Chọn trường / Khu vực"
+              className="p-2 -ml-1 rounded-full text-sf-on-surface hover:bg-sf-surface-variant transition"
             >
-              <Icon aria-hidden="true" className="w-5 h-5" />
-              <span className="hidden sm:inline text-xs">{t.label}</span>
+              <GraduationCap aria-hidden="true" className="w-5 h-5" />
             </button>
-          );
-        })}
+            <span className="font-extrabold text-xl tracking-tight">
+              <span className="text-sf-primary">S</span>
+              <span className="text-sf-brand-title">Food</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <Link
+              to="/student/explore"
+              aria-label="Tìm kiếm cộng đồng và quán ăn"
+              className="p-2 rounded-full text-sf-on-surface hover:bg-sf-surface-variant transition"
+            >
+              <MapPin aria-hidden="true" className="w-5 h-5" />
+            </Link>
+            <Link
+              to="/student/chat"
+              aria-label="Tin nhắn và chat nhóm"
+              className="p-2 rounded-full text-sf-on-surface hover:bg-sf-surface-variant transition"
+            >
+              <MessageCircle aria-hidden="true" className="w-5 h-5" />
+            </Link>
+          </div>
+        </div>
+
+        {/* Exact Android 5-Icon Horizontal Tab Bar with Red Underline (feed.png!) */}
+        <div
+          role="tablist"
+          aria-label="Khu vực cộng đồng"
+          className="grid grid-cols-5 border-b border-sf-outline-variant/70 -mx-3.5 sm:mx-0"
+        >
+          {[
+            { key: 'feed' as CommTab, label: 'Bảng tin', icon: MessageSquare },
+            { key: 'videos' as CommTab, label: 'Video ngắn', icon: Film },
+            { key: 'group' as CommTab, label: 'Nhóm trường', icon: Users },
+            { key: 'campus' as CommTab, label: 'Quanh trường', icon: MapPin },
+            { key: 'friends' as CommTab, label: 'Bạn bè', icon: UserCheck },
+          ].map((t) => {
+            const Icon = t.icon;
+            const active = tab === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-label={t.label}
+                title={t.label}
+                onClick={() => changeTab(t.key)}
+                className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 py-2.5 border-b-[3px] transition ${
+                  active
+                    ? 'border-sf-primary text-sf-primary font-bold'
+                    : 'border-transparent text-sf-on-surface-variant hover:text-sf-on-surface'
+                }`}
+              >
+                <Icon aria-hidden="true" className="w-5 h-5" />
+                <span className="hidden sm:inline text-xs">{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
+
+      {/* =====================================================================
+          DESKTOP 3-COLUMN SOCIAL WORKSPACE (lg+) / SINGLE STREAM (< 1024px)
+         ===================================================================== */}
+      <div className="lg:grid lg:grid-cols-12 lg:gap-6 items-start">
+        {/* Left Sticky Navigation Rail (Desktop Only — 3 cols) */}
+        <aside className="hidden lg:block lg:col-span-3 lg:sticky lg:top-[88px] space-y-4">
+          <AdminCard className="p-4 space-y-3">
+            <div className="px-2 pt-1">
+              <h1 className="text-lg font-extrabold text-sf-on-surface tracking-tight">
+                Cộng đồng Sinh viên
+              </h1>
+              <p className="text-xs text-sf-on-surface-variant mt-0.5">
+                Review thật, video ngắn &amp; hội ăn uống cùng trường
+              </p>
+            </div>
+
+            <nav aria-label="Điều hướng cộng đồng" className="space-y-1">
+              {[
+                { key: 'feed' as CommTab, label: 'Bảng tin chung', icon: MessageSquare },
+                { key: 'videos' as CommTab, label: 'Video ngắn (Reels)', icon: Film },
+                { key: 'group' as CommTab, label: 'Nhóm trường học', icon: Users },
+                { key: 'campus' as CommTab, label: 'Quán quanh trường', icon: MapPin },
+                { key: 'friends' as CommTab, label: 'Bạn bè & Hội nhóm', icon: UserCheck },
+              ].map((t) => {
+                const Icon = t.icon;
+                const active = tab === t.key;
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => changeTab(t.key)}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-bold transition ${
+                      active
+                        ? 'bg-sf-primary text-white shadow-sm'
+                        : 'text-sf-on-surface hover:bg-sf-soft hover:text-sf-primary'
+                    }`}
+                  >
+                    <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{t.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </AdminCard>
+
+          {/* Desktop Quick Create & Messaging Card */}
+          <AdminCard className="p-4 space-y-2.5">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-sf-on-surface-variant px-1">
+              Tạo nội dung nhanh
+            </p>
+            <button
+              type="button"
+              onClick={() => openCreatePost()}
+              className="w-full h-10 rounded-full sf-gradient-btn text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 transition"
+            >
+              <Plus aria-hidden="true" className="w-4 h-4" /> Đăng bài viết mới
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setVideoModalOpen(true)}
+                className="h-9 rounded-xl bg-sf-soft border border-sf-card-border text-sf-primary text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:bg-sf-primary-container transition"
+              >
+                <Film aria-hidden="true" className="w-3.5 h-3.5" /> Đăng Video
+              </button>
+              <button
+                type="button"
+                onClick={() => setBuddyModalOpen(true)}
+                className="h-9 rounded-xl bg-sf-soft border border-sf-card-border text-sf-primary text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:bg-sf-primary-container transition"
+              >
+                <Utensils aria-hidden="true" className="w-3.5 h-3.5" /> Rủ ăn cùng
+              </button>
+            </div>
+            <Link
+              to="/student/chat"
+              className="w-full h-9 rounded-xl bg-sf-surface-variant/65 text-sf-on-surface text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:bg-sf-surface-variant transition"
+            >
+              <MessageCircle aria-hidden="true" className="w-3.5 h-3.5 text-sf-primary" />
+              Mở hộp thư &amp; Chat nhóm
+            </Link>
+          </AdminCard>
+        </aside>
+
+        {/* Center Main Stream (6 cols for Feed/Group reading width, 9 cols for Videos/Campus/Friends grids) */}
+        <div
+          className={`space-y-4 min-w-0 ${
+            tab === 'feed' || tab === 'group' ? 'lg:col-span-6' : 'lg:col-span-9'
+          }`}
+        >
 
       {/* Facebook-style Composer Card on Feed & Group tabs (exact feed.png!) */}
       {(tab === 'feed' || tab === 'group') && (
@@ -1399,6 +1492,100 @@ export const StudentCommunityPage: React.FC = () => {
           </section>
         </div>
       )}
+        </div>
+
+        {/* Right Sticky Campus & Community Shortcuts Sidebar (Desktop Only on Feed/Group — 3 cols) */}
+        {(tab === 'feed' || tab === 'group') && (
+          <aside className="hidden lg:block lg:col-span-3 lg:sticky lg:top-[88px] space-y-4">
+            {/* Active Campus Card */}
+            <AdminCard className="p-4 space-y-3 bg-sf-soft/45">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-sf-primary text-white flex items-center justify-center shrink-0 shadow-sm">
+                  <GraduationCap aria-hidden="true" className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-sf-primary">
+                    Khu vực trường học
+                  </p>
+                  <p className="text-sm font-extrabold text-sf-on-surface line-clamp-2 leading-snug mt-0.5">
+                    {selectedUniversity
+                      ? selectedUniversity.shortName
+                        ? `${selectedUniversity.shortName} — ${selectedUniversity.name}`
+                        : selectedUniversity.name
+                      : 'Chưa chọn trường đại học'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={openUniPicker}
+                  className="flex-1 h-9 rounded-full bg-sf-surface border border-sf-card-border text-xs font-bold text-sf-primary hover:border-sf-primary transition"
+                >
+                  {selectedUniversity ? 'Đổi trường' : 'Chọn trường'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => changeTab('campus')}
+                  className="flex-1 h-9 rounded-full bg-sf-primary text-white text-xs font-bold hover:opacity-95 transition"
+                >
+                  Quán quanh trường
+                </button>
+              </div>
+            </AdminCard>
+
+            {/* Quick Community & Discovery Shortcuts */}
+            <AdminCard className="p-4 space-y-2.5">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-sf-on-surface-variant px-1">
+                Khám phá nhanh
+              </p>
+              <Link
+                to="/student/leaderboard"
+                className="flex items-center gap-3 p-2.5 rounded-2xl hover:bg-sf-soft transition"
+              >
+                <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                  <Trophy aria-hidden="true" className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-sf-on-surface">Bảng xếp hạng tuần</p>
+                  <p className="text-[11px] text-sf-on-surface-variant truncate">
+                    Top quán, reviewer &amp; đại học
+                  </p>
+                </div>
+              </Link>
+              <button
+                type="button"
+                onClick={() => changeTab('friends')}
+                className="w-full text-left flex items-center gap-3 p-2.5 rounded-2xl hover:bg-sf-soft transition"
+              >
+                <div className="w-9 h-9 rounded-xl bg-sf-primary-container text-sf-primary flex items-center justify-center shrink-0">
+                  <Users aria-hidden="true" className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-sf-on-surface">Food Buddy &amp; Hội nhóm</p>
+                  <p className="text-[11px] text-sf-on-surface-variant truncate">
+                    Rủ bạn ghép bàn, lập kèo ăn ngon
+                  </p>
+                </div>
+              </button>
+              <Link
+                to="/student/nearby"
+                className="flex items-center gap-3 p-2.5 rounded-2xl hover:bg-sf-soft transition"
+              >
+                <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <Compass aria-hidden="true" className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-sf-on-surface">Bản đồ ăn gần đây</p>
+                  <p className="text-[11px] text-sf-on-surface-variant truncate">
+                    Quét quán ngon &amp; ghim vỉa hè
+                  </p>
+                </div>
+              </Link>
+            </AdminCard>
+          </aside>
+        )}
+      </div>
 
       {/* ===== MODALS ===== */}
 
