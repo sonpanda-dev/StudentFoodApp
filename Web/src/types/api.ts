@@ -25,6 +25,13 @@ export interface UserMetadata {
   status: string;
   universityId?: string;
   universityName?: string;
+  universityShortName?: string;
+  gender?: string;
+  birthDate?: string;
+  bio?: string;
+  rewardPoints?: number;
+  totalReviews?: number;
+  reviewerBadge?: string;
 }
 
 export interface LoginResponse {

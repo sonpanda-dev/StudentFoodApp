@@ -1,14 +1,18 @@
-import React, { lazy, Suspense } from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
-import { ThemeColorPickerModal } from './components/ThemeColorPickerModal';
+import { StudentProvider } from './context/StudentContext';
 import { AdminLayout } from './components/AdminLayout';
 import { OwnerLayout } from './components/OwnerLayout';
+import { StudentLayout } from './components/student/StudentLayout';
+import { ThemeColorPickerModal } from './components/ThemeColorPickerModal';
 import { AdminCard, LoadingSpinner, ToastProvider } from './components/UiPrimitives';
 
-// Route-level code splitting (keeps Recharts & Leaflet out of initial chunk)
-const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+// Lazy-loaded pages for optimal route-level code splitting
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then((m) => ({ default: m.LoginPage }))
+);
 const DashboardPage = lazy(() =>
   import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
 );
@@ -24,7 +28,9 @@ const ReportsPage = lazy(() =>
 const PromotionsPage = lazy(() =>
   import('./pages/PromotionsPage').then((m) => ({ default: m.PromotionsPage }))
 );
-const UsersPage = lazy(() => import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })));
+const UsersPage = lazy(() =>
+  import('./pages/UsersPage').then((m) => ({ default: m.UsersPage }))
+);
 const PlacesPage = lazy(() =>
   import('./pages/PlacesPage').then((m) => ({ default: m.PlacesPage }))
 );
@@ -41,6 +47,7 @@ const NotificationsPage = lazy(() =>
   import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
 );
 
+// Owner Portal Pages
 const OwnerDashboardPage = lazy(() =>
   import('./pages/owner/OwnerDashboardPage').then((m) => ({ default: m.OwnerDashboardPage }))
 );
@@ -59,6 +66,57 @@ const OwnerReviewsPage = lazy(() =>
 const OwnerClaimsProfilePage = lazy(() =>
   import('./pages/owner/OwnerClaimsProfilePage').then((m) => ({
     default: m.OwnerClaimsProfilePage,
+  }))
+);
+
+// Student Web App Pages
+const StudentHomePage = lazy(() =>
+  import('./pages/student/StudentHomePage').then((m) => ({ default: m.StudentHomePage }))
+);
+const StudentExplorePage = lazy(() =>
+  import('./pages/student/StudentExplorePage').then((m) => ({ default: m.StudentExplorePage }))
+);
+const StudentNearbyPage = lazy(() =>
+  import('./pages/student/StudentNearbyPage').then((m) => ({ default: m.StudentNearbyPage }))
+);
+const StudentPlaceDetailPage = lazy(() =>
+  import('./pages/student/StudentPlaceDetailPage').then((m) => ({
+    default: m.StudentPlaceDetailPage,
+  }))
+);
+const StudentWeatherPage = lazy(() =>
+  import('./pages/student/StudentWeatherPage').then((m) => ({ default: m.StudentWeatherPage }))
+);
+const StudentLeaderboardPage = lazy(() =>
+  import('./pages/student/StudentLeaderboardPage').then((m) => ({
+    default: m.StudentLeaderboardPage,
+  }))
+);
+const StudentCommunityPage = lazy(() =>
+  import('./pages/student/StudentCommunityPage').then((m) => ({ default: m.StudentCommunityPage }))
+);
+const StudentChatPage = lazy(() =>
+  import('./pages/student/StudentChatPage').then((m) => ({ default: m.StudentChatPage }))
+);
+const StudentSavedPage = lazy(() =>
+  import('./pages/student/StudentSavedPage').then((m) => ({ default: m.StudentSavedPage }))
+);
+const StudentNotificationsPage = lazy(() =>
+  import('./pages/student/StudentNotificationsPage').then((m) => ({
+    default: m.StudentNotificationsPage,
+  }))
+);
+const StudentProfilePage = lazy(() =>
+  import('./pages/student/StudentProfilePage').then((m) => ({ default: m.StudentProfilePage }))
+);
+const StudentPublicProfilePage = lazy(() =>
+  import('./pages/student/StudentPublicProfilePage').then((m) => ({
+    default: m.StudentPublicProfilePage,
+  }))
+);
+const StudentSuggestPlacePage = lazy(() =>
+  import('./pages/student/StudentSuggestPlacePage').then((m) => ({
+    default: m.StudentSuggestPlacePage,
   }))
 );
 
@@ -121,10 +179,11 @@ const AuthGuard: React.FC<{ children: React.ReactNode; requireAdmin?: boolean }>
     );
   }
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    // Unauthenticated visitors opening "/" land directly on Student Web (Guest browsing)
+    return <Navigate to={requireAdmin ? '/student' : '/login'} replace />;
   }
   if (requireAdmin && !isAdmin) {
-    return <Navigate to={isOwner ? '/owner' : '/owner/claims'} replace />;
+    return <Navigate to={isOwner ? '/owner' : '/student'} replace />;
   }
   return <>{children}</>;
 };
@@ -138,9 +197,10 @@ const FallbackRedirect: React.FC = () => {
       </div>
     );
   }
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!isAuthenticated) return <Navigate to="/student" replace />;
   if (isAdmin) return <Navigate to="/" replace />;
-  return <Navigate to={isOwner ? '/owner' : '/owner/claims'} replace />;
+  if (isOwner) return <Navigate to="/owner" replace />;
+  return <Navigate to="/student" replace />;
 };
 
 export function App() {
@@ -149,180 +209,290 @@ export function App() {
       <ToastProvider>
         <AppErrorBoundary>
           <AuthProvider>
-            <BrowserRouter>
-              <Suspense
-                fallback={
-                  <div className="min-h-dvh flex items-center justify-center sf-ambient-bg">
-                    <LoadingSpinner label="Đang tải ứng dụng..." />
-                  </div>
-                }
-              >
-                <Routes>
-                  <Route path="/login" element={<LoginPage />} />
+            <StudentProvider>
+              <BrowserRouter>
+                <Suspense
+                  fallback={
+                    <div className="min-h-dvh flex items-center justify-center sf-ambient-bg">
+                      <LoadingSpinner label="Đang tải ứng dụng..." />
+                    </div>
+                  }
+                >
+                  <Routes>
+                    <Route path="/login" element={<LoginPage />} />
 
-                  {/* Cổng Quản Trị Admin */}
-                  <Route
-                    path="/"
-                    element={
-                      <AuthGuard requireAdmin>
-                        <AdminLayout />
-                      </AuthGuard>
-                    }
-                  >
-                    <Route
-                      index
-                      element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <DashboardPage />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="suggestions"
-                      element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <SuggestionsPage />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="claims"
-                      element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <ClaimsPage />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="reports"
-                      element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <ReportsPage />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="promotions"
-                      element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <PromotionsPage />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="users"
-                      element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <UsersPage />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="places"
-                      element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <PlacesPage />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="reviews"
-                      element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <ReviewsPage />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="community"
-                      element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <CommunityPage />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="master-data"
-                      element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <MasterDataPage />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="notifications"
-                      element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <NotificationsPage />
-                        </Suspense>
-                      }
-                    />
-                  </Route>
+                    {/* Ứng dụng Web cho Sinh viên (Hỗ trợ cả Khách & Tài khoản) */}
+                    <Route path="/student" element={<StudentLayout />}>
+                      <Route
+                        index
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <StudentHomePage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="explore"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <StudentExplorePage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="nearby"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <StudentNearbyPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="place/:placeId"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <StudentPlaceDetailPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="weather"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <StudentWeatherPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="leaderboard"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <StudentLeaderboardPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="community"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <StudentCommunityPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="chat"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <StudentChatPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="saved"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <StudentSavedPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="notifications"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <StudentNotificationsPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="profile"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <StudentProfilePage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="user/:userId"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <StudentPublicProfilePage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="suggest-place"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <StudentSuggestPlacePage />
+                          </Suspense>
+                        }
+                      />
+                    </Route>
 
-                  {/* Cổng Chủ Quán (Owner Portal) */}
-                  <Route
-                    path="/owner"
-                    element={
-                      <AuthGuard>
-                        <OwnerLayout />
-                      </AuthGuard>
-                    }
-                  >
+                    {/* Cổng Quản Trị Admin */}
                     <Route
-                      index
+                      path="/"
                       element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <OwnerDashboardPage />
-                        </Suspense>
+                        <AuthGuard requireAdmin>
+                          <AdminLayout />
+                        </AuthGuard>
                       }
-                    />
-                    <Route
-                      path="place"
-                      element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <OwnerPlacePage />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="menu"
-                      element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <OwnerMenuPage />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="promotions"
-                      element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <OwnerPromotionsPage />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="reviews"
-                      element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <OwnerReviewsPage />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="claims"
-                      element={
-                        <Suspense fallback={<RouteFallback />}>
-                          <OwnerClaimsProfilePage />
-                        </Suspense>
-                      }
-                    />
-                  </Route>
+                    >
+                      <Route
+                        index
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <DashboardPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="suggestions"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <SuggestionsPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="claims"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <ClaimsPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="reports"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <ReportsPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="promotions"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <PromotionsPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="users"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <UsersPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="places"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <PlacesPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="reviews"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <ReviewsPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="community"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <CommunityPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="master-data"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <MasterDataPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="notifications"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <NotificationsPage />
+                          </Suspense>
+                        }
+                      />
+                    </Route>
 
-                  <Route path="*" element={<FallbackRedirect />} />
-                </Routes>
-              </Suspense>
-              <ThemeColorPickerModal />
-            </BrowserRouter>
+                    {/* Cổng Chủ Quán (Owner Portal) */}
+                    <Route
+                      path="/owner"
+                      element={
+                        <AuthGuard>
+                          <OwnerLayout />
+                        </AuthGuard>
+                      }
+                    >
+                      <Route
+                        index
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <OwnerDashboardPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="place"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <OwnerPlacePage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="menu"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <OwnerMenuPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="promotions"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <OwnerPromotionsPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="reviews"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <OwnerReviewsPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="claims"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <OwnerClaimsProfilePage />
+                          </Suspense>
+                        }
+                      />
+                    </Route>
+
+                    <Route path="*" element={<FallbackRedirect />} />
+                  </Routes>
+                </Suspense>
+                <ThemeColorPickerModal />
+              </BrowserRouter>
+            </StudentProvider>
           </AuthProvider>
         </AppErrorBoundary>
       </ToastProvider>
