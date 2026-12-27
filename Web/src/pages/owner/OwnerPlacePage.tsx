@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -17,6 +17,7 @@ import {
   Loader2,
   MapPin,
   Megaphone,
+  Pause,
   Play,
   Plus,
   Save,
@@ -35,12 +36,16 @@ import { extractErrorMessage } from '../../api/client';
 import type { LocationChangeRequestItem, PlaceHighlight } from '../../types/owner';
 import { MapAddressPicker } from '../../components/MapAddressPicker';
 import {
+  AccessibleModal,
   AdminCard,
   AdminErrorBanner,
+  ConfirmDialog,
   formatDateTime,
   LoadingSpinner,
   PageHeader,
+  PromptDialog,
   SectionTitle,
+  useToast,
 } from '../../components/UiPrimitives';
 
 const PLACE_TYPE_OPTIONS = [
@@ -136,6 +141,12 @@ function isVideoMedia(url?: string | null, mediaType?: string | null): boolean {
 }
 
 export const OwnerPlacePage: React.FC = () => {
+  const { showSuccess, showError } = useToast();
+  const locModalTitleId = useId();
+  const reqReasonId = useId();
+  const hlTitleId = useId();
+  const hlContentId = useId();
+
   const [loading, setLoading] = useState(true);
   const [noPlace, setNoPlace] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -162,6 +173,13 @@ export const OwnerPlacePage: React.FC = () => {
   const [bannerPhotos, setBannerPhotos] = useState<string[]>([]);
   const [activeBannerIdx, setActiveBannerIdx] = useState(0);
   const [bannerHovered, setBannerHovered] = useState(false);
+  const [bannerFocused, setBannerFocused] = useState(false);
+  const [bannerPaused, setBannerPaused] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
   const [avatarUrl, setAvatarUrl] = useState('');
 
   // Core Place Detail fields
@@ -179,6 +197,7 @@ export const OwnerPlacePage: React.FC = () => {
   const [landmarkHint, setLandmarkHint] = useState('');
   const [locReq, setLocReq] = useState<LocationChangeRequestItem | null>(null);
   const [showLocModal, setShowLocModal] = useState(false);
+  const [locModalError, setLocModalError] = useState('');
   const [reqAddress, setReqAddress] = useState('');
   const [reqLat, setReqLat] = useState<number | null>(null);
   const [reqLng, setReqLng] = useState<number | null>(null);
@@ -204,7 +223,17 @@ export const OwnerPlacePage: React.FC = () => {
   const [hlMediaType, setHlMediaType] = useState<'IMAGE' | 'VIDEO' | null>(null);
   const [hlPreviewMuted, setHlPreviewMuted] = useState(true);
   const [hlBusy, setHlBusy] = useState(false);
+  const [hlError, setHlError] = useState('');
   const [viewingHighlightIdx, setViewingHighlightIdx] = useState<number | null>(null);
+
+  // Accessible confirmation & prompt dialogs replacing window.confirm / window.prompt
+  const [confirmCancelLoc, setConfirmCancelLoc] = useState(false);
+  const [deleteHighlightTarget, setDeleteHighlightTarget] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
+  const [promptDeletePlace, setPromptDeletePlace] = useState(false);
+  const [deletePlaceBusy, setDeletePlaceBusy] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -304,14 +333,43 @@ export const OwnerPlacePage: React.FC = () => {
     load();
   }, []);
 
-  // Auto-slide banner carousel every 4s (mirrors mobile PlaceHeroBanner)
+  // Listen to prefers-reduced-motion changes
   useEffect(() => {
-    if (bannerPhotos.length <= 1 || bannerHovered) return;
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (ev: MediaQueryListEvent) => setPrefersReducedMotion(ev.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  // Auto-slide banner carousel every 4s — paused on hover, keyboard focus, manual pause, or reduced-motion
+  useEffect(() => {
+    if (bannerPhotos.length <= 1 || bannerHovered || bannerFocused || bannerPaused || prefersReducedMotion) {
+      return;
+    }
     const timer = window.setInterval(() => {
       setActiveBannerIdx((prev) => (prev + 1) % bannerPhotos.length);
     }, 4000);
     return () => window.clearInterval(timer);
-  }, [bannerPhotos.length, bannerHovered]);
+  }, [bannerPhotos.length, bannerHovered, bannerFocused, bannerPaused, prefersReducedMotion]);
+
+  // ArrowLeft / ArrowRight navigation inside Reel Viewer Modal
+  useEffect(() => {
+    if (viewingHighlightIdx === null || highlights.length <= 1) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setViewingHighlightIdx((prev) =>
+          prev === null ? null : (prev - 1 + highlights.length) % highlights.length
+        );
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setViewingHighlightIdx((prev) => (prev === null ? null : (prev + 1) % highlights.length));
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [viewingHighlightIdx, highlights.length]);
 
   useEffect(() => {
     if (bannerPhotos.length === 0) {
@@ -353,7 +411,8 @@ export const OwnerPlacePage: React.FC = () => {
         setLiveStatus((res.data.liveStatus || '').toUpperCase());
       }
       setSuccess('Đã lưu đầy đủ thông tin quán ăn! Thay đổi sẽ đồng bộ ngay trên app SFood.');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showSuccess('Đã lưu thông tin quán ăn thành công!');
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -372,7 +431,7 @@ export const OwnerPlacePage: React.FC = () => {
     if (target === 'highlight') {
       const f = files[0];
       if (f.size > MAX_VIDEO_BYTES) {
-        setError('Tệp tải lên vượt quá giới hạn 30MB. Vui lòng chọn video/ảnh gọn hơn.');
+        setHlError('Tệp tải lên vượt quá giới hạn 30MB. Vui lòng chọn video/ảnh gọn hơn.');
         e.target.value = '';
         return;
       }
@@ -380,7 +439,9 @@ export const OwnerPlacePage: React.FC = () => {
 
     setUploadingTarget(target);
     setUploadProgress('');
-    setError('');
+    if (target === 'locationProof') setLocModalError('');
+    else if (target === 'highlight') setHlError('');
+    else setError('');
     try {
       if (target === 'banner') {
         const uploadedUrls: string[] = [];
@@ -415,7 +476,10 @@ export const OwnerPlacePage: React.FC = () => {
         setHlMediaType(isVid || isVideoMedia(url) ? 'VIDEO' : 'IMAGE');
       }
     } catch (err) {
-      setError(extractErrorMessage(err));
+      const msg = extractErrorMessage(err);
+      if (target === 'locationProof') setLocModalError(msg);
+      else if (target === 'highlight') setHlError(msg);
+      else setError(msg);
     } finally {
       setUploadingTarget(null);
       setUploadProgress('');
@@ -429,17 +493,22 @@ export const OwnerPlacePage: React.FC = () => {
     setReqLng(longitude);
     setReqReason('');
     setReqProofImages([]);
+    setLocModalError('');
     setShowLocModal(true);
   };
 
   const handleSubmitLocationChange = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLocModalError('');
     if (!reqAddress.trim() || reqLat == null || reqLng == null) {
-      setError('Vui lòng chọn vị trí mới trên bản đồ và điền đầy đủ địa chỉ mới.');
+      setLocModalError('Vui lòng chọn vị trí mới trên bản đồ và điền đầy đủ địa chỉ mới.');
+      return;
+    }
+    if (!reqReason.trim()) {
+      setLocModalError('Vui lòng nhập lý do thay đổi địa chỉ để Quản trị viên xét duyệt.');
       return;
     }
     setReqBusy(true);
-    setError('');
     try {
       const res = await ownerApi.submitLocationChangeRequest({
         address: reqAddress.trim(),
@@ -451,23 +520,25 @@ export const OwnerPlacePage: React.FC = () => {
       setLocReq(res.data);
       setShowLocModal(false);
       setSuccess('Đã gửi yêu cầu đổi địa chỉ quán lên Quản trị viên xét duyệt.');
+      showSuccess('Đã gửi yêu cầu đổi địa chỉ quán lên Quản trị viên.');
     } catch (err) {
-      setError(extractErrorMessage(err));
+      setLocModalError(extractErrorMessage(err));
     } finally {
       setReqBusy(false);
     }
   };
 
-  const handleCancelLocationChange = async () => {
-    if (!window.confirm('Hủy yêu cầu đổi địa chỉ đang chờ duyệt?')) return;
+  const handleConfirmCancelLocationChange = async () => {
     setReqBusy(true);
     setError('');
     try {
       await ownerApi.cancelLocationChangeRequest();
       setLocReq(null);
+      setConfirmCancelLoc(false);
       setSuccess('Đã hủy yêu cầu đổi địa chỉ.');
+      showSuccess('Đã hủy yêu cầu đổi địa chỉ.');
     } catch (err) {
-      setError(extractErrorMessage(err));
+      showError(extractErrorMessage(err));
     } finally {
       setReqBusy(false);
     }
@@ -517,16 +588,16 @@ export const OwnerPlacePage: React.FC = () => {
 
   const handleAddHighlight = async () => {
     if (!placeId) return;
+    setHlError('');
     if (!hlTitle.trim()) {
-      setError('Vui lòng nhập tiêu đề cho tin nổi bật.');
+      setHlError('Vui lòng nhập tiêu đề cho tin nổi bật.');
       return;
     }
     if (!hlMediaUrl) {
-      setError('Vui lòng tải lên 1 ảnh hoặc video ngắn từ máy cho tin nổi bật.');
+      setHlError('Vui lòng tải lên 1 ảnh hoặc video ngắn từ máy cho tin nổi bật.');
       return;
     }
     setHlBusy(true);
-    setError('');
     try {
       const created = await ownerApi.createHighlight(placeId, {
         title: hlTitle.trim(),
@@ -540,42 +611,44 @@ export const OwnerPlacePage: React.FC = () => {
       setHlContent('');
       setHlMediaUrl('');
       setHlMediaType(null);
-      setSuccess('Đã đăng tin nổi bật mới lên trang chi tiết quán!');
+      showSuccess('Đã đăng tin nổi bật mới lên trang chi tiết quán!');
     } catch (err) {
-      setError(extractErrorMessage(err));
+      setHlError(extractErrorMessage(err));
     } finally {
       setHlBusy(false);
     }
   };
 
-  const handleDeleteHighlight = async (id: string) => {
-    if (!window.confirm('Xóa tin nổi bật này khỏi trang quán?')) return;
+  const handleConfirmDeleteHighlight = async () => {
+    if (!deleteHighlightTarget) return;
     setHlBusy(true);
-    setError('');
+    setHlError('');
     try {
-      await ownerApi.deleteHighlight(id);
-      setHighlights((prev) => prev.filter((h) => (h.id || h.highlightId) !== id));
+      await ownerApi.deleteHighlight(deleteHighlightTarget.id);
+      setHighlights((prev) => prev.filter((h) => (h.id || h.highlightId) !== deleteHighlightTarget.id));
       setViewingHighlightIdx(null);
-      setSuccess('Đã xóa tin nổi bật.');
+      setDeleteHighlightTarget(null);
+      showSuccess('Đã xóa tin nổi bật.');
     } catch (err) {
-      setError(extractErrorMessage(err));
+      showError(extractErrorMessage(err));
     } finally {
       setHlBusy(false);
     }
   };
 
-  const handleRequestDelete = async () => {
-    const reason = window.prompt(
-      'Nhập lý do gửi yêu cầu ngừng kinh doanh / xóa quán lên Quản trị viên:',
-      'Quán tạm ngừng kinh doanh'
-    );
-    if (reason === null) return;
+  const handleConfirmRequestDelete = async (reason: string) => {
+    setDeletePlaceBusy(true);
+    setError('');
     try {
       await ownerApi.requestDeletePlace(reason);
       setClaimStatus('DELETE_PENDING');
+      setPromptDeletePlace(false);
       setSuccess('Đã gửi yêu cầu xóa quán lên Quản trị viên xét duyệt.');
+      showSuccess('Đã gửi yêu cầu ngừng kinh doanh lên Quản trị viên.');
     } catch (err) {
-      setError(extractErrorMessage(err));
+      showError(extractErrorMessage(err));
+    } finally {
+      setDeletePlaceBusy(false);
     }
   };
 
@@ -584,8 +657,9 @@ export const OwnerPlacePage: React.FC = () => {
       await ownerApi.cancelDeletePlaceRequest();
       setClaimStatus('APPROVED');
       setSuccess('Đã hủy yêu cầu ngừng kinh doanh.');
+      showSuccess('Đã hủy yêu cầu ngừng kinh doanh.');
     } catch (err) {
-      setError(extractErrorMessage(err));
+      showError(extractErrorMessage(err));
     }
   };
 
@@ -594,7 +668,7 @@ export const OwnerPlacePage: React.FC = () => {
   if (noPlace) {
     return (
       <AdminCard className="p-8 text-center space-y-3">
-        <p className="text-base font-bold text-sf-on-surface">Chưa có quán ăn được liên kết</p>
+        <h1 className="text-base font-bold text-sf-on-surface">Chưa có quán ăn được liên kết</h1>
         <p className="text-xs text-sf-on-surface-variant">
           Vui lòng nộp hồ sơ nhận quyền quán trước khi chỉnh sửa thông tin.
         </p>
@@ -635,9 +709,13 @@ export const OwnerPlacePage: React.FC = () => {
             type="button"
             onClick={() => handleSave()}
             disabled={saving}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full sf-gradient-btn text-white text-xs font-bold disabled:opacity-60 transition"
+            className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[36px] rounded-full bg-sf-primary text-sf-on-primary text-xs font-bold hover:opacity-90 disabled:opacity-60 transition"
           >
-            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+            {saving ? (
+              <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Save aria-hidden="true" className="w-3.5 h-3.5" />
+            )}
             {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
           </button>
         }
@@ -646,15 +724,23 @@ export const OwnerPlacePage: React.FC = () => {
       {error && <AdminErrorBanner message={error} onRetry={load} />}
       {success && (
         <div
-          className="rounded-2xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3"
+          role="status"
+          aria-live="polite"
+          className="rounded-2xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3 border"
           style={{
             backgroundColor: 'var(--sf-status-open-container)',
             color: 'var(--sf-status-open)',
+            borderColor: 'color-mix(in srgb, var(--sf-status-open) 25%, transparent)',
           }}
         >
           <span>{success}</span>
-          <button type="button" onClick={() => setSuccess('')} className="opacity-70 hover:opacity-100">
-            <X className="w-4 h-4" />
+          <button
+            type="button"
+            onClick={() => setSuccess('')}
+            aria-label="Đóng thông báo thành công"
+            className="p-1 rounded-full opacity-75 hover:opacity-100"
+          >
+            <X aria-hidden="true" className="w-4 h-4" />
           </button>
         </div>
       )}
@@ -665,9 +751,18 @@ export const OwnerPlacePage: React.FC = () => {
       <AdminCard className="overflow-hidden">
         {/* Multi-photo Cover Banner Carousel */}
         <div
+          role="region"
+          aria-roledescription="carousel"
+          aria-label="Ảnh banner quán ăn"
           className="relative h-52 sm:h-64 md:h-72 w-full overflow-hidden bg-sf-surface-variant group"
           onMouseEnter={() => setBannerHovered(true)}
           onMouseLeave={() => setBannerHovered(false)}
+          onFocus={() => setBannerFocused(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setBannerFocused(false);
+            }
+          }}
         >
           {bannerPhotos.length > 0 ? (
             <>
@@ -688,57 +783,84 @@ export const OwnerPlacePage: React.FC = () => {
                         (prev) => (prev - 1 + bannerPhotos.length) % bannerPhotos.length
                       )
                     }
-                    className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center backdrop-blur-sm transition z-10"
+                    aria-label="Xem ảnh banner trước"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-sm transition z-10"
                     title="Ảnh banner trước"
                   >
-                    <ChevronLeft className="w-5 h-5" />
+                    <ChevronLeft aria-hidden="true" className="w-5 h-5" />
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveBannerIdx((prev) => (prev + 1) % bannerPhotos.length)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center backdrop-blur-sm transition z-10"
+                    aria-label="Xem ảnh banner tiếp theo"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-sm transition z-10"
                     title="Ảnh banner tiếp theo"
                   >
-                    <ChevronRight className="w-5 h-5" />
+                    <ChevronRight aria-hidden="true" className="w-5 h-5" />
                   </button>
                 </>
               )}
 
               {/* Top-left slide counter pill */}
-              <div className="absolute left-3 top-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/60 text-white text-[11px] font-bold backdrop-blur-sm z-10">
-                <Images className="w-3.5 h-3.5" />
+              <div className="absolute left-3 top-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/65 text-white text-[11px] font-bold backdrop-blur-sm z-10 tabular-nums">
+                <Images aria-hidden="true" className="w-3.5 h-3.5" />
                 <span>
                   Banner {Math.min(activeBannerIdx + 1, bannerPhotos.length)} / {bannerPhotos.length}
                 </span>
                 {activeBannerIdx === 0 && (
-                  <span className="ml-1 px-1.5 py-0.2 rounded-full bg-sf-primary text-[10px]">
+                  <span className="ml-1 px-1.5 py-0.5 rounded-full bg-sf-primary text-sf-on-primary text-[10px]">
                     Ảnh chính
                   </span>
                 )}
               </div>
 
-              {/* Bottom-left slide dot indicators */}
+              {/* Bottom-left slide dot indicators + Pause/Play control */}
               {bannerPhotos.length > 1 && (
-                <div className="absolute left-3.5 bottom-3 flex items-center gap-1.5 z-10">
+                <div className="absolute left-3 bottom-2.5 flex items-center gap-1 z-10">
+                  <button
+                    type="button"
+                    onClick={() => setBannerPaused((p) => !p)}
+                    aria-pressed={bannerPaused}
+                    aria-label={
+                      bannerPaused || prefersReducedMotion
+                        ? 'Tiếp tục tự động trượt ảnh banner'
+                        : 'Tạm dừng tự động trượt ảnh banner'
+                    }
+                    title={bannerPaused ? 'Tiếp tục trượt' : 'Tạm dừng trượt'}
+                    className="w-7 h-7 rounded-full bg-black/60 hover:bg-black/85 text-white flex items-center justify-center backdrop-blur-sm transition mr-1"
+                  >
+                    {bannerPaused || prefersReducedMotion ? (
+                      <Play aria-hidden="true" className="w-3.5 h-3.5 fill-white" />
+                    ) : (
+                      <Pause aria-hidden="true" className="w-3.5 h-3.5" />
+                    )}
+                  </button>
                   {bannerPhotos.slice(0, 10).map((_, idx) => (
                     <button
                       key={idx}
                       type="button"
                       onClick={() => setActiveBannerIdx(idx)}
-                      className={`h-2 rounded-full transition-all ${
-                        idx === activeBannerIdx
-                          ? 'w-5 bg-white'
-                          : 'w-2 bg-white/50 hover:bg-white/80'
-                      }`}
+                      aria-label={`Xem ảnh banner ${idx + 1}`}
+                      aria-pressed={idx === activeBannerIdx}
+                      className="min-w-[24px] min-h-[24px] flex items-center justify-center rounded-full"
                       title={`Xem ảnh banner ${idx + 1}`}
-                    />
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`h-2 rounded-full transition-all ${
+                          idx === activeBannerIdx
+                            ? 'w-5 bg-white'
+                            : 'w-2 bg-white/55 hover:bg-white/85'
+                        }`}
+                      />
+                    </button>
                   ))}
                 </div>
               )}
             </>
           ) : (
             <div className="w-full h-full sf-hero-gradient flex flex-col items-center justify-center text-white/90 px-4 text-center pb-8">
-              <Images className="w-8 h-8 mb-1.5 opacity-85" />
+              <Images aria-hidden="true" className="w-8 h-8 mb-1.5 opacity-85" />
               <p className="text-xs sm:text-sm font-bold">Chưa có ảnh banner cho quán</p>
               <p className="text-[11px] text-white/80 mt-0.5 max-w-md">
                 Tải nhiều ảnh từ máy (mặt tiền, không gian, món đặc sắc) để trượt tự động trên trang chi tiết quán
@@ -748,11 +870,11 @@ export const OwnerPlacePage: React.FC = () => {
 
           {/* Banner Action Controls — Upload from device only */}
           <div className="absolute right-3 top-3 flex flex-wrap items-center justify-end gap-1.5 z-10">
-            <label className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/65 hover:bg-black/85 text-white text-xs font-semibold backdrop-blur-sm cursor-pointer transition">
+            <label className="inline-flex items-center gap-1.5 px-3.5 py-1.5 min-h-[32px] rounded-full bg-black/65 hover:bg-black/85 text-white text-xs font-semibold backdrop-blur-sm cursor-pointer focus-within:ring-2 focus-within:ring-white transition">
               {uploadingTarget === 'banner' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <Camera className="w-3.5 h-3.5" />
+                <Camera aria-hidden="true" className="w-3.5 h-3.5" />
               )}
               {uploadingTarget === 'banner'
                 ? `Đang tải ${uploadProgress}...`
@@ -763,17 +885,18 @@ export const OwnerPlacePage: React.FC = () => {
                 multiple
                 disabled={uploadingTarget !== null}
                 onChange={(e) => handleUploadMedia(e, 'banner')}
-                className="hidden"
+                className="sr-only"
               />
             </label>
             {bannerPhotos.length > 0 && (
               <button
                 type="button"
                 onClick={() => removeBannerAt(activeBannerIdx)}
-                className="p-1.5 rounded-full bg-black/55 hover:bg-rose-600 text-white backdrop-blur-sm transition"
+                aria-label="Xóa ảnh banner đang xem"
+                className="p-2 rounded-full bg-black/60 hover:bg-red-700 text-white backdrop-blur-sm transition"
                 title="Xóa ảnh banner đang xem"
               >
-                <X className="w-3.5 h-3.5" />
+                <X aria-hidden="true" className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
@@ -791,32 +914,33 @@ export const OwnerPlacePage: React.FC = () => {
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <Store className="w-11 h-11 text-sf-primary" />
+                <Store aria-hidden="true" className="w-11 h-11 text-sf-primary" />
               )}
             </div>
 
             {/* Camera Upload Button on Avatar — Upload from device only */}
             <label
               title="Tải ảnh đại diện / logo quán từ máy"
-              className="absolute right-0.5 bottom-0.5 w-9 h-9 rounded-full bg-sf-primary text-sf-on-primary border-2 border-sf-surface shadow flex items-center justify-center cursor-pointer hover:opacity-90 transition"
+              className="absolute right-0.5 bottom-0.5 w-9 h-9 rounded-full bg-sf-primary text-sf-on-primary border-2 border-sf-surface shadow flex items-center justify-center cursor-pointer hover:opacity-90 focus-within:ring-2 focus-within:ring-sf-primary transition"
             >
+              <span className="sr-only">Tải ảnh đại diện quán từ máy</span>
               {uploadingTarget === 'avatar' ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" />
               ) : (
-                <Camera className="w-4 h-4" />
+                <Camera aria-hidden="true" className="w-4 h-4" />
               )}
               <input
                 type="file"
                 accept="image/*"
                 disabled={uploadingTarget !== null}
                 onChange={(e) => handleUploadMedia(e, 'avatar')}
-                className="hidden"
+                className="sr-only"
               />
             </label>
           </div>
 
           <div className="mt-2 flex items-center justify-center gap-3">
-            <label className="text-[11px] font-semibold text-sf-primary hover:underline cursor-pointer">
+            <label className="text-[11px] font-semibold text-sf-primary hover:underline cursor-pointer focus-within:ring-2 focus-within:ring-sf-primary rounded px-1">
               {uploadingTarget === 'avatar'
                 ? 'Đang tải ảnh đại diện...'
                 : avatarUrl
@@ -827,14 +951,14 @@ export const OwnerPlacePage: React.FC = () => {
                 accept="image/*"
                 disabled={uploadingTarget !== null}
                 onChange={(e) => handleUploadMedia(e, 'avatar')}
-                className="hidden"
+                className="sr-only"
               />
             </label>
             {avatarUrl && (
               <button
                 type="button"
                 onClick={() => setAvatarUrl('')}
-                className="text-[11px] font-semibold text-sf-on-surface-variant hover:text-rose-500 transition"
+                className="text-[11px] font-semibold text-sf-on-surface-variant hover:text-sf-status-closed transition"
               >
                 Gỡ ảnh đại diện
               </button>
@@ -849,8 +973,8 @@ export const OwnerPlacePage: React.FC = () => {
                   {name || 'Tên quán ăn'}
                 </h2>
                 {verified && (
-                  <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sf-primary-container text-sf-primary text-[11px] font-bold whitespace-nowrap absolute left-full ml-2.5 top-1/2 -translate-y-1/2">
-                    <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sf-primary-container text-sf-on-primary-container text-[11px] font-bold whitespace-nowrap absolute left-full ml-2.5 top-1/2 -translate-y-1/2">
+                    <BadgeCheck aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                     Đã xác minh
                   </span>
                 )}
@@ -859,8 +983,8 @@ export const OwnerPlacePage: React.FC = () => {
 
             {verified && (
               <div className="mt-1.5 flex justify-center sm:hidden">
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sf-primary-container text-sf-primary text-[11px] font-bold">
-                  <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sf-primary-container text-sf-on-primary-container text-[11px] font-bold">
+                  <BadgeCheck aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                   Đã xác minh
                 </span>
               </div>
@@ -942,8 +1066,8 @@ export const OwnerPlacePage: React.FC = () => {
                 <button
                   type="button"
                   disabled={reqBusy}
-                  onClick={handleCancelLocationChange}
-                  className="px-3 py-1 rounded-full bg-white/80 dark:bg-black/25 text-[11px] font-bold hover:opacity-90"
+                  onClick={() => setConfirmCancelLoc(true)}
+                  className="px-3 py-1.5 min-h-[30px] rounded-full bg-white/85 dark:bg-black/30 text-[11px] font-bold hover:opacity-90"
                 >
                   Hủy yêu cầu
                 </button>
@@ -986,11 +1110,11 @@ export const OwnerPlacePage: React.FC = () => {
                 Tất cả ảnh dưới đây chạy slide trên banner đầu trang Chi tiết quán. Ảnh #1 là ảnh bìa chính.
               </p>
             </div>
-            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sf-primary-container text-sf-on-primary-container text-xs font-bold cursor-pointer hover:opacity-90 transition">
+            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[32px] rounded-full bg-sf-primary-container text-sf-on-primary-container text-xs font-bold cursor-pointer hover:opacity-90 focus-within:ring-2 focus-within:ring-sf-primary transition">
               {uploadingTarget === 'banner' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <ImagePlus className="w-3.5 h-3.5" />
+                <ImagePlus aria-hidden="true" className="w-3.5 h-3.5" />
               )}
               {uploadingTarget === 'banner'
                 ? `Đang tải ${uploadProgress}...`
@@ -1001,7 +1125,7 @@ export const OwnerPlacePage: React.FC = () => {
                 multiple
                 disabled={uploadingTarget !== null}
                 onChange={(e) => handleUploadMedia(e, 'banner')}
-                className="hidden"
+                className="sr-only"
               />
             </label>
           </div>
@@ -1021,15 +1145,22 @@ export const OwnerPlacePage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveBannerIdx(idx)}
+                    aria-label={`Xem trước ảnh banner số ${idx + 1}`}
+                    aria-pressed={isSelected}
                     className="block w-full aspect-[16/10] overflow-hidden bg-sf-surface-variant"
                   >
-                    <img src={url} alt={`Banner ${idx + 1}`} className="w-full h-full object-cover" />
+                    <img
+                      src={url}
+                      alt={`Banner ${idx + 1}`}
+                      loading="lazy"
+                      className="w-full h-full object-cover"
+                    />
                   </button>
 
                   <span
                     className={`absolute left-2 top-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${
                       idx === 0
-                        ? 'bg-sf-primary text-white'
+                        ? 'bg-sf-primary text-sf-on-primary'
                         : 'bg-black/65 text-white backdrop-blur-sm'
                     }`}
                   >
@@ -1039,44 +1170,47 @@ export const OwnerPlacePage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => removeBannerAt(idx)}
-                    className="absolute right-2 top-2 p-1 rounded-full bg-black/60 text-white hover:bg-rose-600 transition"
+                    aria-label={`Xóa ảnh banner số ${idx + 1}`}
+                    className="absolute right-1.5 top-1.5 p-1.5 rounded-full bg-black/65 text-white hover:bg-red-700 transition"
                     title="Xóa ảnh banner này"
                   >
-                    <X className="w-3 h-3" />
+                    <X aria-hidden="true" className="w-3.5 h-3.5" />
                   </button>
 
                   <div className="flex items-center justify-between gap-1 p-1.5 border-t border-sf-outline-variant/60">
-                    <div className="flex items-center gap-0.5">
+                    <div className="flex items-center gap-1">
                       <button
                         type="button"
                         disabled={idx === 0}
                         onClick={() => moveBanner(idx, -1)}
-                        className="p-1 rounded-lg bg-sf-surface-variant text-sf-on-surface-variant hover:text-sf-primary disabled:opacity-30 transition"
+                        aria-label={`Di chuyển ảnh banner số ${idx + 1} sang trái`}
+                        className="p-1.5 min-w-[26px] min-h-[26px] inline-flex items-center justify-center rounded-lg bg-sf-surface-variant text-sf-on-surface-variant hover:text-sf-primary disabled:opacity-30 transition"
                         title="Di chuyển sang trái"
                       >
-                        <ArrowLeft className="w-3 h-3" />
+                        <ArrowLeft aria-hidden="true" className="w-3 h-3" />
                       </button>
                       <button
                         type="button"
                         disabled={idx === bannerPhotos.length - 1}
                         onClick={() => moveBanner(idx, 1)}
-                        className="p-1 rounded-lg bg-sf-surface-variant text-sf-on-surface-variant hover:text-sf-primary disabled:opacity-30 transition"
+                        aria-label={`Di chuyển ảnh banner số ${idx + 1} sang phải`}
+                        className="p-1.5 min-w-[26px] min-h-[26px] inline-flex items-center justify-center rounded-lg bg-sf-surface-variant text-sf-on-surface-variant hover:text-sf-primary disabled:opacity-30 transition"
                         title="Di chuyển sang phải"
                       >
-                        <ArrowRight className="w-3 h-3" />
+                        <ArrowRight aria-hidden="true" className="w-3 h-3" />
                       </button>
                     </div>
                     {idx > 0 ? (
                       <button
                         type="button"
                         onClick={() => setBannerAsPrimary(idx)}
-                        className="px-2 py-0.5 rounded-lg bg-sf-surface-variant hover:bg-sf-primary-container hover:text-sf-primary text-[10px] font-bold text-sf-on-surface-variant transition"
+                        className="px-2 py-1 rounded-lg bg-sf-surface-variant hover:bg-sf-primary-container hover:text-sf-on-primary-container text-[10px] font-bold text-sf-on-surface-variant transition"
                         title="Đưa lên đầu làm ảnh banner chính"
                       >
                         Đặt #1
                       </button>
                     ) : (
-                      <span className="px-2 py-0.5 rounded-lg bg-sf-soft text-[10px] font-bold text-sf-primary">
+                      <span className="px-2 py-1 rounded-lg bg-sf-soft text-[10px] font-bold text-sf-primary">
                         Bìa chính
                       </span>
                     )}
@@ -1086,11 +1220,11 @@ export const OwnerPlacePage: React.FC = () => {
             })}
 
             {/* Add More Tile */}
-            <label className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-sf-outline-variant hover:border-sf-primary bg-sf-surface/60 hover:bg-sf-soft/40 min-h-[112px] cursor-pointer text-sf-on-surface-variant hover:text-sf-primary transition p-3 text-center">
+            <label className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-sf-outline-variant hover:border-sf-primary bg-sf-surface/60 hover:bg-sf-soft/40 min-h-[112px] cursor-pointer text-sf-on-surface-variant hover:text-sf-primary focus-within:ring-2 focus-within:ring-sf-primary transition p-3 text-center">
               {uploadingTarget === 'banner' ? (
-                <Loader2 className="w-5 h-5 animate-spin text-sf-primary" />
+                <Loader2 aria-hidden="true" className="w-5 h-5 animate-spin text-sf-primary" />
               ) : (
-                <Plus className="w-5 h-5" />
+                <Plus aria-hidden="true" className="w-5 h-5" />
               )}
               <span className="text-[11px] font-bold">
                 {uploadingTarget === 'banner' ? `Đang tải ${uploadProgress}...` : 'Thêm ảnh từ máy'}
@@ -1101,7 +1235,7 @@ export const OwnerPlacePage: React.FC = () => {
                 multiple
                 disabled={uploadingTarget !== null}
                 onChange={(e) => handleUploadMedia(e, 'banner')}
-                className="hidden"
+                className="sr-only"
               />
             </label>
           </div>
@@ -1121,26 +1255,34 @@ export const OwnerPlacePage: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
+              <label
+                htmlFor="owner-place-name"
+                className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5"
+              >
                 Tên quán ăn *
               </label>
               <input
+                id="owner-place-name"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="VD: Xôi Mặn Cô Hương"
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                className="w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:border-sf-primary focus-visible:ring-2 focus-visible:ring-sf-primary/30"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
+              <label
+                htmlFor="owner-place-type"
+                className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5"
+              >
                 Danh mục chính (Loại hình quán)
               </label>
               <select
+                id="owner-place-type"
                 value={type}
                 onChange={(e) => setType(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                className="w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:border-sf-primary focus-visible:ring-2 focus-visible:ring-sf-primary/30"
               >
                 {PLACE_TYPE_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -1151,54 +1293,80 @@ export const OwnerPlacePage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
+              <label
+                htmlFor="owner-place-cuisine"
+                className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5"
+              >
                 Món đặc trưng / Ẩm thực
               </label>
               <input
+                id="owner-place-cuisine"
                 value={cuisine}
                 onChange={(e) => setCuisine(e.target.value)}
                 placeholder="VD: Cơm sinh viên, Bún bò Huế, Trà sữa, Xôi mặn..."
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                className="w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:border-sf-primary focus-visible:ring-2 focus-visible:ring-sf-primary/30"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
+              <label
+                htmlFor="owner-place-phone"
+                className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5"
+              >
                 Số điện thoại hotline
               </label>
               <input
+                id="owner-place-phone"
+                type="tel"
+                autoComplete="tel"
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
                 placeholder="0912 345 678"
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                className="w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:border-sf-primary focus-visible:ring-2 focus-visible:ring-sf-primary/30"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
+              <label
+                htmlFor="owner-place-website"
+                className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5"
+              >
                 Website / Fanpage Facebook / TikTok
               </label>
               <div className="relative">
-                <Globe className="w-4 h-4 text-sf-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Globe
+                  aria-hidden="true"
+                  className="w-4 h-4 text-sf-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                />
                 <input
+                  id="owner-place-website"
+                  type="url"
+                  autoComplete="url"
                   value={website}
                   onChange={(e) => setWebsite(e.target.value)}
                   placeholder="https://facebook.com/tenquancuaban"
-                  className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                  className="w-full pl-10 pr-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:border-sf-primary focus-visible:ring-2 focus-visible:ring-sf-primary/30"
                 />
               </div>
             </div>
             <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
+              <label
+                htmlFor="owner-place-landmark"
+                className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5"
+              >
                 Mốc chỉ đường dễ tìm (Landmark Hint)
               </label>
               <div className="relative">
-                <MapPin className="w-4 h-4 text-sf-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <MapPin
+                  aria-hidden="true"
+                  className="w-4 h-4 text-sf-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                />
                 <input
+                  id="owner-place-landmark"
                   value={landmarkHint}
                   onChange={(e) => setLandmarkHint(e.target.value)}
                   placeholder="VD: Trước cổng phụ ĐH Giao thông Vận tải, cạnh cây ATM BIDV, vào ngõ 20m..."
-                  className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                  className="w-full pl-10 pr-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:border-sf-primary focus-visible:ring-2 focus-visible:ring-sf-primary/30"
                 />
               </div>
               <p className="text-[11px] text-sf-on-surface-variant mt-1">
@@ -1209,16 +1377,21 @@ export const OwnerPlacePage: React.FC = () => {
 
           {/* Spot Type selector */}
           <div className="space-y-2">
-            <label className="block text-xs font-semibold text-sf-on-surface-variant">
+            <span className="block text-xs font-semibold text-sf-on-surface-variant">
               Mô hình địa điểm (Spot Type)
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            </span>
+            <div
+              role="group"
+              aria-label="Chọn mô hình địa điểm"
+              className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+            >
               {SPOT_TYPE_OPTIONS.map((opt) => {
                 const active = spotType === opt.value;
                 return (
                   <button
                     key={opt.value}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setSpotType(opt.value)}
                     className={`text-left p-3 rounded-2xl border transition ${
                       active
@@ -1243,25 +1416,33 @@ export const OwnerPlacePage: React.FC = () => {
           />
 
           <div className="space-y-2.5">
-            <label className="block text-xs font-semibold text-sf-on-surface-variant">
+            <label
+              htmlFor="owner-place-hours"
+              className="block text-xs font-semibold text-sf-on-surface-variant"
+            >
               Giờ mở cửa (định dạng HH:mm - HH:mm)
             </label>
             <div className="relative max-w-md">
-              <Clock className="w-4 h-4 text-sf-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Clock
+                aria-hidden="true"
+                className="w-4 h-4 text-sf-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
               <input
+                id="owner-place-hours"
                 value={openingHours}
                 onChange={(e) => setOpeningHours(e.target.value)}
                 placeholder="07:00 - 22:00"
-                className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                className="w-full pl-10 pr-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:border-sf-primary focus-visible:ring-2 focus-visible:ring-sf-primary/30"
               />
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div role="group" aria-label="Mẫu giờ mở cửa nhanh" className="flex flex-wrap gap-1.5">
               {OPENING_HOURS_PRESETS.map((preset) => (
                 <button
                   key={preset}
                   type="button"
+                  aria-pressed={openingHours === preset}
                   onClick={() => setOpeningHours(preset)}
-                  className={`px-3 py-1 rounded-full text-[11px] border transition ${
+                  className={`px-3 py-1.5 min-h-[30px] rounded-full text-[11px] border transition ${
                     openingHours === preset
                       ? 'bg-sf-primary-container text-sf-on-primary-container border-sf-primary font-bold'
                       : 'bg-sf-surface text-sf-on-surface-variant border-sf-outline-variant hover:bg-sf-surface-variant font-medium'
@@ -1274,18 +1455,19 @@ export const OwnerPlacePage: React.FC = () => {
           </div>
 
           <div className="space-y-2">
-            <label className="block text-xs font-semibold text-sf-on-surface-variant">
+            <span className="block text-xs font-semibold text-sf-on-surface-variant">
               Khung giờ phục vụ (Time Slots)
-            </label>
-            <div className="flex flex-wrap gap-2">
+            </span>
+            <div role="group" aria-label="Chọn khung giờ phục vụ" className="flex flex-wrap gap-2">
               {TIME_SLOT_OPTIONS.map((slot) => {
                 const selected = timeSlots.includes(slot.value);
                 return (
                   <button
                     key={slot.value}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => toggleItem(timeSlots, setTimeSlots, slot.value)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs border transition ${
+                    className={`px-3.5 py-1.5 min-h-[34px] rounded-full text-xs border transition ${
                       selected
                         ? 'bg-sf-primary-container text-sf-on-primary-container border-sf-primary font-bold'
                         : 'bg-sf-surface text-sf-on-surface-variant border-sf-outline-variant hover:bg-sf-surface-variant font-medium'
@@ -1300,24 +1482,29 @@ export const OwnerPlacePage: React.FC = () => {
           </div>
 
           <div className="space-y-2">
-            <label className="block text-xs font-semibold text-sf-on-surface-variant">
+            <span className="block text-xs font-semibold text-sf-on-surface-variant">
               Trạng thái bán trực tiếp (Live Status — hiển thị nổi bật trong 4 giờ tới)
-            </label>
-            <div className="flex flex-wrap gap-2">
+            </span>
+            <div
+              role="group"
+              aria-label="Chọn trạng thái bán trực tiếp"
+              className="flex flex-wrap gap-2"
+            >
               {LIVE_STATUS_OPTIONS.map((opt) => {
                 const selected = liveStatus === opt.value;
                 return (
                   <button
                     key={opt.value || 'auto'}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => setLiveStatus(opt.value)}
-                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs border transition ${
+                    className={`inline-flex items-center gap-2 px-3.5 py-2 min-h-[36px] rounded-full text-xs border transition ${
                       selected
                         ? 'bg-sf-primary-container text-sf-on-primary-container border-sf-primary font-bold'
                         : 'bg-sf-surface text-sf-on-surface-variant border-sf-outline-variant hover:bg-sf-surface-variant font-medium'
                     }`}
                   >
-                    <span className={`w-2 h-2 rounded-full ${opt.dot}`} />
+                    <span aria-hidden="true" className={`w-2 h-2 rounded-full ${opt.dot}`} />
                     {opt.label}
                   </button>
                 );
@@ -1334,32 +1521,37 @@ export const OwnerPlacePage: React.FC = () => {
           />
 
           <div>
-            <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
+            <label
+              htmlFor="owner-place-desc"
+              className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5"
+            >
               Mô tả / Giới thiệu quán ăn
             </label>
             <textarea
+              id="owner-place-desc"
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Giới thiệu hương vị đặc trưng, không gian quán, nguyên liệu tươi ngon..."
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+              className="w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:border-sf-primary focus-visible:ring-2 focus-visible:ring-sf-primary/30"
             />
           </div>
 
           {/* Amenities synced with Android buildAmenities() */}
           <div className="space-y-2.5 pt-2 border-t border-sf-outline-variant/60">
-            <label className="block text-xs font-semibold text-sf-on-surface-variant">
-              Tiện ích & dịch vụ tại quán
-            </label>
-            <div className="flex flex-wrap gap-2">
+            <span className="block text-xs font-semibold text-sf-on-surface-variant">
+              Tiện ích &amp; dịch vụ tại quán
+            </span>
+            <div role="group" aria-label="Chọn tiện ích dịch vụ" className="flex flex-wrap gap-2">
               {Array.from(new Set([...COMMON_AMENITIES, ...amenities])).map((item) => {
                 const selected = amenities.includes(item);
                 return (
                   <button
                     key={item}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => toggleItem(amenities, setAmenities, item)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs border transition ${
+                    className={`px-3.5 py-1.5 min-h-[34px] rounded-full text-xs border transition ${
                       selected
                         ? 'bg-sf-primary-container text-sf-on-primary-container border-sf-primary font-bold'
                         : 'bg-sf-surface text-sf-on-surface-variant border-sf-outline-variant hover:bg-sf-surface-variant font-medium'
@@ -1373,21 +1565,24 @@ export const OwnerPlacePage: React.FC = () => {
             </div>
             <div className="flex gap-2 max-w-md">
               <input
+                aria-label="Thêm tiện ích khác"
                 value={customAmenity}
                 onChange={(e) => setCustomAmenity(e.target.value)}
                 onKeyDown={(e) => {
+                  // Guard Vietnamese IME composition before handling Enter
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === 'Enter') {
                     e.preventDefault();
                     addCustomAmenity();
                   }
                 }}
                 placeholder="Thêm tiện ích khác (VD: Sức chứa 80 khách)..."
-                className="flex-1 px-3.5 py-2 text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                className="flex-1 px-3.5 py-2 text-base sm:text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:border-sf-primary focus-visible:ring-2 focus-visible:ring-sf-primary/30"
               />
               <button
                 type="button"
                 onClick={addCustomAmenity}
-                className="px-4 py-2 rounded-full bg-sf-soft border border-sf-card-border text-xs font-bold text-sf-primary hover:opacity-90"
+                className="px-4 py-2 min-h-[36px] rounded-full bg-sf-soft border border-sf-card-border text-xs font-bold text-sf-primary hover:opacity-90 transition"
               >
                 Thêm
               </button>
@@ -1417,6 +1612,8 @@ export const OwnerPlacePage: React.FC = () => {
           subtitle="Đăng video ngắn hoặc ảnh dọc kèm mô tả giống TikTok để giới thiệu món mới, không gian, review thực tế"
         />
 
+        {hlError && <AdminErrorBanner message={hlError} />}
+
         {/* TikTok-style Highlight Creator */}
         <div className="p-4 sm:p-5 rounded-2xl bg-sf-surface-variant/40 border border-sf-outline-variant/80">
           <div className="flex flex-col md:flex-row gap-5 items-start">
@@ -1427,7 +1624,7 @@ export const OwnerPlacePage: React.FC = () => {
                   {hlMediaType === 'VIDEO' || isVideoMedia(hlMediaUrl) ? (
                     <video
                       src={hlMediaUrl}
-                      autoPlay
+                      autoPlay={!prefersReducedMotion}
                       loop
                       muted={hlPreviewMuted}
                       playsInline
@@ -1446,11 +1643,11 @@ export const OwnerPlacePage: React.FC = () => {
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/65 text-white text-[10px] font-bold backdrop-blur-sm">
                       {hlMediaType === 'VIDEO' || isVideoMedia(hlMediaUrl) ? (
                         <>
-                          <Video className="w-3 h-3" /> VIDEO
+                          <Video aria-hidden="true" className="w-3 h-3" /> VIDEO
                         </>
                       ) : (
                         <>
-                          <Images className="w-3 h-3" /> ẢNH
+                          <Images aria-hidden="true" className="w-3 h-3" /> ẢNH
                         </>
                       )}
                     </span>
@@ -1460,13 +1657,15 @@ export const OwnerPlacePage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setHlPreviewMuted((m) => !m)}
+                          aria-label={hlPreviewMuted ? 'Bật tiếng video xem trước' : 'Tắt tiếng video xem trước'}
+                          aria-pressed={!hlPreviewMuted}
                           className="p-1.5 rounded-full bg-black/65 text-white hover:bg-black/85 backdrop-blur-sm"
                           title={hlPreviewMuted ? 'Bật tiếng' : 'Tắt tiếng'}
                         >
                           {hlPreviewMuted ? (
-                            <VolumeX className="w-3.5 h-3.5" />
+                            <VolumeX aria-hidden="true" className="w-3.5 h-3.5" />
                           ) : (
-                            <Volume2 className="w-3.5 h-3.5" />
+                            <Volume2 aria-hidden="true" className="w-3.5 h-3.5" />
                           )}
                         </button>
                       )}
@@ -1476,10 +1675,11 @@ export const OwnerPlacePage: React.FC = () => {
                           setHlMediaUrl('');
                           setHlMediaType(null);
                         }}
-                        className="p-1.5 rounded-full bg-black/65 text-white hover:bg-rose-600 backdrop-blur-sm transition"
+                        aria-label="Xóa ảnh hoặc video xem trước"
+                        className="p-1.5 rounded-full bg-black/65 text-white hover:bg-red-700 backdrop-blur-sm transition"
                         title="Xóa media"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X aria-hidden="true" className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -1491,7 +1691,7 @@ export const OwnerPlacePage: React.FC = () => {
                         {avatarUrl ? (
                           <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
                         ) : (
-                          <Store className="w-3 h-3 text-white" />
+                          <Store aria-hidden="true" className="w-3 h-3 text-white" />
                         )}
                       </div>
                       <span className="text-[10px] font-bold truncate opacity-95">
@@ -1509,10 +1709,10 @@ export const OwnerPlacePage: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <label className="flex flex-col items-center justify-center gap-2.5 aspect-[9/16] rounded-2xl border-2 border-dashed border-sf-outline-variant hover:border-sf-primary bg-sf-surface/80 hover:bg-sf-soft/40 cursor-pointer transition p-4 text-center">
+                <label className="flex flex-col items-center justify-center gap-2.5 aspect-[9/16] rounded-2xl border-2 border-dashed border-sf-outline-variant hover:border-sf-primary bg-sf-surface/80 hover:bg-sf-soft/40 cursor-pointer focus-within:ring-2 focus-within:ring-sf-primary transition p-4 text-center">
                   {uploadingTarget === 'highlight' ? (
                     <>
-                      <Loader2 className="w-7 h-7 animate-spin text-sf-primary" />
+                      <Loader2 aria-hidden="true" className="w-7 h-7 animate-spin text-sf-primary" />
                       <span className="text-xs font-bold text-sf-primary">
                         Đang tải {uploadProgress || 'media'} lên...
                       </span>
@@ -1522,8 +1722,8 @@ export const OwnerPlacePage: React.FC = () => {
                     </>
                   ) : (
                     <>
-                      <div className="w-12 h-12 rounded-2xl bg-sf-primary-container text-sf-primary flex items-center justify-center">
-                        <Film className="w-6 h-6" />
+                      <div className="w-12 h-12 rounded-2xl bg-sf-primary-container text-sf-on-primary-container flex items-center justify-center">
+                        <Film aria-hidden="true" className="w-6 h-6" />
                       </div>
                       <div>
                         <p className="text-xs font-bold text-sf-on-surface">
@@ -1540,21 +1740,21 @@ export const OwnerPlacePage: React.FC = () => {
                     accept="image/*,video/mp4,video/webm,video/quicktime"
                     disabled={uploadingTarget !== null}
                     onChange={(e) => handleUploadMedia(e, 'highlight')}
-                    className="hidden"
+                    className="sr-only"
                   />
                 </label>
               )}
 
               {hlMediaUrl && (
-                <label className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-sf-surface border border-sf-outline-variant hover:border-sf-primary text-[11px] font-bold text-sf-on-surface cursor-pointer transition">
-                  <ImagePlus className="w-3.5 h-3.5 text-sf-primary" />
+                <label className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[32px] rounded-full bg-sf-surface border border-sf-outline-variant hover:border-sf-primary text-[11px] font-bold text-sf-on-surface cursor-pointer focus-within:ring-2 focus-within:ring-sf-primary transition">
+                  <ImagePlus aria-hidden="true" className="w-3.5 h-3.5 text-sf-primary" />
                   Đổi video / ảnh khác
                   <input
                     type="file"
                     accept="image/*,video/mp4,video/webm,video/quicktime"
                     disabled={uploadingTarget !== null}
                     onChange={(e) => handleUploadMedia(e, 'highlight')}
-                    className="hidden"
+                    className="sr-only"
                   />
                 </label>
               )}
@@ -1563,27 +1763,38 @@ export const OwnerPlacePage: React.FC = () => {
             {/* Right: Title & TikTok Caption Inputs */}
             <div className="flex-1 w-full space-y-3.5">
               <div>
-                <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
+                <label
+                  htmlFor={hlTitleId}
+                  className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5"
+                >
                   Tiêu đề tin nổi bật *
                 </label>
                 <input
+                  id={hlTitleId}
                   value={hlTitle}
-                  onChange={(e) => setHlTitle(e.target.value)}
+                  onChange={(e) => {
+                    setHlTitle(e.target.value);
+                    if (hlError) setHlError('');
+                  }}
                   placeholder="VD: Cận cảnh tô Bún Bò Full Topping chỉ 35K cho sinh viên!"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                  className="w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:border-sf-primary focus-visible:ring-2 focus-visible:ring-sf-primary/30"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
+                <label
+                  htmlFor={hlContentId}
+                  className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5"
+                >
                   Mô tả / Caption kèm theo
                 </label>
                 <textarea
+                  id={hlContentId}
                   rows={5}
                   value={hlContent}
                   onChange={(e) => setHlContent(e.target.value)}
                   placeholder="Viết caption thu hút giống TikTok: mô tả món mới, khung giờ vàng, địa chỉ dễ tìm, hashtag #sfood #sinhvien..."
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                  className="w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:border-sf-primary focus-visible:ring-2 focus-visible:ring-sf-primary/30"
                 />
               </div>
 
@@ -1593,14 +1804,14 @@ export const OwnerPlacePage: React.FC = () => {
                 </p>
                 <button
                   type="button"
-                  disabled={hlBusy || uploadingTarget !== null || !hlTitle.trim() || !hlMediaUrl}
+                  disabled={hlBusy || uploadingTarget !== null}
                   onClick={handleAddHighlight}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full sf-gradient-btn text-white text-xs font-bold disabled:opacity-50 transition shrink-0"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 min-h-[38px] rounded-full bg-sf-primary text-sf-on-primary text-xs font-bold hover:opacity-90 disabled:opacity-50 transition shrink-0"
                 >
                   {hlBusy ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
                   ) : (
-                    <Megaphone className="w-3.5 h-3.5" />
+                    <Megaphone aria-hidden="true" className="w-3.5 h-3.5" />
                   )}
                   Đăng tin nổi bật
                 </button>
@@ -1624,94 +1835,102 @@ export const OwnerPlacePage: React.FC = () => {
               return (
                 <div
                   key={hid}
-                  className="relative group aspect-[9/16] rounded-2xl overflow-hidden bg-black border border-sf-outline-variant cursor-pointer shadow-sm"
-                  onClick={() => setViewingHighlightIdx(idx)}
+                  className="relative group aspect-[9/16] rounded-2xl overflow-hidden bg-black border border-sf-outline-variant shadow-sm"
                 >
-                  {mediaUrl ? (
-                    isVid ? (
-                      <video
-                        src={mediaUrl}
-                        muted
-                        loop
-                        playsInline
-                        preload="metadata"
-                        onMouseEnter={(e) => {
-                          e.currentTarget.play().catch(() => {});
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.pause();
-                          e.currentTarget.currentTime = 0;
-                        }}
-                        className="w-full h-full object-cover"
-                      />
+                  <button
+                    type="button"
+                    onClick={() => setViewingHighlightIdx(idx)}
+                    aria-label={`Xem tin nổi bật: ${hl.title}`}
+                    className="block w-full h-full text-left focus-visible:ring-2 focus-visible:ring-sf-primary focus-visible:ring-inset"
+                  >
+                    {mediaUrl ? (
+                      isVid ? (
+                        <video
+                          src={mediaUrl}
+                          muted
+                          loop
+                          playsInline
+                          preload="metadata"
+                          onMouseEnter={(e) => {
+                            if (!prefersReducedMotion) e.currentTarget.play().catch(() => {});
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.pause();
+                            e.currentTarget.currentTime = 0;
+                          }}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <img
+                          src={mediaUrl}
+                          alt={hl.title}
+                          loading="lazy"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      )
                     ) : (
-                      <img
-                        src={mediaUrl}
-                        alt={hl.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                    )
-                  ) : (
-                    <div className="w-full h-full sf-hero-gradient flex items-center justify-center">
-                      <Megaphone className="w-8 h-8 text-white/75" />
-                    </div>
-                  )}
-
-                  {/* Top-left media type badge */}
-                  <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] font-bold backdrop-blur-sm">
-                    {isVid ? (
-                      <>
-                        <Video className="w-3 h-3" /> Video
-                      </>
-                    ) : (
-                      <>
-                        <Images className="w-3 h-3" /> Ảnh
-                      </>
+                      <div className="w-full h-full sf-hero-gradient flex items-center justify-center">
+                        <Megaphone aria-hidden="true" className="w-8 h-8 text-white/75" />
+                      </div>
                     )}
-                  </span>
 
-                  {/* Top-right Delete button */}
+                    {/* Top-left media type badge */}
+                    <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/65 text-white text-[10px] font-bold backdrop-blur-sm">
+                      {isVid ? (
+                        <>
+                          <Video aria-hidden="true" className="w-3 h-3" /> Video
+                        </>
+                      ) : (
+                        <>
+                          <Images aria-hidden="true" className="w-3 h-3" /> Ảnh
+                        </>
+                      )}
+                    </span>
+
+                    {/* Center Play overlay for Video */}
+                    {isVid && (
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                      >
+                        <div className="w-11 h-11 rounded-full bg-black/55 text-white flex items-center justify-center backdrop-blur-sm border border-white/30 group-hover:scale-110 transition">
+                          <Play className="w-5 h-5 fill-white ml-0.5" />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TikTok-style Bottom Caption Overlay */}
+                    <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/90 via-black/50 to-transparent text-white">
+                      <div className="flex items-center gap-1.5 mb-1">
+                        <div className="w-5 h-5 rounded-full overflow-hidden bg-white/20 shrink-0 border border-white/60 flex items-center justify-center">
+                          {avatarUrl ? (
+                            <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            <Store aria-hidden="true" className="w-3 h-3 text-white" />
+                          )}
+                        </div>
+                        <span className="text-[10px] font-semibold truncate text-white/90">
+                          {name}
+                        </span>
+                      </div>
+                      <p className="text-xs font-bold leading-snug line-clamp-2">{hl.title}</p>
+                      {hl.content && (
+                        <p className="text-[10px] text-white/80 mt-0.5 line-clamp-2">{hl.content}</p>
+                      )}
+                    </div>
+                  </button>
+
+                  {/* Sibling Top-right Delete button (no nested button inside button) */}
                   <button
                     type="button"
                     disabled={hlBusy}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeleteHighlight(hid);
-                    }}
-                    className="absolute right-2.5 top-2.5 p-1.5 rounded-full bg-black/60 text-white hover:bg-rose-600 backdrop-blur-sm transition z-10"
+                    onClick={() => setDeleteHighlightTarget({ id: hid, title: hl.title })}
+                    aria-label={`Xóa tin nổi bật ${hl.title}`}
+                    className="absolute right-2 top-2 p-2 rounded-full bg-black/65 text-white hover:bg-red-700 backdrop-blur-sm transition z-10"
                     title="Xóa tin nổi bật"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
                   </button>
-
-                  {/* Center Play overlay for Video */}
-                  {isVid && (
-                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                      <div className="w-11 h-11 rounded-full bg-black/50 text-white flex items-center justify-center backdrop-blur-sm border border-white/30 group-hover:scale-110 transition">
-                        <Play className="w-5 h-5 fill-white ml-0.5" />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* TikTok-style Bottom Caption Overlay */}
-                  <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/90 via-black/50 to-transparent text-white">
-                    <div className="flex items-center gap-1.5 mb-1">
-                      <div className="w-5 h-5 rounded-full overflow-hidden bg-white/20 shrink-0 border border-white/60 flex items-center justify-center">
-                        {avatarUrl ? (
-                          <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
-                        ) : (
-                          <Store className="w-3 h-3 text-white" />
-                        )}
-                      </div>
-                      <span className="text-[10px] font-semibold truncate text-white/90">
-                        {name}
-                      </span>
-                    </div>
-                    <p className="text-xs font-bold leading-snug line-clamp-2">{hl.title}</p>
-                    {hl.content && (
-                      <p className="text-[10px] text-white/80 mt-0.5 line-clamp-2">{hl.content}</p>
-                    )}
-                  </div>
                 </div>
               );
             })}
@@ -1720,17 +1939,21 @@ export const OwnerPlacePage: React.FC = () => {
       </AdminCard>
 
       {/* ================================================================ */}
-      {/* TIKTOK-STYLE FULLSCREEN REEL VIEWER MODAL                        */}
+      {/* TIKTOK-STYLE FULLSCREEN REEL VIEWER MODAL (AccessibleModal)      */}
       {/* ================================================================ */}
-      {activeModalHighlight && viewingHighlightIdx !== null && (
-        <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setViewingHighlightIdx(null)}
-        >
-          <div
-            className="relative w-full max-w-[390px] aspect-[9/16] max-h-[90vh] rounded-3xl overflow-hidden bg-black border border-white/15 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <AccessibleModal
+        open={Boolean(activeModalHighlight && viewingHighlightIdx !== null)}
+        onClose={() => setViewingHighlightIdx(null)}
+        ariaLabel={
+          activeModalHighlight
+            ? `Xem tin nổi bật: ${activeModalHighlight.title}`
+            : 'Trình xem tin nổi bật'
+        }
+        maxWidthClass="max-w-[390px]"
+        panelClassName="relative aspect-[9/16] rounded-3xl overflow-hidden bg-black border-white/15 p-0"
+      >
+        {activeModalHighlight && viewingHighlightIdx !== null && (
+          <div className="relative w-full h-full">
             {(() => {
               const mUrl =
                 activeModalHighlight.mediaUrl ||
@@ -1744,7 +1967,8 @@ export const OwnerPlacePage: React.FC = () => {
                     key={mUrl}
                     src={mUrl}
                     controls
-                    autoPlay
+                    muted
+                    autoPlay={!prefersReducedMotion}
                     loop
                     playsInline
                     className="w-full h-full object-contain bg-black"
@@ -1758,7 +1982,7 @@ export const OwnerPlacePage: React.FC = () => {
                 )
               ) : (
                 <div className="w-full h-full sf-hero-gradient flex items-center justify-center">
-                  <Megaphone className="w-12 h-12 text-white/80" />
+                  <Megaphone aria-hidden="true" className="w-12 h-12 text-white/80" />
                 </div>
               );
             })()}
@@ -1770,12 +1994,12 @@ export const OwnerPlacePage: React.FC = () => {
                   {avatarUrl ? (
                     <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
                   ) : (
-                    <Store className="w-4 h-4 text-white" />
+                    <Store aria-hidden="true" className="w-4 h-4 text-white" />
                   )}
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-white truncate">{name}</p>
-                  <p className="text-[10px] text-white/75">
+                  <p className="text-[10px] text-white/75 tabular-nums">
                     Tin nổi bật {viewingHighlightIdx + 1} / {highlights.length}
                   </p>
                 </div>
@@ -1783,9 +2007,10 @@ export const OwnerPlacePage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setViewingHighlightIdx(null)}
-                className="p-2 rounded-full bg-black/60 hover:bg-black/85 text-white transition"
+                aria-label="Đóng trình xem tin nổi bật"
+                className="p-2 rounded-full bg-black/65 hover:bg-black/85 text-white transition"
               >
-                <X className="w-4 h-4" />
+                <X aria-hidden="true" className="w-4 h-4" />
               </button>
             </div>
 
@@ -1794,28 +2019,30 @@ export const OwnerPlacePage: React.FC = () => {
               <>
                 <button
                   type="button"
+                  aria-label="Tin nổi bật trước"
                   onClick={() =>
                     setViewingHighlightIdx(
                       (viewingHighlightIdx - 1 + highlights.length) % highlights.length
                     )
                   }
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-sm transition"
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/60 hover:bg-black/85 text-white flex items-center justify-center backdrop-blur-sm transition"
                 >
-                  <ChevronLeft className="w-5 h-5" />
+                  <ChevronLeft aria-hidden="true" className="w-5 h-5" />
                 </button>
                 <button
                   type="button"
+                  aria-label="Tin nổi bật tiếp theo"
                   onClick={() =>
                     setViewingHighlightIdx((viewingHighlightIdx + 1) % highlights.length)
                   }
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-sm transition"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/60 hover:bg-black/85 text-white flex items-center justify-center backdrop-blur-sm transition"
                 >
-                  <ChevronRight className="w-5 h-5" />
+                  <ChevronRight aria-hidden="true" className="w-5 h-5" />
                 </button>
               </>
             )}
 
-            {/* Bottom Caption Overlay (leaves room above native video controls if video) */}
+            {/* Bottom Caption Overlay */}
             <div
               className={`absolute inset-x-0 px-4 pt-10 pb-4 bg-gradient-to-t from-black/90 via-black/55 to-transparent text-white pointer-events-none ${
                 isVideoMedia(
@@ -1836,137 +2063,149 @@ export const OwnerPlacePage: React.FC = () => {
               )}
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </AccessibleModal>
 
       {/* ================================================================ */}
       {/* MODAL: GỬI YÊU CẦU ĐỔI ĐỊA CHỈ LÊN ADMIN XÉT DUYỆT               */}
       {/* ================================================================ */}
-      {showLocModal && (
-        <div
-          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => !reqBusy && setShowLocModal(false)}
-        >
-          <div
-            className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl bg-sf-surface border border-sf-outline-variant shadow-2xl p-6 space-y-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-sf-on-surface">
-                  Yêu cầu đổi địa chỉ & tọa độ quán
-                </h3>
-                <p className="text-xs text-sf-on-surface-variant mt-0.5">
-                  Chọn địa chỉ mới trên bản đồ và đính kèm lý do/ảnh mặt tiền mới để Quản trị viên xác minh.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={reqBusy}
-                onClick={() => setShowLocModal(false)}
-                className="p-1.5 rounded-full text-sf-on-surface-variant hover:bg-sf-surface-variant"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitLocationChange} className="space-y-4">
-              <MapAddressPicker
-                address={reqAddress}
-                latitude={reqLat}
-                longitude={reqLng}
-                heightClass="h-[240px]"
-                onChange={(next) => {
-                  setReqAddress(next.address);
-                  if (next.latitude !== undefined) setReqLat(next.latitude);
-                  if (next.longitude !== undefined) setReqLng(next.longitude);
-                }}
-              />
-
-              <div>
-                <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5">
-                  Lý do thay đổi địa chỉ *
-                </label>
-                <textarea
-                  required
-                  rows={2}
-                  value={reqReason}
-                  onChange={(e) => setReqReason(e.target.value)}
-                  placeholder="VD: Quán chuyển sang cơ sở mới ở số 25 Cầu Giấy / Ghim bản đồ cũ bị lệch ngõ..."
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-semibold text-sf-on-surface-variant">
-                    Ảnh mặt tiền / bảng hiệu tại địa chỉ mới (khuyến khích)
-                  </label>
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sf-primary-container text-sf-on-primary-container text-xs font-bold cursor-pointer hover:opacity-90">
-                    {uploadingTarget === 'locationProof' ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <ImagePlus className="w-3.5 h-3.5" />
-                    )}
-                    {uploadingTarget === 'locationProof' ? 'Đang tải...' : 'Tải ảnh từ máy'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      disabled={uploadingTarget !== null}
-                      onChange={(e) => handleUploadMedia(e, 'locationProof')}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-                {reqProofImages.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {reqProofImages.map((url, idx) => (
-                      <div key={idx} className="relative">
-                        <img
-                          src={url}
-                          alt=""
-                          className="w-20 h-20 rounded-xl object-cover border border-sf-outline-variant"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setReqProofImages((p) => p.filter((_, i) => i !== idx))}
-                          className="absolute -top-1.5 -right-1.5 p-0.5 rounded-full bg-rose-600 text-white"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-sf-outline-variant/60">
-                <button
-                  type="button"
-                  disabled={reqBusy}
-                  onClick={() => setShowLocModal(false)}
-                  className="px-4 py-2 rounded-full border border-sf-outline-variant text-xs font-bold text-sf-on-surface-variant hover:bg-sf-surface-variant"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={reqBusy || uploadingTarget !== null || !reqAddress.trim()}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full sf-gradient-btn text-white text-xs font-bold disabled:opacity-50"
-                >
-                  {reqBusy ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Send className="w-3.5 h-3.5" />
-                  )}
-                  {reqBusy ? 'Đang gửi...' : 'Gửi yêu cầu lên Admin'}
-                </button>
-              </div>
-            </form>
+      <AccessibleModal
+        open={showLocModal}
+        onClose={() => {
+          if (!reqBusy) setShowLocModal(false);
+        }}
+        labelledById={locModalTitleId}
+        disableBackdropClose={reqBusy}
+        maxWidthClass="max-w-2xl"
+        panelClassName="rounded-3xl p-6 space-y-5"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 id={locModalTitleId} className="text-base font-bold text-sf-on-surface">
+              Yêu cầu đổi địa chỉ &amp; tọa độ quán
+            </h2>
+            <p className="text-xs text-sf-on-surface-variant mt-0.5">
+              Chọn địa chỉ mới trên bản đồ và đính kèm lý do/ảnh mặt tiền mới để Quản trị viên xác minh.
+            </p>
           </div>
+          <button
+            type="button"
+            disabled={reqBusy}
+            onClick={() => setShowLocModal(false)}
+            aria-label="Đóng hộp thoại đổi địa chỉ"
+            className="p-2 rounded-full text-sf-on-surface-variant hover:bg-sf-surface-variant transition"
+          >
+            <X aria-hidden="true" className="w-4 h-4" />
+          </button>
         </div>
-      )}
+
+        {locModalError && <AdminErrorBanner message={locModalError} />}
+
+        <form onSubmit={handleSubmitLocationChange} className="space-y-4" noValidate>
+          <MapAddressPicker
+            address={reqAddress}
+            latitude={reqLat}
+            longitude={reqLng}
+            heightClass="h-[240px]"
+            onChange={(next) => {
+              setReqAddress(next.address);
+              if (next.latitude !== undefined) setReqLat(next.latitude);
+              if (next.longitude !== undefined) setReqLng(next.longitude);
+              if (locModalError) setLocModalError('');
+            }}
+          />
+
+          <div>
+            <label
+              htmlFor={reqReasonId}
+              className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5"
+            >
+              Lý do thay đổi địa chỉ *
+            </label>
+            <textarea
+              id={reqReasonId}
+              required
+              rows={2}
+              value={reqReason}
+              onChange={(e) => {
+                setReqReason(e.target.value);
+                if (locModalError) setLocModalError('');
+              }}
+              placeholder="VD: Quán chuyển sang cơ sở mới ở số 25 Cầu Giấy / Ghim bản đồ cũ bị lệch ngõ..."
+              className="w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:border-sf-primary focus-visible:ring-2 focus-visible:ring-sf-primary/30"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-sf-on-surface-variant">
+                Ảnh mặt tiền / bảng hiệu tại địa chỉ mới (khuyến khích)
+              </span>
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[32px] rounded-full bg-sf-primary-container text-sf-on-primary-container text-xs font-bold cursor-pointer hover:opacity-90 focus-within:ring-2 focus-within:ring-sf-primary transition">
+                {uploadingTarget === 'locationProof' ? (
+                  <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ImagePlus aria-hidden="true" className="w-3.5 h-3.5" />
+                )}
+                {uploadingTarget === 'locationProof' ? 'Đang tải...' : 'Tải ảnh từ máy'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={uploadingTarget !== null}
+                  onChange={(e) => handleUploadMedia(e, 'locationProof')}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+            {reqProofImages.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {reqProofImages.map((url, idx) => (
+                  <div key={idx} className="relative">
+                    <img
+                      src={url}
+                      alt={`Ảnh chứng minh địa chỉ mới ${idx + 1}`}
+                      loading="lazy"
+                      className="w-20 h-20 rounded-xl object-cover border border-sf-outline-variant"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setReqProofImages((p) => p.filter((_, i) => i !== idx))}
+                      aria-label={`Gỡ ảnh chứng minh số ${idx + 1}`}
+                      className="absolute -top-2 -right-2 p-1.5 rounded-full bg-red-700 text-white shadow hover:bg-red-800 transition"
+                    >
+                      <X aria-hidden="true" className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-sf-outline-variant/60">
+            <button
+              type="button"
+              disabled={reqBusy}
+              onClick={() => setShowLocModal(false)}
+              className="px-4 py-2 min-h-[38px] rounded-full border border-sf-outline-variant text-xs font-bold text-sf-on-surface-variant hover:bg-sf-surface-variant transition"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={reqBusy || uploadingTarget !== null}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 min-h-[38px] rounded-full bg-sf-primary text-sf-on-primary text-xs font-bold hover:opacity-90 disabled:opacity-50 transition"
+            >
+              {reqBusy ? (
+                <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send aria-hidden="true" className="w-3.5 h-3.5" />
+              )}
+              {reqBusy ? 'Đang gửi...' : 'Gửi yêu cầu lên Admin'}
+            </button>
+          </div>
+        </form>
+      </AccessibleModal>
 
       {/* ================================================================ */}
       {/* DANGER ZONE                                                      */}
@@ -1975,6 +2214,7 @@ export const OwnerPlacePage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div
+              aria-hidden="true"
               className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
               style={{
                 backgroundColor: 'var(--sf-status-closed-container)',
@@ -1984,7 +2224,7 @@ export const OwnerPlacePage: React.FC = () => {
               <AlertTriangle className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-sf-on-surface">Ngừng kinh doanh / Xóa quán</h3>
+              <h2 className="text-sm font-bold text-sf-on-surface">Ngừng kinh doanh / Xóa quán</h2>
               <p className="text-xs text-sf-on-surface-variant mt-0.5">
                 {claimStatus === 'DELETE_PENDING'
                   ? 'Yêu cầu xóa quán đang chờ Quản trị viên phê duyệt. Bạn có thể hủy yêu cầu nếu đổi ý.'
@@ -1996,25 +2236,66 @@ export const OwnerPlacePage: React.FC = () => {
             <button
               type="button"
               onClick={handleCancelDelete}
-              className="px-4 py-2 rounded-full bg-sf-surface-variant text-sf-on-surface text-xs font-bold hover:opacity-90"
+              className="px-4 py-2 min-h-[38px] rounded-full bg-sf-surface-variant text-sf-on-surface text-xs font-bold hover:opacity-90 transition"
             >
               Hủy yêu cầu xóa
             </button>
           ) : (
             <button
               type="button"
-              onClick={handleRequestDelete}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition"
+              onClick={() => setPromptDeletePlace(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] rounded-full text-xs font-bold transition"
               style={{
                 backgroundColor: 'var(--sf-status-closed-container)',
                 color: 'var(--sf-status-closed)',
               }}
             >
-              <Trash2 className="w-3.5 h-3.5" /> Yêu cầu xóa quán
+              <Trash2 aria-hidden="true" className="w-3.5 h-3.5" /> Yêu cầu xóa quán
             </button>
           )}
         </div>
       </AdminCard>
+
+      {/* Accessible Confirm / Prompt Dialogs */}
+      <ConfirmDialog
+        open={confirmCancelLoc}
+        title="Hủy yêu cầu đổi địa chỉ?"
+        message="Yêu cầu đổi địa chỉ đang chờ Quản trị viên xét duyệt sẽ bị hủy bỏ."
+        confirmLabel="Hủy yêu cầu"
+        variant="danger"
+        loading={reqBusy}
+        onConfirm={handleConfirmCancelLocationChange}
+        onCancel={() => setConfirmCancelLoc(false)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteHighlightTarget)}
+        title="Xóa tin nổi bật?"
+        message={
+          deleteHighlightTarget
+            ? `Tin nổi bật "${deleteHighlightTarget.title}" sẽ bị gỡ khỏi trang chi tiết quán.`
+            : ''
+        }
+        confirmLabel="Xóa tin"
+        variant="danger"
+        loading={hlBusy}
+        onConfirm={handleConfirmDeleteHighlight}
+        onCancel={() => setDeleteHighlightTarget(null)}
+      />
+
+      <PromptDialog
+        open={promptDeletePlace}
+        title="Gửi yêu cầu ngừng kinh doanh / xóa quán"
+        message="Quản trị viên sẽ xem xét và gỡ quán khỏi bản đồ SFood sau khi xác nhận."
+        label="Lý do ngừng kinh doanh"
+        initialValue="Quán tạm ngừng kinh doanh"
+        required
+        confirmLabel="Gửi yêu cầu"
+        variant="danger"
+        loading={deletePlaceBusy}
+        onConfirm={handleConfirmRequestDelete}
+        onCancel={() => setPromptDeletePlace(false)}
+      />
     </div>
   );
 };

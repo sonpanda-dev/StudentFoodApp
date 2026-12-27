@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, EyeOff, Heart, MessageCircle, Search, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, Heart, Loader2, MessageCircle, Search, Trash2 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { extractErrorMessage } from '../api/client';
 import type { GenericRecord } from '../types/api';
@@ -7,12 +7,14 @@ import {
   AdminCard,
   AdminErrorBanner,
   AdminFilterChips,
+  ConfirmDialog,
   EmptyState,
   formatDateTime,
   LoadingSpinner,
   PageHeader,
   Pagination,
   StatusBadge,
+  useToast,
 } from '../components/UiPrimitives';
 
 const STATUS_OPTIONS = [
@@ -21,8 +23,18 @@ const STATUS_OPTIONS = [
   { value: 'HIDDEN', label: 'Đã ẩn' },
 ];
 
+function isPostHidden(post: GenericRecord): boolean {
+  return (
+    post.isActive === false ||
+    post.active === false ||
+    String(post.status || '').toUpperCase() === 'HIDDEN'
+  );
+}
+
 export const CommunityPage: React.FC = () => {
+  const { showSuccess, showError } = useToast();
   const [search, setSearch] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [status, setStatus] = useState('ALL');
   const [page, setPage] = useState(0);
   const [items, setItems] = useState<GenericRecord[]>([]);
@@ -30,12 +42,14 @@ export const CommunityPage: React.FC = () => {
   const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; author: string } | null>(null);
 
-  const load = async () => {
+  const load = async (q = appliedSearch) => {
     setLoading(true);
     setError('');
     try {
-      const data = await adminApi.getCommunityPosts(search, status, page, 15);
+      const data = await adminApi.getCommunityPosts(q, status, page, 15);
       setItems(data?.content || []);
       setTotalPages(data?.totalPages || 0);
       setTotalElements(data?.totalElements || 0);
@@ -47,31 +61,37 @@ export const CommunityPage: React.FC = () => {
   };
 
   useEffect(() => {
-    load();
+    load(appliedSearch);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, page]);
+  }, [status, page, appliedSearch]);
 
   const toggleStatus = async (post: GenericRecord) => {
     const id = String(post.postId || post.id);
-    const isHidden =
-      post.isActive === false ||
-      post.active === false ||
-      String(post.status || '').toUpperCase() === 'HIDDEN';
+    const hidden = isPostHidden(post);
+    setBusyId(id);
     try {
-      await adminApi.updateCommunityPostStatus(id, isHidden);
+      await adminApi.updateCommunityPostStatus(id, hidden);
+      showSuccess(hidden ? 'Đã khôi phục hiển thị bài viết.' : 'Đã ẩn bài viết khỏi bảng tin.');
       await load();
     } catch (err) {
-      alert(extractErrorMessage(err));
+      showError(extractErrorMessage(err));
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm('Xóa bài viết cộng đồng này?')) return;
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return;
+    setBusyId(deleteTarget.id);
     try {
-      await adminApi.deleteCommunityPost(id);
+      await adminApi.deleteCommunityPost(deleteTarget.id);
+      showSuccess('Đã xóa bài viết cộng đồng.');
+      setDeleteTarget(null);
       await load();
     } catch (err) {
-      alert(extractErrorMessage(err));
+      showError(extractErrorMessage(err));
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -80,11 +100,12 @@ export const CommunityPage: React.FC = () => {
       <PageHeader
         title="Quản trị cộng đồng"
         subtitle="Kiểm duyệt bài viết, video ngắn và tương tác trên bảng tin sinh viên"
-        onRefresh={load}
+        onRefresh={() => load()}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <AdminFilterChips
+          ariaLabel="Lọc trạng thái bài viết cộng đồng"
           options={STATUS_OPTIONS}
           selected={status}
           onSelect={(val) => {
@@ -97,21 +118,41 @@ export const CommunityPage: React.FC = () => {
           onSubmit={(e) => {
             e.preventDefault();
             setPage(0);
-            load();
+            setAppliedSearch(search.trim());
           }}
-          className="relative"
+          className="relative flex items-center gap-1.5 w-full sm:w-auto"
         >
-          <Search className="w-4 h-4 text-sf-primary absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm nội dung bài viết..."
-            className="pl-9 pr-4 py-2 text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface w-64 focus:outline-none focus:border-sf-primary"
-          />
+          <div className="relative flex-1 sm:w-64">
+            <Search
+              aria-hidden="true"
+              className="w-4 h-4 text-sf-primary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            />
+            <input
+              type="search"
+              aria-label="Tìm nội dung bài viết cộng đồng"
+              value={search}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSearch(val);
+                if (!val.trim() && appliedSearch) {
+                  setPage(0);
+                  setAppliedSearch('');
+                }
+              }}
+              placeholder="Tìm nội dung bài viết..."
+              className="w-full pl-9 pr-4 py-2 text-base sm:text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:border-sf-primary focus-visible:ring-2 focus-visible:ring-sf-primary/30"
+            />
+          </div>
+          <button
+            type="submit"
+            className="px-3.5 py-2 min-h-[36px] rounded-full bg-sf-soft border border-sf-card-border text-sf-primary text-xs font-bold hover:opacity-90 transition shrink-0"
+          >
+            Tìm
+          </button>
         </form>
       </div>
 
-      {error && <AdminErrorBanner message={error} onRetry={load} />}
+      {error && <AdminErrorBanner message={error} onRetry={() => load()} />}
 
       <AdminCard className="overflow-hidden">
         {loading ? (
@@ -133,14 +174,17 @@ export const CommunityPage: React.FC = () => {
               <tbody className="divide-y divide-sf-outline-variant/50 text-sm">
                 {items.map((p, idx) => {
                   const id = String(p.postId || p.id || idx);
-                  const isHidden = String(p.status || '').toUpperCase() === 'HIDDEN';
+                  const hidden = isPostHidden(p);
+                  const author = String(p.authorName || p.userName || 'Sinh viên');
+                  const isBusy = busyId === id;
+                  const likes = Number(p.likeCount ?? p.likesCount ?? 0);
+                  const comments = Number(p.commentCount ?? p.commentsCount ?? 0);
+                  const contentText = String(p.content || '—');
                   return (
                     <tr key={id} className="hover:bg-sf-soft/40 transition">
                       <td className="py-3.5 px-4 text-xs">
-                        <p className="font-bold text-sf-on-surface">
-                          {String(p.authorName || p.userName || 'Sinh viên')}
-                        </p>
-                        <p className="text-[11px] text-sf-on-surface-variant/75">
+                        <p className="font-bold text-sf-on-surface">{author}</p>
+                        <p className="text-[11px] text-sf-on-surface-variant tabular-nums">
                           {formatDateTime(p.createdAt)}
                         </p>
                       </td>
@@ -148,43 +192,56 @@ export const CommunityPage: React.FC = () => {
                         {Boolean(p.title) && (
                           <p className="font-bold text-sf-on-surface">{String(p.title)}</p>
                         )}
-                        <p className="text-sf-on-surface-variant line-clamp-2">
-                          {String(p.content || '—')}
+                        <p
+                          title={contentText}
+                          className="text-sf-on-surface-variant line-clamp-2"
+                        >
+                          {contentText}
                         </p>
                       </td>
-                      <td className="py-3.5 px-4 text-xs text-sf-on-surface-variant">
+                      <td className="py-3.5 px-4 text-xs text-sf-on-surface-variant tabular-nums">
                         <div className="inline-flex items-center gap-3">
                           <span className="inline-flex items-center gap-1">
-                            <Heart className="w-3.5 h-3.5 text-rose-500" />
-                            {String(p.likeCount ?? p.likesCount ?? 0)}
+                            <Heart aria-hidden="true" className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                            <span>{likes}</span>
+                            <span className="sr-only">lượt thích</span>
                           </span>
                           <span className="inline-flex items-center gap-1">
-                            <MessageCircle className="w-3.5 h-3.5 text-sf-primary" />
-                            {String(p.commentCount ?? p.commentsCount ?? 0)}
+                            <MessageCircle aria-hidden="true" className="w-3.5 h-3.5 text-sf-primary" />
+                            <span>{comments}</span>
+                            <span className="sr-only">bình luận</span>
                           </span>
                         </div>
                       </td>
                       <td className="py-3.5 px-4">
-                        <StatusBadge value={String(p.status || 'PUBLISHED')} />
+                        <StatusBadge value={hidden ? 'HIDDEN' : String(p.status || 'PUBLISHED')} />
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         <div className="inline-flex items-center gap-1.5">
                           <button
+                            type="button"
+                            disabled={isBusy}
                             onClick={() => toggleStatus(p)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-sf-surface-variant hover:opacity-85 text-sf-on-surface text-xs font-semibold"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[32px] rounded-full bg-sf-surface-variant hover:opacity-85 text-sf-on-surface text-xs font-semibold disabled:opacity-50 transition"
                           >
-                            {isHidden ? (
-                              <Eye className="w-3.5 h-3.5" />
+                            {isBusy ? (
+                              <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
+                            ) : hidden ? (
+                              <Eye aria-hidden="true" className="w-3.5 h-3.5" />
                             ) : (
-                              <EyeOff className="w-3.5 h-3.5" />
+                              <EyeOff aria-hidden="true" className="w-3.5 h-3.5" />
                             )}
-                            {isHidden ? 'Hiện' : 'Ẩn'}
+                            {hidden ? 'Hiện' : 'Ẩn'}
                           </button>
                           <button
-                            onClick={() => handleDelete(id)}
-                            className="p-1.5 rounded-full text-sf-on-surface-variant hover:text-rose-600 hover:bg-rose-500/10"
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setDeleteTarget({ id, author })}
+                            aria-label={`Xóa bài viết của ${author}`}
+                            title="Xóa bài viết"
+                            className="p-2 rounded-full text-sf-on-surface-variant hover:text-sf-status-closed hover:bg-sf-status-closed-container/60 disabled:opacity-50 transition"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 aria-hidden="true" className="w-4 h-4" />
                           </button>
                         </div>
                       </td>
@@ -202,6 +259,21 @@ export const CommunityPage: React.FC = () => {
           onPageChange={setPage}
         />
       </AdminCard>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Xóa bài viết cộng đồng?"
+        message={
+          deleteTarget
+            ? `Bài viết của "${deleteTarget.author}" sẽ bị xóa khỏi bảng tin và không thể khôi phục.`
+            : ''
+        }
+        confirmLabel="Xóa bài viết"
+        variant="danger"
+        loading={Boolean(deleteTarget && busyId === deleteTarget.id)}
+        onConfirm={handleDeleteConfirm}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

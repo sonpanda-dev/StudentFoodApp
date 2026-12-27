@@ -14,6 +14,7 @@ interface AuthContextValue {
   role: string;
   isAdmin: boolean;
   isOwner: boolean;
+  isStudent: boolean;
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<UserMetadata>;
@@ -104,6 +105,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         role,
         isAdmin: role === 'ADMIN',
         isOwner: role === 'OWNER',
+        isStudent: role === 'STUDENT',
         isAuthenticated: Boolean(user),
         isLoading,
         login,

@@ -1,21 +1,26 @@
 import React, { useEffect, useState } from 'react';
-import { Ban, CheckCircle2, Search } from 'lucide-react';
+import { Ban, CheckCircle2, Loader2, Search } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { extractErrorMessage } from '../api/client';
 import type { AdminUser } from '../types/api';
 import {
   AdminCard,
   AdminErrorBanner,
+  ConfirmDialog,
   EmptyState,
   formatDateTime,
   LoadingSpinner,
   PageHeader,
   Pagination,
+  PromptDialog,
   StatusBadge,
+  useToast,
 } from '../components/UiPrimitives';
 
 export const UsersPage: React.FC = () => {
+  const { showSuccess, showError } = useToast();
   const [search, setSearch] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [role, setRole] = useState('ALL');
   const [status, setStatus] = useState('ALL');
   const [page, setPage] = useState(0);
@@ -26,11 +31,14 @@ export const UsersPage: React.FC = () => {
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const load = async () => {
+  const [banTarget, setBanTarget] = useState<AdminUser | null>(null);
+  const [unbanTarget, setUnbanTarget] = useState<AdminUser | null>(null);
+
+  const load = async (q = appliedSearch) => {
     setLoading(true);
     setError('');
     try {
-      const data = await adminApi.getUsers(search, role, status, page, 20);
+      const data = await adminApi.getUsers(q, role, status, page, 20);
       setItems(data?.content || []);
       setTotalPages(data?.totalPages || 0);
       setTotalElements(data?.totalElements || 0);
@@ -42,24 +50,39 @@ export const UsersPage: React.FC = () => {
   };
 
   useEffect(() => {
-    load();
+    load(appliedSearch);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [role, status, page]);
+  }, [role, status, page, appliedSearch]);
 
-  const toggleBan = async (u: AdminUser) => {
-    const nextStatus = u.status === 'BANNED' ? 'ACTIVE' : 'BANNED';
-    const reason =
-      nextStatus === 'BANNED'
-        ? window.prompt(`Nhập lý do khóa tài khoản "${u.email}":`, 'Vi phạm quy định cộng đồng')
-        : 'Mở khóa tài khoản bởi quản trị viên';
-    if (reason === null) return;
-
-    setBusyId(u.userId);
+  const handleConfirmBan = async (reason: string) => {
+    if (!banTarget) return;
+    setBusyId(banTarget.userId);
     try {
-      await adminApi.updateUserStatus(u.userId, nextStatus, reason);
+      await adminApi.updateUserStatus(banTarget.userId, 'BANNED', reason);
+      showSuccess(`Đã khóa tài khoản ${banTarget.email}.`);
+      setBanTarget(null);
       await load();
     } catch (err) {
-      alert(extractErrorMessage(err));
+      showError(extractErrorMessage(err));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleConfirmUnban = async () => {
+    if (!unbanTarget) return;
+    setBusyId(unbanTarget.userId);
+    try {
+      await adminApi.updateUserStatus(
+        unbanTarget.userId,
+        'ACTIVE',
+        'Mở khóa tài khoản bởi quản trị viên'
+      );
+      showSuccess(`Đã mở khóa tài khoản ${unbanTarget.email}.`);
+      setUnbanTarget(null);
+      await load();
+    } catch (err) {
+      showError(extractErrorMessage(err));
     } finally {
       setBusyId(null);
     }
@@ -70,7 +93,7 @@ export const UsersPage: React.FC = () => {
       <PageHeader
         title="Quản lý người dùng"
         subtitle="Tra cứu tài khoản sinh viên, chủ quán và quản trị viên; khóa hoặc mở khóa tài khoản"
-        onRefresh={load}
+        onRefresh={() => load()}
       />
 
       <div className="flex flex-wrap items-center gap-3">
@@ -78,26 +101,47 @@ export const UsersPage: React.FC = () => {
           onSubmit={(e) => {
             e.preventDefault();
             setPage(0);
-            load();
+            setAppliedSearch(search.trim());
           }}
-          className="relative flex-1 min-w-[220px] max-w-sm"
+          className="flex items-center gap-1.5 flex-1 min-w-[220px] max-w-md"
         >
-          <Search className="w-4 h-4 text-sf-primary absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm theo tên, email, username..."
-            className="w-full pl-9 pr-4 py-2 text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
-          />
+          <div className="relative flex-1">
+            <Search
+              aria-hidden="true"
+              className="w-4 h-4 text-sf-primary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            />
+            <input
+              type="search"
+              aria-label="Tìm người dùng theo tên, email hoặc username"
+              value={search}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSearch(val);
+                if (!val.trim() && appliedSearch) {
+                  setPage(0);
+                  setAppliedSearch('');
+                }
+              }}
+              placeholder="Tìm theo tên, email, username..."
+              className="w-full pl-9 pr-4 py-2 text-base sm:text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:border-sf-primary focus-visible:ring-2 focus-visible:ring-sf-primary/30"
+            />
+          </div>
+          <button
+            type="submit"
+            className="px-3.5 py-2 min-h-[36px] rounded-full bg-sf-soft border border-sf-card-border text-sf-primary text-xs font-bold hover:opacity-90 transition shrink-0"
+          >
+            Tìm
+          </button>
         </form>
 
         <select
+          aria-label="Lọc theo vai trò người dùng"
           value={role}
           onChange={(e) => {
             setRole(e.target.value);
             setPage(0);
           }}
-          className="px-3.5 py-2 rounded-full bg-sf-surface border border-sf-outline-variant text-xs font-semibold text-sf-on-surface focus:outline-none focus:border-sf-primary"
+          className="px-3.5 py-2 min-h-[36px] rounded-full bg-sf-surface border border-sf-outline-variant text-xs font-semibold text-sf-on-surface focus:border-sf-primary"
         >
           <option value="ALL">Mọi vai trò</option>
           <option value="STUDENT">Sinh viên (STUDENT)</option>
@@ -106,12 +150,13 @@ export const UsersPage: React.FC = () => {
         </select>
 
         <select
+          aria-label="Lọc theo trạng thái tài khoản"
           value={status}
           onChange={(e) => {
             setStatus(e.target.value);
             setPage(0);
           }}
-          className="px-3.5 py-2 rounded-full bg-sf-surface border border-sf-outline-variant text-xs font-semibold text-sf-on-surface focus:outline-none focus:border-sf-primary"
+          className="px-3.5 py-2 min-h-[36px] rounded-full bg-sf-surface border border-sf-outline-variant text-xs font-semibold text-sf-on-surface focus:border-sf-primary"
         >
           <option value="ALL">Mọi trạng thái</option>
           <option value="ACTIVE">Đang hoạt động</option>
@@ -119,7 +164,7 @@ export const UsersPage: React.FC = () => {
         </select>
       </div>
 
-      {error && <AdminErrorBanner message={error} onRetry={load} />}
+      {error && <AdminErrorBanner message={error} onRetry={() => load()} />}
 
       <AdminCard className="overflow-hidden">
         {loading ? (
@@ -140,77 +185,88 @@ export const UsersPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-sf-outline-variant/50 text-sm">
-                {items.map((u) => (
-                  <tr key={u.userId} className="hover:bg-sf-soft/40 transition">
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-3">
-                        {u.avatarUrl ? (
-                          <img
-                            src={u.avatarUrl}
-                            alt={u.fullName}
-                            className="w-9 h-9 rounded-full object-cover border border-sf-card-border shrink-0"
-                          />
-                        ) : (
-                          <div className="w-9 h-9 rounded-full bg-sf-primary-container text-sf-on-primary-container font-bold text-xs flex items-center justify-center shrink-0">
-                            {(u.fullName || u.email || 'U').charAt(0).toUpperCase()}
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <p className="font-bold text-sf-on-surface truncate max-w-[200px]">
-                            {u.fullName || u.username || 'Chưa đặt tên'}
-                          </p>
-                          <p className="text-xs text-sf-on-surface-variant truncate max-w-[220px]">
-                            {u.email}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <StatusBadge value={u.role} />
-                    </td>
-                    <td className="py-3.5 px-4 text-xs text-sf-on-surface-variant">
-                      {u.universityName || '—'}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <StatusBadge value={u.status} />
-                    </td>
-                    <td className="py-3.5 px-4 text-xs text-sf-on-surface-variant">
-                      {formatDateTime(u.createdAt)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      {u.role !== 'ADMIN' ? (
-                        <button
-                          disabled={busyId === u.userId}
-                          onClick={() => toggleBan(u)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold transition disabled:opacity-50"
-                          style={
-                            u.status === 'BANNED'
-                              ? {
-                                  backgroundColor: 'var(--sf-status-open-container)',
-                                  color: 'var(--sf-status-open)',
-                                }
-                              : {
-                                  backgroundColor: 'var(--sf-status-closed-container)',
-                                  color: 'var(--sf-status-closed)',
-                                }
-                          }
-                        >
-                          {u.status === 'BANNED' ? (
-                            <>
-                              <CheckCircle2 className="w-3.5 h-3.5" /> Mở khóa
-                            </>
+                {items.map((u) => {
+                  const isBusy = busyId === u.userId;
+                  return (
+                    <tr key={u.userId} className="hover:bg-sf-soft/40 transition">
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-3">
+                          {u.avatarUrl ? (
+                            <img
+                              src={u.avatarUrl}
+                              alt={u.fullName || u.email}
+                              loading="lazy"
+                              width={36}
+                              height={36}
+                              className="w-9 h-9 rounded-full object-cover border border-sf-card-border shrink-0"
+                            />
                           ) : (
-                            <>
-                              <Ban className="w-3.5 h-3.5" /> Khóa
-                            </>
+                            <div
+                              aria-hidden="true"
+                              className="w-9 h-9 rounded-full bg-sf-primary-container text-sf-on-primary-container font-bold text-xs flex items-center justify-center shrink-0"
+                            >
+                              {(u.fullName || u.email || 'U').charAt(0).toUpperCase()}
+                            </div>
                           )}
-                        </button>
-                      ) : (
-                        <span className="text-xs text-sf-on-surface-variant">Quản trị</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                          <div className="min-w-0">
+                            <p className="font-bold text-sf-on-surface truncate max-w-[200px]">
+                              {u.fullName || u.username || 'Chưa đặt tên'}
+                            </p>
+                            <p className="text-xs text-sf-on-surface-variant truncate max-w-[220px]">
+                              {u.email}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <StatusBadge value={u.role} />
+                      </td>
+                      <td className="py-3.5 px-4 text-xs text-sf-on-surface-variant">
+                        {u.universityName || '—'}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <StatusBadge value={u.status} />
+                      </td>
+                      <td className="py-3.5 px-4 text-xs text-sf-on-surface-variant tabular-nums">
+                        {formatDateTime(u.createdAt)}
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        {u.role !== 'ADMIN' ? (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              u.status === 'BANNED' ? setUnbanTarget(u) : setBanTarget(u)
+                            }
+                            className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[32px] rounded-full text-xs font-bold transition disabled:opacity-50"
+                            style={
+                              u.status === 'BANNED'
+                                ? {
+                                    backgroundColor: 'var(--sf-status-open-container)',
+                                    color: 'var(--sf-status-open)',
+                                  }
+                                : {
+                                    backgroundColor: 'var(--sf-status-closed-container)',
+                                    color: 'var(--sf-status-closed)',
+                                  }
+                            }
+                          >
+                            {isBusy ? (
+                              <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
+                            ) : u.status === 'BANNED' ? (
+                              <CheckCircle2 aria-hidden="true" className="w-3.5 h-3.5" />
+                            ) : (
+                              <Ban aria-hidden="true" className="w-3.5 h-3.5" />
+                            )}
+                            {u.status === 'BANNED' ? 'Mở khóa' : 'Khóa'}
+                          </button>
+                        ) : (
+                          <span className="text-xs text-sf-on-surface-variant">Quản trị</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -222,6 +278,39 @@ export const UsersPage: React.FC = () => {
           onPageChange={setPage}
         />
       </AdminCard>
+
+      <PromptDialog
+        open={Boolean(banTarget)}
+        title="Khóa tài khoản người dùng"
+        message={
+          banTarget
+            ? `Nhập lý do khóa tài khoản "${banTarget.email}". Người dùng sẽ không thể đăng nhập cho đến khi được mở khóa.`
+            : undefined
+        }
+        label="Lý do khóa tài khoản"
+        initialValue="Vi phạm quy định cộng đồng"
+        required
+        confirmLabel="Khóa tài khoản"
+        variant="danger"
+        loading={Boolean(banTarget && busyId === banTarget.userId)}
+        onConfirm={handleConfirmBan}
+        onCancel={() => setBanTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(unbanTarget)}
+        title="Mở khóa tài khoản?"
+        message={
+          unbanTarget
+            ? `Khôi phục quyền truy cập cho tài khoản "${unbanTarget.email}"?`
+            : ''
+        }
+        confirmLabel="Mở khóa"
+        variant="primary"
+        loading={Boolean(unbanTarget && busyId === unbanTarget.userId)}
+        onConfirm={handleConfirmUnban}
+        onCancel={() => setUnbanTarget(null)}
+      />
     </div>
   );
 };
