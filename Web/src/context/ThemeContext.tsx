@@ -40,9 +40,15 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [presetId, setPresetIdState] = useState<string>(
     () => localStorage.getItem(PRESET_KEY) || DEFAULT_PRESET_ID
   );
-  const [isDark, setIsDarkState] = useState<boolean>(
-    () => localStorage.getItem(DARK_KEY) === 'true'
-  );
+  const [isDark, setIsDarkState] = useState<boolean>(() => {
+    const saved = localStorage.getItem(DARK_KEY);
+    if (saved !== null) return saved === 'true';
+    return (
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches
+    );
+  });
   const [isPickerOpen, setIsPickerOpen] = useState(false);
 
   const preset = getThemePreset(presetId);
@@ -52,6 +58,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const tokens = isDark ? preset.dark : preset.light;
 
     root.classList.toggle('dark', isDark);
+    root.style.colorScheme = isDark ? 'dark' : 'light';
 
     const pairs: Array<[string, string]> = [
       ['--sf-primary', tokens.primary],
@@ -76,6 +83,15 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     for (const [cssVar, hex] of pairs) {
       root.style.setProperty(cssVar, hex);
       root.style.setProperty(`${cssVar}-rgb`, hexToRgbChannels(hex));
+    }
+
+    // Keep white-text gradient CTAs & hero banners WCAG AA compliant in both Light and Dark modes
+    root.style.setProperty('--sf-btn-start', preset.light.primary);
+    root.style.setProperty('--sf-btn-end', preset.light.primaryDark);
+
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute('content', tokens.background);
     }
   }, [preset, isDark]);
 

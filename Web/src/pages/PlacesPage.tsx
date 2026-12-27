@@ -13,6 +13,7 @@ import {
   Pagination,
   StatusBadge,
   StudentSwitch,
+  useToast,
 } from '../components/UiPrimitives';
 
 const STATUS_OPTIONS = [
@@ -22,7 +23,9 @@ const STATUS_OPTIONS = [
 ];
 
 export const PlacesPage: React.FC = () => {
+  const { showSuccess, showError } = useToast();
   const [search, setSearch] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [status, setStatus] = useState('ALL');
   const [page, setPage] = useState(0);
   const [items, setItems] = useState<GenericRecord[]>([]);
@@ -32,11 +35,11 @@ export const PlacesPage: React.FC = () => {
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const load = async () => {
+  const load = async (q = appliedSearch) => {
     setLoading(true);
     setError('');
     try {
-      const data = await adminApi.getPlaces(search, status, page, 20);
+      const data = await adminApi.getPlaces(q, status, page, 20);
       setItems(data?.content || []);
       setTotalPages(data?.totalPages || 0);
       setTotalElements(data?.totalElements || 0);
@@ -48,19 +51,23 @@ export const PlacesPage: React.FC = () => {
   };
 
   useEffect(() => {
-    load();
+    load(appliedSearch);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, page]);
+  }, [status, page, appliedSearch]);
 
   const toggleActive = async (place: GenericRecord) => {
     const id = String(place.placeId || place.id);
+    const placeName = String(place.name || place.placeName || 'Quán ăn');
     const current = Boolean(place.isActive ?? place.active ?? true);
     setBusyId(id);
     try {
       await adminApi.updatePlaceStatus(id, !current);
+      showSuccess(
+        !current ? `Đã hiển thị lại "${placeName}".` : `Đã ẩn "${placeName}" khỏi ứng dụng.`
+      );
       await load();
     } catch (err) {
-      alert(extractErrorMessage(err));
+      showError(extractErrorMessage(err));
     } finally {
       setBusyId(null);
     }
@@ -71,11 +78,12 @@ export const PlacesPage: React.FC = () => {
       <PageHeader
         title="Quản lý quán ăn"
         subtitle="Tra cứu toàn bộ quán ăn trên hệ thống và bật/tắt hiển thị"
-        onRefresh={load}
+        onRefresh={() => load()}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <AdminFilterChips
+          ariaLabel="Lọc trạng thái quán ăn"
           options={STATUS_OPTIONS}
           selected={status}
           onSelect={(val) => {
@@ -88,21 +96,41 @@ export const PlacesPage: React.FC = () => {
           onSubmit={(e) => {
             e.preventDefault();
             setPage(0);
-            load();
+            setAppliedSearch(search.trim());
           }}
-          className="relative"
+          className="flex items-center gap-1.5 w-full sm:w-auto"
         >
-          <Search className="w-4 h-4 text-sf-primary absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm tên quán, địa chỉ..."
-            className="pl-9 pr-4 py-2 text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface w-64 focus:outline-none focus:border-sf-primary"
-          />
+          <div className="relative flex-1 sm:w-64">
+            <Search
+              aria-hidden="true"
+              className="w-4 h-4 text-sf-primary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            />
+            <input
+              type="search"
+              aria-label="Tìm tên quán ăn hoặc địa chỉ"
+              value={search}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSearch(val);
+                if (!val.trim() && appliedSearch) {
+                  setPage(0);
+                  setAppliedSearch('');
+                }
+              }}
+              placeholder="Tìm tên quán, địa chỉ..."
+              className="w-full pl-9 pr-4 py-2 text-base sm:text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:border-sf-primary focus-visible:ring-2 focus-visible:ring-sf-primary/30"
+            />
+          </div>
+          <button
+            type="submit"
+            className="px-3.5 py-2 min-h-[36px] rounded-full bg-sf-soft border border-sf-card-border text-sf-primary text-xs font-bold hover:opacity-90 transition shrink-0"
+          >
+            Tìm
+          </button>
         </form>
       </div>
 
-      {error && <AdminErrorBanner message={error} onRetry={load} />}
+      {error && <AdminErrorBanner message={error} onRetry={() => load()} />}
 
       <AdminCard className="overflow-hidden">
         {loading ? (
@@ -125,8 +153,10 @@ export const PlacesPage: React.FC = () => {
               <tbody className="divide-y divide-sf-outline-variant/50 text-sm">
                 {items.map((p, idx) => {
                   const id = String(p.placeId || p.id || idx);
+                  const placeName = String(p.name || p.placeName || 'Quán ăn');
                   const active = Boolean(p.isActive ?? p.active ?? true);
                   const img = String(p.coverImage || p.thumbnailUrl || p.imageUrl || '');
+                  const addr = String(p.address || '—');
                   return (
                     <tr key={id} className="hover:bg-sf-soft/40 transition">
                       <td className="py-3.5 px-4">
@@ -134,19 +164,28 @@ export const PlacesPage: React.FC = () => {
                           {img ? (
                             <img
                               src={img}
-                              alt=""
+                              alt={placeName}
+                              loading="lazy"
+                              width={40}
+                              height={40}
                               className="w-10 h-10 rounded-xl object-cover border border-sf-outline-variant shrink-0"
                             />
                           ) : (
-                            <div className="w-10 h-10 rounded-xl bg-sf-soft border border-sf-card-border text-sf-primary flex items-center justify-center shrink-0">
+                            <div
+                              aria-hidden="true"
+                              className="w-10 h-10 rounded-xl bg-sf-soft border border-sf-card-border text-sf-primary flex items-center justify-center shrink-0"
+                            >
                               <Store className="w-5 h-5" />
                             </div>
                           )}
                           <div className="min-w-0">
-                            <p className="font-bold text-sf-on-surface truncate max-w-[220px]">
-                              {String(p.name || p.placeName || 'Quán ăn')}
+                            <p
+                              title={placeName}
+                              className="font-bold text-sf-on-surface truncate max-w-[220px]"
+                            >
+                              {placeName}
                             </p>
-                            <p className="text-[11px] text-sf-on-surface-variant truncate max-w-[200px]">
+                            <p className="text-[11px] text-sf-on-surface-variant truncate max-w-[200px] font-mono">
                               {id}
                             </p>
                           </div>
@@ -154,20 +193,28 @@ export const PlacesPage: React.FC = () => {
                       </td>
                       <td className="py-3.5 px-4 max-w-[260px] text-xs text-sf-on-surface-variant">
                         <div className="flex items-start gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-sf-primary shrink-0 mt-0.5" />
-                          <span className="line-clamp-2">{String(p.address || '—')}</span>
+                          <MapPin
+                            aria-hidden="true"
+                            className="w-3.5 h-3.5 text-sf-primary shrink-0 mt-0.5"
+                          />
+                          <span title={addr} className="line-clamp-2">
+                            {addr}
+                          </span>
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 text-xs">
-                        <span className="inline-flex items-center gap-1 font-bold text-amber-500">
-                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                      <td className="py-3.5 px-4 text-xs tabular-nums">
+                        <span className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-400">
+                          <Star
+                            aria-hidden="true"
+                            className="w-3.5 h-3.5 fill-amber-400 text-amber-500"
+                          />
                           {Number(p.ratingAvg ?? p.rating ?? 0).toFixed(1)}
                         </span>
                         <span className="text-sf-on-surface-variant ml-1">
                           ({String(p.totalReviews ?? p.reviewCount ?? 0)})
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 text-xs text-sf-on-surface">
+                      <td className="py-3.5 px-4 text-xs text-sf-on-surface tabular-nums">
                         {p.priceMin || p.priceMax
                           ? `${Number(p.priceMin || 0).toLocaleString('vi-VN')}đ - ${Number(
                               p.priceMax || 0
@@ -182,6 +229,7 @@ export const PlacesPage: React.FC = () => {
                           <StudentSwitch
                             checked={active}
                             disabled={busyId === id}
+                            ariaLabel={`Bật hoặc tắt hiển thị quán ${placeName}`}
                             onChange={() => toggleActive(p)}
                           />
                         </div>

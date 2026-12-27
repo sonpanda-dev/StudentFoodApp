@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Clock, MapPin, UtensilsCrossed, X } from 'lucide-react';
+import { Check, Clock, Loader2, MapPin, UtensilsCrossed, X } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { extractErrorMessage } from '../api/client';
 import type { PlaceSuggestion } from '../types/api';
@@ -7,12 +7,15 @@ import {
   AdminCard,
   AdminErrorBanner,
   AdminFilterChips,
+  ConfirmDialog,
   EmptyState,
   formatDateTime,
   LoadingSpinner,
   PageHeader,
   Pagination,
+  PromptDialog,
   StatusBadge,
+  useToast,
 } from '../components/UiPrimitives';
 
 const STATUS_OPTIONS = [
@@ -23,6 +26,7 @@ const STATUS_OPTIONS = [
 ];
 
 export const SuggestionsPage: React.FC = () => {
+  const { showSuccess, showError } = useToast();
   const [status, setStatus] = useState('PENDING');
   const [page, setPage] = useState(0);
   const [items, setItems] = useState<PlaceSuggestion[]>([]);
@@ -31,6 +35,9 @@ export const SuggestionsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionId, setActionId] = useState<string | null>(null);
+
+  const [approveTarget, setApproveTarget] = useState<PlaceSuggestion | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<PlaceSuggestion | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -52,25 +59,31 @@ export const SuggestionsPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, page]);
 
-  const handleReview = async (item: PlaceSuggestion, decision: 'APPROVED' | 'REJECTED') => {
-    let note = '';
-    if (decision === 'REJECTED') {
-      const input = window.prompt(
-        `Nhập lý do từ chối quán "${item.placeName}":`,
-        'Thông tin chưa rõ ràng'
-      );
-      if (input === null) return;
-      note = input;
-    } else if (!window.confirm(`Phê duyệt và công khai quán "${item.placeName}"?`)) {
-      return;
-    }
-
-    setActionId(item.placeId);
+  const handleConfirmApprove = async () => {
+    if (!approveTarget) return;
+    setActionId(approveTarget.placeId);
     try {
-      await adminApi.reviewSuggestion(item.placeId, decision, note);
+      await adminApi.reviewSuggestion(approveTarget.placeId, 'APPROVED', '');
+      showSuccess(`Đã phê duyệt và công khai quán "${approveTarget.placeName}".`);
+      setApproveTarget(null);
       await load();
     } catch (err) {
-      alert(extractErrorMessage(err));
+      showError(extractErrorMessage(err));
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  const handleConfirmReject = async (note: string) => {
+    if (!rejectTarget) return;
+    setActionId(rejectTarget.placeId);
+    try {
+      await adminApi.reviewSuggestion(rejectTarget.placeId, 'REJECTED', note);
+      showSuccess(`Đã từ chối đề xuất quán "${rejectTarget.placeName}".`);
+      setRejectTarget(null);
+      await load();
+    } catch (err) {
+      showError(extractErrorMessage(err));
     } finally {
       setActionId(null);
     }
@@ -85,6 +98,7 @@ export const SuggestionsPage: React.FC = () => {
       />
 
       <AdminFilterChips
+        ariaLabel="Lọc trạng thái đề xuất quán"
         options={STATUS_OPTIONS}
         selected={status}
         onSelect={(val) => {
@@ -109,7 +123,7 @@ export const SuggestionsPage: React.FC = () => {
               <thead>
                 <tr className="border-b border-sf-outline-variant/70 bg-sf-surface-variant/45 text-[11px] font-bold uppercase tracking-wider text-sf-on-surface-variant">
                   <th className="py-3.5 px-4">Quán ăn</th>
-                  <th className="py-3.5 px-4">Địa chỉ & Giờ bán</th>
+                  <th className="py-3.5 px-4">Địa chỉ &amp; Giờ bán</th>
                   <th className="py-3.5 px-4">Giá / Loại</th>
                   <th className="py-3.5 px-4">Người gửi</th>
                   <th className="py-3.5 px-4">Trạng thái</th>
@@ -117,89 +131,121 @@ export const SuggestionsPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-sf-outline-variant/50 text-sm">
-                {items.map((item) => (
-                  <tr key={item.placeId} className="hover:bg-sf-soft/40 transition">
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-3">
-                        {item.images?.[0] ? (
-                          <img
-                            src={item.images[0]}
-                            alt={item.placeName}
-                            className="w-11 h-11 rounded-xl object-cover border border-sf-outline-variant shrink-0"
+                {items.map((item) => {
+                  const isBusy = actionId === item.placeId;
+                  return (
+                    <tr key={item.placeId} className="hover:bg-sf-soft/40 transition">
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-3">
+                          {item.images?.[0] ? (
+                            <img
+                              src={item.images[0]}
+                              alt={item.placeName}
+                              loading="lazy"
+                              width={44}
+                              height={44}
+                              className="w-11 h-11 rounded-xl object-cover border border-sf-outline-variant shrink-0"
+                            />
+                          ) : (
+                            <div
+                              aria-hidden="true"
+                              className="w-11 h-11 rounded-xl bg-sf-soft border border-sf-card-border text-sf-primary flex items-center justify-center shrink-0"
+                            >
+                              <UtensilsCrossed className="w-5 h-5" />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p
+                              title={item.placeName}
+                              className="font-bold text-sf-on-surface truncate max-w-[220px]"
+                            >
+                              {item.placeName}
+                            </p>
+                            <p
+                              title={item.description || undefined}
+                              className="text-xs text-sf-on-surface-variant line-clamp-1 max-w-[220px]"
+                            >
+                              {item.description || 'Không có mô tả'}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 max-w-[260px]">
+                        <div className="flex items-start gap-1.5 text-xs text-sf-on-surface">
+                          <MapPin
+                            aria-hidden="true"
+                            className="w-3.5 h-3.5 text-sf-primary shrink-0 mt-0.5"
                           />
-                        ) : (
-                          <div className="w-11 h-11 rounded-xl bg-sf-soft border border-sf-card-border text-sf-primary flex items-center justify-center shrink-0">
-                            <UtensilsCrossed className="w-5 h-5" />
+                          <span title={item.address || undefined} className="line-clamp-2">
+                            {item.address || '—'}
+                          </span>
+                        </div>
+                        {item.openingHours && (
+                          <div className="flex items-center gap-1.5 text-[11px] text-sf-on-surface-variant mt-1">
+                            <Clock aria-hidden="true" className="w-3 h-3" />
+                            <span>{item.openingHours}</span>
                           </div>
                         )}
-                        <div className="min-w-0">
-                          <p className="font-bold text-sf-on-surface truncate max-w-[220px]">
-                            {item.placeName}
-                          </p>
-                          <p className="text-xs text-sf-on-surface-variant line-clamp-1 max-w-[220px]">
-                            {item.description || 'Không có mô tả'}
-                          </p>
+                      </td>
+                      <td className="py-3.5 px-4 text-xs tabular-nums">
+                        <div className="font-semibold text-sf-on-surface">
+                          {item.priceRange || '—'}
                         </div>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 max-w-[260px]">
-                      <div className="flex items-start gap-1.5 text-xs text-sf-on-surface">
-                        <MapPin className="w-3.5 h-3.5 text-sf-primary shrink-0 mt-0.5" />
-                        <span className="line-clamp-2">{item.address || '—'}</span>
-                      </div>
-                      {item.openingHours && (
-                        <div className="flex items-center gap-1.5 text-[11px] text-sf-on-surface-variant mt-1">
-                          <Clock className="w-3 h-3" />
-                          <span>{item.openingHours}</span>
+                        <div className="text-[11px] text-sf-on-surface-variant">
+                          {item.cuisine || item.placeType || 'Quán ăn'}
                         </div>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 text-xs">
-                      <div className="font-semibold text-sf-on-surface">{item.priceRange || '—'}</div>
-                      <div className="text-[11px] text-sf-on-surface-variant">
-                        {item.cuisine || item.placeType || 'Quán ăn'}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 text-xs">
-                      <p className="font-semibold text-sf-on-surface">
-                        {item.suggesterName || 'Sinh viên'}
-                      </p>
-                      <p className="text-[11px] text-sf-on-surface-variant">
-                        {formatDateTime(item.createdAt)}
-                      </p>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <StatusBadge value={item.status} />
-                      {item.reviewNote && (
-                        <p className="text-[11px] text-sf-on-surface-variant mt-1 max-w-[160px] truncate">
-                          {item.reviewNote}
+                      </td>
+                      <td className="py-3.5 px-4 text-xs">
+                        <p className="font-semibold text-sf-on-surface">
+                          {item.suggesterName || 'Sinh viên'}
                         </p>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      {item.status === 'PENDING' ? (
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            disabled={actionId === item.placeId}
-                            onClick={() => handleReview(item, 'APPROVED')}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-sf-primary text-sf-on-primary text-xs font-bold hover:opacity-90 disabled:opacity-50 transition"
+                        <p className="text-[11px] text-sf-on-surface-variant tabular-nums">
+                          {formatDateTime(item.createdAt)}
+                        </p>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <StatusBadge value={item.status} />
+                        {item.reviewNote && (
+                          <p
+                            title={item.reviewNote}
+                            className="text-[11px] text-sf-on-surface-variant mt-1 max-w-[160px] truncate"
                           >
-                            <Check className="w-3.5 h-3.5" /> Duyệt
-                          </button>
-                          <button
-                            disabled={actionId === item.placeId}
-                            onClick={() => handleReview(item, 'REJECTED')}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface-variant hover:text-rose-600 text-xs font-semibold disabled:opacity-50 transition"
-                          >
-                            <X className="w-3.5 h-3.5" /> Từ chối
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-sf-on-surface-variant">Đã xử lý</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                            {item.reviewNote}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        {item.status === 'PENDING' ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setApproveTarget(item)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[32px] rounded-full bg-sf-primary text-sf-on-primary text-xs font-bold hover:opacity-90 disabled:opacity-50 transition"
+                            >
+                              {isBusy ? (
+                                <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Check aria-hidden="true" className="w-3.5 h-3.5" />
+                              )}
+                              Duyệt
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setRejectTarget(item)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[32px] rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface-variant hover:text-sf-status-closed text-xs font-semibold disabled:opacity-50 transition"
+                            >
+                              <X aria-hidden="true" className="w-3.5 h-3.5" /> Từ chối
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-sf-on-surface-variant">Đã xử lý</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -211,6 +257,37 @@ export const SuggestionsPage: React.FC = () => {
           onPageChange={setPage}
         />
       </AdminCard>
+
+      <ConfirmDialog
+        open={Boolean(approveTarget)}
+        title="Phê duyệt quán ăn mới?"
+        message={
+          approveTarget
+            ? `Phê duyệt và công khai quán "${approveTarget.placeName}" trên ứng dụng SFood?`
+            : ''
+        }
+        confirmLabel="Phê duyệt & công khai"
+        variant="primary"
+        loading={Boolean(approveTarget && actionId === approveTarget.placeId)}
+        onConfirm={handleConfirmApprove}
+        onCancel={() => setApproveTarget(null)}
+      />
+
+      <PromptDialog
+        open={Boolean(rejectTarget)}
+        title="Từ chối đề xuất quán mới"
+        message={
+          rejectTarget ? `Nhập lý do từ chối quán "${rejectTarget.placeName}".` : undefined
+        }
+        label="Lý do từ chối"
+        initialValue="Thông tin chưa rõ ràng"
+        required
+        confirmLabel="Xác nhận từ chối"
+        variant="danger"
+        loading={Boolean(rejectTarget && actionId === rejectTarget.placeId)}
+        onConfirm={handleConfirmReject}
+        onCancel={() => setRejectTarget(null)}
+      />
     </div>
   );
 };

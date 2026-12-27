@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import {
   CheckCircle2,
   ExternalLink,
@@ -18,15 +18,18 @@ import type { OwnerProfile, RestaurantSearchItem } from '../../types/owner';
 import {
   AdminCard,
   AdminErrorBanner,
+  ConfirmDialog,
   EmptyState,
   formatDateTime,
   LoadingSpinner,
   PageHeader,
   SectionTitle,
   StatusBadge,
+  useToast,
 } from '../../components/UiPrimitives';
 
 export const OwnerClaimsProfilePage: React.FC = () => {
+  const { showSuccess, showError } = useToast();
   const [profile, setProfile] = useState<OwnerProfile | null>(null);
   const [claims, setClaims] = useState<PlaceClaim[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,13 +44,26 @@ export const OwnerClaimsProfilePage: React.FC = () => {
   // Claim form
   const [searchQ, setSearchQ] = useState('');
   const [searchResults, setSearchResults] = useState<RestaurantSearchItem[]>([]);
+  const [hasSearched, setHasSearched] = useState(false);
   const [searching, setSearching] = useState(false);
   const [selectedPlace, setSelectedPlace] = useState<RestaurantSearchItem | null>(null);
   const [claimPhone, setClaimPhone] = useState('');
   const [claimNote, setClaimNote] = useState('');
+  const [claimError, setClaimError] = useState('');
   const [proofImages, setProofImages] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [submittingClaim, setSubmittingClaim] = useState(false);
+
+  // Cancel claim
+  const [cancelTarget, setCancelTarget] = useState<PlaceClaim | null>(null);
+  const [busyClaimId, setBusyClaimId] = useState<number | null>(null);
+
+  const phoneId = useId();
+  const licenseId = useId();
+  const searchId = useId();
+  const claimPhoneId = useId();
+  const claimNoteId = useId();
+  const proofUploadId = useId();
 
   const load = async () => {
     setLoading(true);
@@ -85,10 +101,14 @@ export const OwnerClaimsProfilePage: React.FC = () => {
         phone: phone.trim() || undefined,
         businessLicense: businessLicense.trim() || undefined,
       });
-      setSuccess('Đã cập nhật hồ sơ chủ quán!');
+      const msg = 'Đã cập nhật hồ sơ chủ quán!';
+      setSuccess(msg);
+      showSuccess(msg);
       await load();
     } catch (err) {
-      setError(extractErrorMessage(err));
+      const msg = extractErrorMessage(err);
+      setError(msg);
+      showError(msg);
     } finally {
       setSavingProfile(false);
     }
@@ -97,11 +117,15 @@ export const OwnerClaimsProfilePage: React.FC = () => {
   const handleSearchPlaces = async (e: React.FormEvent) => {
     e.preventDefault();
     setSearching(true);
+    setHasSearched(true);
+    setError('');
     try {
       const data = await ownerApi.searchPlaces(searchQ.trim(), 0, 10);
       setSearchResults(data?.content || []);
     } catch (err) {
-      setError(extractErrorMessage(err));
+      const msg = extractErrorMessage(err);
+      setError(msg);
+      showError(msg);
     } finally {
       setSearching(false);
     }
@@ -114,8 +138,9 @@ export const OwnerClaimsProfilePage: React.FC = () => {
     try {
       const url = await ownerApi.uploadImage(file, 'claims');
       setProofImages((prev) => [...prev, url]);
+      showSuccess('Đã tải ảnh chứng từ lên thành công.');
     } catch (err) {
-      alert(extractErrorMessage(err));
+      showError(extractErrorMessage(err));
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -124,8 +149,9 @@ export const OwnerClaimsProfilePage: React.FC = () => {
 
   const handleSubmitClaim = async (e: React.FormEvent) => {
     e.preventDefault();
+    setClaimError('');
     if (!selectedPlace) {
-      alert('Vui lòng tìm và chọn quán ăn bạn muốn nhận quyền sở hữu.');
+      setClaimError('Vui lòng tìm và chọn quán ăn bạn muốn nhận quyền sở hữu trước khi gửi hồ sơ.');
       return;
     }
     setSubmittingClaim(true);
@@ -140,25 +166,34 @@ export const OwnerClaimsProfilePage: React.FC = () => {
         proofImages,
         note: claimNote.trim() || undefined,
       });
+      const msg = 'Đã nộp hồ sơ nhận quyền quán thành công! Vui lòng chờ Quản trị viên xét duyệt.';
       setSelectedPlace(null);
       setClaimNote('');
       setProofImages([]);
-      setSuccess('Đã nộp hồ sơ nhận quyền quán thành công! Vui lòng chờ Quản trị viên xét duyệt.');
+      setSuccess(msg);
+      showSuccess(msg);
       await load();
     } catch (err) {
-      setError(extractErrorMessage(err));
+      const msg = extractErrorMessage(err);
+      setClaimError(msg);
+      showError(msg);
     } finally {
       setSubmittingClaim(false);
     }
   };
 
-  const handleCancelClaim = async (claimId: number) => {
-    if (!window.confirm('Hủy đơn nhận quyền đang chờ duyệt này?')) return;
+  const confirmCancelClaim = async () => {
+    if (!cancelTarget) return;
+    setBusyClaimId(cancelTarget.claimId);
     try {
-      await ownerApi.cancelClaim(claimId);
+      await ownerApi.cancelClaim(cancelTarget.claimId);
+      setCancelTarget(null);
+      showSuccess('Đã hủy đơn nhận quyền đang chờ duyệt.');
       await load();
     } catch (err) {
-      alert(extractErrorMessage(err));
+      showError(extractErrorMessage(err));
+    } finally {
+      setBusyClaimId(null);
     }
   };
 
@@ -175,13 +210,23 @@ export const OwnerClaimsProfilePage: React.FC = () => {
       {error && <AdminErrorBanner message={error} onRetry={load} />}
       {success && (
         <div
-          className="rounded-2xl px-4 py-3 text-xs font-semibold"
+          role="status"
+          aria-live="polite"
+          className="rounded-2xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3"
           style={{
             backgroundColor: 'var(--sf-status-open-container)',
             color: 'var(--sf-status-open)',
           }}
         >
-          {success}
+          <span>{success}</span>
+          <button
+            type="button"
+            aria-label="Đóng thông báo kết quả"
+            onClick={() => setSuccess('')}
+            className="p-1 rounded-full hover:bg-black/10 transition shrink-0"
+          >
+            <X aria-hidden="true" className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
@@ -197,41 +242,55 @@ export const OwnerClaimsProfilePage: React.FC = () => {
                 color: 'var(--sf-status-open)',
               }}
             >
-              <CheckCircle2 className="w-3.5 h-3.5" /> Đã xác minh chủ quán
+              <CheckCircle2 aria-hidden="true" className="w-3.5 h-3.5" /> Đã xác minh chủ quán
             </span>
           )}
         </div>
 
         <form onSubmit={handleSaveProfile} className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
           <div>
-            <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1">
+            <label
+              htmlFor={phoneId}
+              className="block text-xs font-semibold text-sf-on-surface-variant mb-1"
+            >
               Số điện thoại liên hệ
             </label>
             <input
+              id={phoneId}
+              type="tel"
+              autoComplete="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="0912 345 678"
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+              className="w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sf-primary/35 focus:border-sf-primary transition"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1">
+            <label
+              htmlFor={licenseId}
+              className="block text-xs font-semibold text-sf-on-surface-variant mb-1"
+            >
               Số giấy phép kinh doanh
             </label>
             <input
+              id={licenseId}
               value={businessLicense}
               onChange={(e) => setBusinessLicense(e.target.value)}
               placeholder="VD: GPKD-0123456789"
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+              className="w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sf-primary/35 focus:border-sf-primary transition"
             />
           </div>
           <div>
             <button
               type="submit"
               disabled={savingProfile}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-sf-primary text-sf-on-primary text-xs font-bold hover:opacity-90 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-sf-primary text-sf-on-primary text-xs font-bold hover:opacity-90 disabled:opacity-50 transition"
             >
-              <Save className="w-3.5 h-3.5" />
+              {savingProfile ? (
+                <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Save aria-hidden="true" className="w-3.5 h-3.5" />
+              )}
               {savingProfile ? 'Đang lưu...' : 'Lưu hồ sơ'}
             </button>
           </div>
@@ -247,32 +306,48 @@ export const OwnerClaimsProfilePage: React.FC = () => {
 
         {/* Step 1: Search restaurant */}
         <div className="space-y-3">
-          <form onSubmit={handleSearchPlaces} className="flex gap-2 max-w-lg">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-sf-primary absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <form onSubmit={handleSearchPlaces} className="flex flex-wrap sm:flex-nowrap gap-2 max-w-lg">
+            <div className="relative flex-1 min-w-[200px]">
+              <label htmlFor={searchId} className="sr-only">
+                Tìm kiếm tên quán ăn trên SFood
+              </label>
+              <Search
+                aria-hidden="true"
+                className="w-4 h-4 text-sf-primary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
               <input
+                id={searchId}
+                type="search"
                 value={searchQ}
                 onChange={(e) => setSearchQ(e.target.value)}
                 placeholder="Tìm tên quán ăn trên SFood (VD: Bánh mì, Xôi, Bún...)"
-                className="w-full pl-9 pr-4 py-2.5 text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                className="w-full pl-9 pr-4 py-2.5 text-base sm:text-xs rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sf-primary/35 focus:border-sf-primary transition"
               />
             </div>
             <button
               type="submit"
               disabled={searching}
-              className="px-4 py-2 rounded-full bg-sf-soft border border-sf-card-border text-sf-primary text-xs font-bold hover:opacity-90"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sf-soft border border-sf-card-border text-sf-primary text-xs font-bold hover:opacity-90 disabled:opacity-50 transition"
             >
+              {searching && <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />}
               {searching ? 'Đang tìm...' : 'Tìm quán'}
             </button>
           </form>
 
           {searchResults.length > 0 && !selectedPlace && (
-            <div className="rounded-2xl border border-sf-outline-variant divide-y divide-sf-outline-variant/50 max-h-60 overflow-y-auto">
+            <div
+              role="region"
+              aria-label="Kết quả tìm kiếm quán ăn"
+              className="rounded-2xl border border-sf-outline-variant divide-y divide-sf-outline-variant/50 max-h-60 overflow-y-auto"
+            >
               {searchResults.map((p) => (
                 <button
                   key={p.placeId}
                   type="button"
-                  onClick={() => setSelectedPlace(p)}
+                  onClick={() => {
+                    setSelectedPlace(p);
+                    if (claimError) setClaimError('');
+                  }}
                   className="w-full text-left px-4 py-3 hover:bg-sf-soft/60 transition flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
@@ -289,6 +364,16 @@ export const OwnerClaimsProfilePage: React.FC = () => {
             </div>
           )}
 
+          {hasSearched && !searching && searchResults.length === 0 && !selectedPlace && (
+            <p
+              role="status"
+              className="text-xs text-sf-on-surface-variant rounded-xl bg-sf-surface-variant/45 px-4 py-3"
+            >
+              Không tìm thấy quán ăn phù hợp với từ khóa &ldquo;{searchQ.trim() || 'tất cả'}&rdquo;.
+              Hãy thử từ khóa ngắn hơn hoặc kiểm tra lại chính tả.
+            </p>
+          )}
+
           {selectedPlace && (
             <div className="rounded-2xl bg-sf-soft border border-sf-primary/40 px-4 py-3 flex items-center justify-between gap-3">
               <div>
@@ -298,10 +383,12 @@ export const OwnerClaimsProfilePage: React.FC = () => {
               </div>
               <button
                 type="button"
+                aria-label="Bỏ chọn quán ăn này"
+                title="Bỏ chọn"
                 onClick={() => setSelectedPlace(null)}
-                className="p-1.5 rounded-full bg-sf-surface text-sf-on-surface-variant hover:text-rose-600"
+                className="p-2 rounded-full bg-sf-surface text-sf-on-surface-variant hover:text-sf-status-closed transition"
               >
-                <X className="w-4 h-4" />
+                <X aria-hidden="true" className="w-4 h-4" />
               </button>
             </div>
           )}
@@ -311,65 +398,82 @@ export const OwnerClaimsProfilePage: React.FC = () => {
         <form onSubmit={handleSubmitClaim} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1">
+              <label
+                htmlFor={claimPhoneId}
+                className="block text-xs font-semibold text-sf-on-surface-variant mb-1"
+              >
                 Số điện thoại xác minh
               </label>
               <input
+                id={claimPhoneId}
+                type="tel"
+                autoComplete="tel"
                 value={claimPhone}
                 onChange={(e) => setClaimPhone(e.target.value)}
                 placeholder="0912 345 678"
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                className="w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sf-primary/35 focus:border-sf-primary transition"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-sf-on-surface-variant mb-1">
+              <label
+                htmlFor={claimNoteId}
+                className="block text-xs font-semibold text-sf-on-surface-variant mb-1"
+              >
                 Ghi chú gửi Quản trị viên
               </label>
               <input
+                id={claimNoteId}
                 value={claimNote}
                 onChange={(e) => setClaimNote(e.target.value)}
                 placeholder="VD: Tôi là chủ hộ kinh doanh tại địa chỉ trên..."
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:outline-none focus:border-sf-primary"
+                className="w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sf-primary/35 focus:border-sf-primary transition"
               />
             </div>
           </div>
 
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-semibold text-sf-on-surface-variant">
+              <span className="text-xs font-semibold text-sf-on-surface-variant">
                 Ảnh chứng từ (Giấy phép KD / CCCD / Mặt tiền quán)
-              </label>
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sf-primary-container text-sf-on-primary-container text-xs font-bold cursor-pointer hover:opacity-90">
+              </span>
+              <label
+                htmlFor={proofUploadId}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sf-primary-container text-sf-on-primary-container text-xs font-bold cursor-pointer hover:opacity-90 focus-within:ring-2 focus-within:ring-sf-primary/50 focus-within:ring-offset-1 transition"
+              >
                 {uploading ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <ImagePlus className="w-3.5 h-3.5" />
+                  <ImagePlus aria-hidden="true" className="w-3.5 h-3.5" />
                 )}
                 {uploading ? 'Đang tải...' : 'Tải ảnh từ máy'}
                 <input
+                  id={proofUploadId}
                   type="file"
                   accept="image/*"
                   disabled={uploading}
                   onChange={handleUploadProof}
-                  className="hidden"
+                  className="sr-only"
                 />
               </label>
             </div>
             {proofImages.length > 0 ? (
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="flex flex-wrap gap-2.5 pt-1">
                 {proofImages.map((url, idx) => (
-                  <div key={idx} className="relative">
+                  <div key={`${url}-${idx}`} className="relative">
                     <img
                       src={url}
-                      alt=""
+                      alt={`Ảnh chứng từ ${idx + 1}`}
+                      loading="lazy"
                       className="w-20 h-20 rounded-xl object-cover border border-sf-outline-variant"
                     />
                     <button
                       type="button"
+                      aria-label={`Xóa ảnh chứng từ ${idx + 1}`}
+                      title="Xóa ảnh"
                       onClick={() => setProofImages((p) => p.filter((_, i) => i !== idx))}
-                      className="absolute -top-1.5 -right-1.5 p-0.5 rounded-full bg-rose-600 text-white"
+                      className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-red-700 hover:bg-red-800 text-white flex items-center justify-center shadow transition"
                     >
-                      <X className="w-3 h-3" />
+                      <X aria-hidden="true" className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 ))}
@@ -381,13 +485,19 @@ export const OwnerClaimsProfilePage: React.FC = () => {
             )}
           </div>
 
+          {claimError && <AdminErrorBanner message={claimError} />}
+
           <div className="flex justify-end">
             <button
               type="submit"
-              disabled={submittingClaim || !selectedPlace}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full sf-gradient-btn text-white text-xs font-bold disabled:opacity-50"
+              disabled={submittingClaim}
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full sf-gradient-btn text-white text-xs font-bold disabled:opacity-50 transition"
             >
-              <Send className="w-3.5 h-3.5" />
+              {submittingClaim ? (
+                <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send aria-hidden="true" className="w-3.5 h-3.5" />
+              )}
               {submittingClaim ? 'Đang gửi...' : 'Gửi hồ sơ nhận quyền'}
             </button>
           </div>
@@ -408,6 +518,7 @@ export const OwnerClaimsProfilePage: React.FC = () => {
           <div className="divide-y divide-sf-outline-variant/50">
             {claims.map((c) => {
               const isLocationChange = c.proofImage === 'PLACE_LOCATION_CHANGE';
+              const isBusy = busyClaimId === c.claimId;
               const imgs = c.proofImages?.length
                 ? c.proofImages
                 : c.proofImage &&
@@ -419,15 +530,15 @@ export const OwnerClaimsProfilePage: React.FC = () => {
                 <div key={c.claimId} className="p-4 flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-start gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-sf-soft border border-sf-card-border text-sf-primary flex items-center justify-center shrink-0">
-                      <FileCheck2 className="w-5 h-5" />
+                      <FileCheck2 aria-hidden="true" className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="text-sm font-bold text-sf-on-surface">
+                        <p className="text-sm font-bold text-sf-on-surface tabular-nums">
                           #{c.claimId} · {c.placeName || c.placeId}
                         </p>
                         {isLocationChange && (
-                          <span className="px-2 py-0.5 rounded-full bg-sf-primary-container text-sf-primary text-[10px] font-bold">
+                          <span className="px-2 py-0.5 rounded-full bg-sf-primary-container text-sf-on-primary-container text-[10px] font-bold">
                             Đổi địa chỉ
                           </span>
                         )}
@@ -437,12 +548,15 @@ export const OwnerClaimsProfilePage: React.FC = () => {
                           Địa chỉ mới: {c.address}
                         </p>
                       )}
-                      <p className="text-xs text-sf-on-surface-variant">
+                      <p className="text-xs text-sf-on-surface-variant tabular-nums">
                         Gửi lúc: {formatDateTime(c.createdAt)}
                         {c.phone ? ` · SĐT: ${c.phone}` : ''}
                       </p>
                       {c.rejectReason && (
-                        <p className="text-xs text-rose-500 mt-1 font-medium">
+                        <p
+                          className="text-xs mt-1 font-medium"
+                          style={{ color: 'var(--sf-status-closed)' }}
+                        >
                           Lý do từ chối: {c.rejectReason}
                         </p>
                       )}
@@ -454,9 +568,11 @@ export const OwnerClaimsProfilePage: React.FC = () => {
                               href={u}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sf-soft text-sf-primary text-[11px] font-semibold"
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sf-soft text-sf-primary text-[11px] font-semibold hover:opacity-85 transition"
                             >
-                              Chứng từ {i + 1} <ExternalLink className="w-3 h-3" />
+                              Chứng từ {i + 1}{' '}
+                              <ExternalLink aria-hidden="true" className="w-3 h-3" />
+                              <span className="sr-only"> (mở trong tab mới)</span>
                             </a>
                           ))}
                         </div>
@@ -468,10 +584,17 @@ export const OwnerClaimsProfilePage: React.FC = () => {
                     {c.status === 'PENDING' && (
                       <button
                         type="button"
-                        onClick={() => handleCancelClaim(c.claimId)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold text-rose-600 hover:bg-rose-500/10"
+                        disabled={isBusy}
+                        onClick={() => setCancelTarget(c)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold hover:bg-sf-status-closed-container/60 disabled:opacity-50 transition"
+                        style={{ color: 'var(--sf-status-closed)' }}
                       >
-                        <Trash2 className="w-3.5 h-3.5" /> Hủy đơn
+                        {isBusy ? (
+                          <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
+                        )}
+                        Hủy đơn
                       </button>
                     )}
                   </div>
@@ -481,6 +604,25 @@ export const OwnerClaimsProfilePage: React.FC = () => {
           </div>
         )}
       </AdminCard>
+
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        title="Hủy đơn nhận quyền quán?"
+        message={
+          cancelTarget
+            ? `Bạn có chắc muốn hủy đơn nhận quyền #${cancelTarget.claimId} đối với "${
+                cancelTarget.placeName || cancelTarget.placeId
+              }"?`
+            : ''
+        }
+        confirmLabel="Hủy đơn"
+        variant="danger"
+        loading={Boolean(cancelTarget && busyClaimId === cancelTarget.claimId)}
+        onConfirm={confirmCancelClaim}
+        onCancel={() => {
+          if (busyClaimId === null) setCancelTarget(null);
+        }}
+      />
     </div>
   );
 };
