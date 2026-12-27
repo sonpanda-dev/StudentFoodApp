@@ -17,6 +17,10 @@
     <string name="action_saved">Đã lưu</string>
     <string name="action_admin">Phê duyệt</string>
     <string name="action_owner">Quản lý</string>
+    <string name="action_owner_shop">Quán tôi</string>
+    <string name="action_owner_menu">Thực đơn</string>
+    <string name="action_owner_reviews">Đánh giá</string>
+    <string name="action_owner_quick_post">Đăng nhanh</string>
 
     <string name="navigation_drawer_open">Open navigation drawer</string>
     <string name="navigation_drawer_close">Close navigation drawer</string>

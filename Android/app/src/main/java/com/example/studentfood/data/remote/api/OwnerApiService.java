@@ -71,6 +71,19 @@ public interface OwnerApiService {
     @DELETE("api/v1/owner/place/request-delete")
     Single<ApiResponse<Void>> cancelDeletePlaceRequest();
 
+    // ================== LOCATION CHANGE REQUEST ==================
+
+    @GET("api/v1/owner/place/location-change-request")
+    Single<ApiResponse<Map<String, Object>>> getLatestLocationChangeRequest();
+
+    @POST("api/v1/owner/place/location-change-request")
+    Single<ApiResponse<Map<String, Object>>> submitLocationChangeRequest(
+            @Body Map<String, Object> request
+    );
+
+    @DELETE("api/v1/owner/place/location-change-request")
+    Single<ApiResponse<Void>> cancelLocationChangeRequest();
+
     // ================== DASHBOARD & REVIEWS ==================
 
     @GET("api/v1/owner/dashboard/overview")

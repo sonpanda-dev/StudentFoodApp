@@ -41,7 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -55,6 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,7 +68,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -84,14 +84,14 @@ import coil.compose.AsyncImage
 import com.example.studentfood.R
 import com.example.studentfood.core.location.GeocodingHelper
 import com.example.studentfood.core.location.LocationHelper
-import com.example.studentfood.domain.model.common.Image
-import com.example.studentfood.domain.model.place.Category
-import com.example.studentfood.feature.home.header.location.LocationViewModel
-import com.example.studentfood.feature.place.place_detail.suggest.PickedLocationResult
 import com.example.studentfood.core.ui.theme.StudentAmbientBackground
 import com.example.studentfood.core.ui.theme.StudentPrimaryButton
 import com.example.studentfood.core.ui.theme.StudentTextField
 import com.example.studentfood.core.ui.theme.StudentTheme
+import com.example.studentfood.domain.model.place.Category
+import com.example.studentfood.domain.model.place.Place
+import com.example.studentfood.feature.home.header.location.LocationViewModel
+import com.example.studentfood.feature.place.place_detail.suggest.PickedLocationResult
 import com.google.android.gms.maps.model.LatLng
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -107,11 +107,28 @@ private val OWNER_AMENITY_OPTIONS = listOf(
     "Quẹt thẻ"
 )
 
-private val OWNER_SCHEDULE_PRESETS = listOf(
-    "Cả tuần (T2 - CN)",
-    "Thứ 2 - Thứ 6",
-    "Thứ 2 - Thứ 7",
-    "Mở cửa 24/7"
+private val OWNER_PLACE_TYPES = listOf(
+    Place.PlaceType.RESTAURANT,
+    Place.PlaceType.STREET_FOOD,
+    Place.PlaceType.CAFE,
+    Place.PlaceType.FAST_FOOD,
+    Place.PlaceType.BAKERY,
+    Place.PlaceType.CANTEEN,
+    Place.PlaceType.CONVENIENCE
+)
+
+private val OWNER_SPOT_TYPES = listOf(
+    "FIXED_SHOP" to "Quán cố định",
+    "STREET_STALL" to "Quán vỉa hè",
+    "MOBILE_CART" to "Xe đẩy lưu động"
+)
+
+private val OWNER_TIME_SLOTS = listOf("Sáng", "Trưa", "Chiều", "Tối", "Đêm")
+
+private val OWNER_LIVE_STATUSES = listOf(
+    "SELLING_NOW" to "Đang mở bán",
+    "SOLD_OUT" to "Hết hàng",
+    "CLOSED_TODAY" to "Hôm nay nghỉ"
 )
 
 @Composable
@@ -136,13 +153,15 @@ fun OwnerEditPlaceRoute(
         .collectAsState(initial = viewModel.getAvatarUri().value)
     val bannersRaw by remember(viewModel) { viewModel.bannerUris.asFlow() }
         .collectAsState(initial = emptyList())
-    val descImagesRaw by remember(viewModel) { viewModel.getDescriptionImages().asFlow() }
-        .collectAsState(initial = emptyList())
     val isLoading by remember(viewModel) { viewModel.getIsLoading().asFlow() }
         .collectAsState(initial = false)
     val saveSuccess by remember(viewModel) { viewModel.getSaveSuccess().asFlow() }
         .collectAsState(initial = false)
     val errorMsg by remember(viewModel) { viewModel.getError().asFlow() }
+        .collectAsState(initial = null)
+    val locationChangeReq by remember(viewModel) { viewModel.getLocationChangeRequest().asFlow() }
+        .collectAsState(initial = null)
+    val locationChangeMsg by remember(viewModel) { viewModel.getLocationChangeMessage().asFlow() }
         .collectAsState(initial = null)
 
     val currentLocationFix by remember(locationViewModel) {
@@ -153,93 +172,121 @@ fun OwnerEditPlaceRoute(
     var initializedForId by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf("") }
     var selectedCategoryName by remember { mutableStateOf("") }
+    var selectedPlaceType by remember { mutableStateOf(Place.PlaceType.RESTAURANT) }
+    var spotType by remember { mutableStateOf("FIXED_SHOP") }
     var phone by remember { mutableStateOf("") }
     var website by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
+    var landmarkHint by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var openTime by remember { mutableStateOf("08:00") }
     var closeTime by remember { mutableStateOf("22:00") }
-    var scheduleType by remember { mutableStateOf("Cả tuần (T2 - CN)") }
-    var customScheduleText by remember { mutableStateOf("") }
+    var selectedTimeSlots by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var liveStatus by remember { mutableStateOf("SELLING_NOW") }
+    var groupFriendly by remember { mutableStateOf(false) }
+    var studyFriendly by remember { mutableStateOf(false) }
     var selectedAmenities by remember { mutableStateOf<Set<String>>(emptySet()) }
     var capacityValue by remember { mutableIntStateOf(0) }
     var waitingForGps by remember { mutableStateOf(false) }
 
-    // Dialog states
+    // Location change request dialog state (for verified places)
+    var showLocationChangeDialog by remember { mutableStateOf(false) }
+    var pendingChangeAddress by remember { mutableStateOf("") }
+    var pendingChangeLat by remember { mutableStateOf<Double?>(null) }
+    var pendingChangeLng by remember { mutableStateOf<Double?>(null) }
+    var pickingForLocationChange by remember { mutableStateOf(false) }
+
     var showBannerDialog by remember { mutableStateOf(false) }
     var showCapacityDialog by remember { mutableStateOf(false) }
-    var showCustomScheduleDialog by remember { mutableStateOf(false) }
-
-    val categories = remember(categoriesRaw) { categoriesRaw?.filterNotNull().orEmpty() }
-    val bannerList = remember(bannersRaw) { bannersRaw?.filterNotNull()?.filter { it.isNotBlank() }.orEmpty() }
-    val descImages = remember(descImagesRaw) { descImagesRaw?.filterNotNull().orEmpty() }
 
     LaunchedEffect(placeId, isCreateMode) {
         viewModel.loadPlace(placeId, isCreateMode)
     }
 
-    // Điền dữ liệu lần đầu khi Place được tải xong
-    LaunchedEffect(place?.placeId) {
+    LaunchedEffect(place) {
         val p = place ?: return@LaunchedEffect
         val key = p.placeId ?: "new"
-        if (initializedForId == key) return@LaunchedEffect
-        initializedForId = key
+        if (initializedForId != key) {
+            initializedForId = key
+            name = p.name.orEmpty()
+            selectedCategoryName = p.cuisine.orEmpty()
+            selectedPlaceType = p.type ?: Place.PlaceType.RESTAURANT
+            spotType = p.spotType?.takeIf { it.isNotBlank() } ?: "FIXED_SHOP"
+            phone = p.phone.orEmpty()
+            website = p.website.orEmpty()
+            address = p.address.orEmpty()
+            landmarkHint = p.landmarkHint.orEmpty()
+            description = p.description.orEmpty()
+            liveStatus = p.liveStatus?.takeIf { it.isNotBlank() }
+                ?: if (p.isActive) "SELLING_NOW" else "CLOSED_TODAY"
+            groupFriendly = p.groupFriendly
+            studyFriendly = p.studyFriendly
 
-        name = p.name.orEmpty()
-        description = p.description.orEmpty()
-        phone = p.phone.orEmpty()
-        website = p.website.orEmpty()
-        address = p.address.orEmpty()
-        selectedCategoryName = p.cuisine.orEmpty()
+            val rawSlots = p.timeSlots.orEmpty().filterNotNull()
+                .flatMap { it.split(",") }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            selectedTimeSlots = rawSlots.toSet()
 
-        val hours = p.openingHours?.takeIf { it.contains("-") } ?: "08:00 - 22:00"
-        val parts = hours.split("-")
-        if (parts.size == 2) {
-            openTime = parts[0].trim()
-            closeTime = parts[1].trim()
-        }
-
-        val note = p.statusNote?.trim().orEmpty()
-        if (note.isNotEmpty()) {
-            scheduleType = note
-            if (note !in OWNER_SCHEDULE_PRESETS) {
-                customScheduleText = note
+            val hours = p.openingHours.orEmpty()
+            if (hours.contains("-")) {
+                val parts = hours.split("-")
+                if (parts.size == 2) {
+                    openTime = parts[0].trim().ifBlank { "08:00" }
+                    closeTime = parts[1].trim().ifBlank { "22:00" }
+                }
             }
-        }
 
-        val amenSet = mutableSetOf<String>()
-        var parsedCapacity = 0
-        p.amenities?.filterNotNull()?.forEach { raw ->
-            if (raw.startsWith("Sức chứa:", ignoreCase = true)) {
-                val digits = raw.filter { it.isDigit() }
-                parsedCapacity = digits.toIntOrNull() ?: 0
-            } else {
-                amenSet.add(raw)
+            val amenitiesSet = mutableSetOf<String>()
+            var cap = 0
+            p.amenities.orEmpty().filterNotNull().forEach { a ->
+                if (a.startsWith("Sức chứa:")) {
+                    cap = a.replace(Regex("[^0-9]"), "").toIntOrNull() ?: 0
+                } else {
+                    amenitiesSet.add(a)
+                }
             }
+            selectedAmenities = amenitiesSet
+            capacityValue = cap
+        } else if (isCreateMode && !p.address.isNullOrBlank() && p.address != address) {
+            address = p.address.orEmpty()
         }
-        selectedAmenities = amenSet
-        capacityValue = parsedCapacity
     }
 
-    // Nhận vị trí trả về từ LocationPickerRoute
+    // Handle location picker result
     LaunchedEffect(pickedLocation) {
-        val loc = pickedLocation ?: return@LaunchedEffect
-        viewModel.updateLocation(loc.latitude, loc.longitude, loc.address)
-        if (!loc.address.isNullOrBlank()) {
-            address = loc.address
+        val picked = pickedLocation ?: return@LaunchedEffect
+        if (pickingForLocationChange) {
+            pickingForLocationChange = false
+            pendingChangeLat = picked.latitude
+            pendingChangeLng = picked.longitude
+            if (!picked.address.isNullOrBlank()) {
+                pendingChangeAddress = picked.address
+            } else {
+                geocodingHelper.getAddress(LatLng(picked.latitude, picked.longitude)) { res ->
+                    if (!res.isNullOrBlank()) pendingChangeAddress = res
+                }
+            }
+            showLocationChangeDialog = true
+        } else {
+            viewModel.updateLocation(picked.latitude, picked.longitude, picked.address)
+            if (!picked.address.isNullOrBlank()) {
+                address = picked.address
+            }
         }
         onPickedLocationConsumed()
     }
 
-    // Nhận tọa độ GPS trực tiếp khi người dùng nhấn lấy vị trí hiện tại
-    LaunchedEffect(currentLocationFix) {
-        val fix = currentLocationFix ?: return@LaunchedEffect
-        if (!waitingForGps) return@LaunchedEffect
-        waitingForGps = false
-        geocodingHelper.getAddress(LatLng(fix.latitude, fix.longitude)) { resolved ->
-            if (!resolved.isNullOrBlank()) {
+    // Handle GPS fix for create mode
+    LaunchedEffect(currentLocationFix, waitingForGps) {
+        if (waitingForGps && currentLocationFix != null) {
+            waitingForGps = false
+            val loc = currentLocationFix!!
+            geocodingHelper.getAddress(LatLng(loc.latitude, loc.longitude)) { resultAddress ->
+                val resolved = resultAddress?.takeIf { it.isNotBlank() }
+                    ?: String.format(Locale.US, "%.6f, %.6f", loc.latitude, loc.longitude)
                 address = resolved
-                viewModel.updateLocation(fix.latitude, fix.longitude, resolved)
+                viewModel.updateLocation(loc.latitude, loc.longitude, resolved)
             }
         }
     }
@@ -248,7 +295,7 @@ fun OwnerEditPlaceRoute(
         if (saveSuccess == true) {
             Toast.makeText(
                 context,
-                if (isCreateMode) "Đã tạo địa điểm thành công" else "Đã cập nhật thông tin thành công",
+                if (isCreateMode) "Đã tạo quán ăn thành công!" else "Cập nhật thông tin quán thành công!",
                 Toast.LENGTH_SHORT
             ).show()
             viewModel.consumeSaveSuccess()
@@ -263,7 +310,14 @@ fun OwnerEditPlaceRoute(
         }
     }
 
-    // Media Pickers (Photo Picker API)
+    LaunchedEffect(locationChangeMsg) {
+        if (!locationChangeMsg.isNullOrBlank()) {
+            Toast.makeText(context, locationChangeMsg, Toast.LENGTH_LONG).show()
+            viewModel.clearLocationChangeMessage()
+        }
+    }
+
+    // Media pickers (device-only upload)
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
@@ -274,15 +328,7 @@ fun OwnerEditPlaceRoute(
         contract = ActivityResultContracts.PickMultipleVisualMedia(5)
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
-            viewModel.addBanners(uris.mapTo(ArrayList<String?>()) { it.toString() })
-        }
-    }
-
-    val descMediaPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(6)
-    ) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) {
-            viewModel.addDescriptionMedia(ArrayList(uris), context.contentResolver)
+            viewModel.addBanners(uris.map { it.toString() }.toMutableList())
         }
     }
 
@@ -294,46 +340,55 @@ fun OwnerEditPlaceRoute(
             locationViewModel.getCurrentLocation()
             Toast.makeText(context, "Đang xác định vị trí hiện tại...", Toast.LENGTH_SHORT).show()
         } else {
-            Toast.makeText(context, "Cần quyền vị trí để lấy địa chỉ hiện tại", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Cần quyền vị trí để tự động lấy tọa độ", Toast.LENGTH_SHORT).show()
         }
     }
 
     fun pickTime(isOpen: Boolean) {
         val current = if (isOpen) openTime else closeTime
         val parts = current.split(":")
-        val initH = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: if (isOpen) 8 else 22
-        val initM = parts.getOrNull(1)?.trim()?.toIntOrNull() ?: 0
+        val h = parts.getOrNull(0)?.toIntOrNull() ?: if (isOpen) 8 else 22
+        val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
         TimePickerDialog(
             context,
-            { _, h, m ->
-                val formatted = String.format(Locale.getDefault(), "%02d:%02d", h, m)
+            { _, hour, minute ->
+                val formatted = String.format(Locale.getDefault(), "%02d:%02d", hour, minute)
                 if (isOpen) openTime = formatted else closeTime = formatted
             },
-            initH,
-            initM,
+            h,
+            m,
             true
         ).show()
     }
 
+    val categories = remember(categoriesRaw) { categoriesRaw?.filterNotNull().orEmpty() }
+    val bannerList = remember(bannersRaw) { bannersRaw?.filterNotNull().orEmpty() }
+
     OwnerEditPlaceScreen(
-        title = if (isCreateMode) "Thêm địa điểm mới" else "Chỉnh sửa thông tin",
+        title = if (isCreateMode) "Tạo mới cửa hàng" else "Cập nhật thông tin quán",
+        isCreateMode = isCreateMode,
         isLoading = isLoading == true,
         avatarUri = avatarUri,
         banners = bannerList,
         name = name,
         selectedCategoryName = selectedCategoryName,
         categories = categories,
+        selectedPlaceType = selectedPlaceType,
+        spotType = spotType,
         phone = phone,
         website = website,
         address = address,
-        scheduleType = scheduleType,
-        customScheduleText = customScheduleText,
+        landmarkHint = landmarkHint,
+        locationChangeRequest = locationChangeReq,
         openTime = openTime,
         closeTime = closeTime,
+        selectedTimeSlots = selectedTimeSlots,
+        liveStatus = liveStatus,
+        groupFriendly = groupFriendly,
+        studyFriendly = studyFriendly,
         selectedAmenities = selectedAmenities,
         capacityValue = capacityValue,
         description = description,
-        descriptionImages = descImages,
         onBackClick = onNavigateBack,
         onChangeAvatarClick = {
             avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -341,10 +396,14 @@ fun OwnerEditPlaceRoute(
         onManageBannerClick = { showBannerDialog = true },
         onNameChange = { name = it },
         onCategorySelect = { cat -> selectedCategoryName = cat.categoryName.orEmpty() },
+        onPlaceTypeSelect = { selectedPlaceType = it },
+        onSpotTypeSelect = { spotType = it },
         onPhoneChange = { phone = it },
         onWebsiteChange = { website = it },
         onAddressChange = { address = it },
+        onLandmarkHintChange = { landmarkHint = it },
         onPickFromMapClick = {
+            pickingForLocationChange = false
             onOpenLocationPicker(
                 place?.lat?.takeIf { it != 0.0 },
                 place?.lon?.takeIf { it != 0.0 },
@@ -360,16 +419,27 @@ fun OwnerEditPlaceRoute(
                 Toast.makeText(context, "Đang xác định vị trí hiện tại...", Toast.LENGTH_SHORT).show()
             }
         },
-        onScheduleSelect = { preset ->
-            scheduleType = preset
-            if (preset == "Mở cửa 24/7") {
-                openTime = "00:00"
-                closeTime = "23:59"
-            }
+        onOpenLocationChangeRequestClick = {
+            pendingChangeAddress = address
+            pendingChangeLat = place?.lat
+            pendingChangeLng = place?.lon
+            showLocationChangeDialog = true
         },
-        onCustomScheduleClick = { showCustomScheduleDialog = true },
+        onCancelLocationChangeRequestClick = {
+            viewModel.cancelLocationChangeRequest()
+        },
         onOpenTimeClick = { pickTime(true) },
         onCloseTimeClick = { pickTime(false) },
+        onToggleTimeSlot = { slot ->
+            selectedTimeSlots = if (selectedTimeSlots.contains(slot)) {
+                selectedTimeSlots - slot
+            } else {
+                selectedTimeSlots + slot
+            }
+        },
+        onLiveStatusSelect = { liveStatus = it },
+        onGroupFriendlyChange = { groupFriendly = it },
+        onStudyFriendlyChange = { studyFriendly = it },
         onToggleAmenity = { item ->
             selectedAmenities = if (selectedAmenities.contains(item)) {
                 selectedAmenities - item
@@ -379,28 +449,29 @@ fun OwnerEditPlaceRoute(
         },
         onCapacityClick = { showCapacityDialog = true },
         onDescriptionChange = { description = it },
-        onAddDescriptionMediaClick = {
-            descMediaPicker.launch(
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-            )
-        },
-        onRemoveDescriptionMedia = { idx -> viewModel.removeDescriptionMedia(idx) },
         onSaveClick = {
             val matchedCat = categories.firstOrNull {
                 it.categoryName.equals(selectedCategoryName, ignoreCase = true)
             }
             val finalAmenities = selectedAmenities.mapTo(ArrayList<String?>()) { it }
             viewModel.savePlace(
-                name.trim(),
-                description.trim(),
-                phone.trim(),
-                website.trim(),
-                address.trim(),
-                matchedCat,
-                "$openTime - $closeTime",
-                scheduleType,
-                finalAmenities,
-                capacityValue
+                isCreateMode = isCreateMode,
+                name = name.trim(),
+                description = description.trim(),
+                phone = phone.trim(),
+                website = website.trim(),
+                address = address.trim(),
+                landmarkHint = landmarkHint.trim(),
+                selectedCategory = matchedCat,
+                placeType = selectedPlaceType,
+                spotType = spotType,
+                openingHours = "$openTime - $closeTime",
+                timeSlots = selectedTimeSlots.toList(),
+                liveStatus = liveStatus,
+                groupFriendly = groupFriendly,
+                studyFriendly = studyFriendly,
+                amenities = finalAmenities,
+                capacity = capacityValue
             )
         }
     )
@@ -429,14 +500,26 @@ fun OwnerEditPlaceRoute(
         )
     }
 
-    if (showCustomScheduleDialog) {
-        CustomScheduleDialog(
-            initialText = customScheduleText,
-            onDismiss = { showCustomScheduleDialog = false },
-            onConfirm = { newText ->
-                customScheduleText = newText
-                scheduleType = newText
-                showCustomScheduleDialog = false
+    if (showLocationChangeDialog) {
+        LocationChangeRequestDialog(
+            initialAddress = pendingChangeAddress,
+            lat = pendingChangeLat ?: place?.lat ?: 21.0285,
+            lng = pendingChangeLng ?: place?.lon ?: 105.8542,
+            onPickOnMap = {
+                showLocationChangeDialog = false
+                pickingForLocationChange = true
+                onOpenLocationPicker(
+                    pendingChangeLat ?: place?.lat,
+                    pendingChangeLng ?: place?.lon,
+                    pendingChangeAddress.takeIf { it.isNotBlank() }
+                )
+            },
+            onDismiss = { showLocationChangeDialog = false },
+            onSubmit = { newAddr, reason ->
+                val latVal = pendingChangeLat ?: place?.lat ?: 21.0285
+                val lngVal = pendingChangeLng ?: place?.lon ?: 105.8542
+                showLocationChangeDialog = false
+                viewModel.submitLocationChangeRequest(newAddr, latVal, lngVal, reason)
             }
         )
     }
@@ -446,48 +529,58 @@ fun OwnerEditPlaceRoute(
 @Composable
 fun OwnerEditPlaceScreen(
     title: String,
+    isCreateMode: Boolean,
     isLoading: Boolean,
     avatarUri: String?,
     banners: List<String>,
     name: String,
     selectedCategoryName: String,
     categories: List<Category>,
+    selectedPlaceType: Place.PlaceType,
+    spotType: String,
     phone: String,
     website: String,
     address: String,
-    scheduleType: String,
-    customScheduleText: String,
+    landmarkHint: String,
+    locationChangeRequest: Map<String, Any>?,
     openTime: String,
     closeTime: String,
+    selectedTimeSlots: Set<String>,
+    liveStatus: String,
+    groupFriendly: Boolean,
+    studyFriendly: Boolean,
     selectedAmenities: Set<String>,
     capacityValue: Int,
     description: String,
-    descriptionImages: List<Image>,
     onBackClick: () -> Unit,
     onChangeAvatarClick: () -> Unit,
     onManageBannerClick: () -> Unit,
     onNameChange: (String) -> Unit,
     onCategorySelect: (Category) -> Unit,
+    onPlaceTypeSelect: (Place.PlaceType) -> Unit,
+    onSpotTypeSelect: (String) -> Unit,
     onPhoneChange: (String) -> Unit,
     onWebsiteChange: (String) -> Unit,
     onAddressChange: (String) -> Unit,
+    onLandmarkHintChange: (String) -> Unit,
     onPickFromMapClick: () -> Unit,
     onUseCurrentLocationClick: () -> Unit,
-    onScheduleSelect: (String) -> Unit,
-    onCustomScheduleClick: () -> Unit,
+    onOpenLocationChangeRequestClick: () -> Unit,
+    onCancelLocationChangeRequestClick: () -> Unit,
     onOpenTimeClick: () -> Unit,
     onCloseTimeClick: () -> Unit,
+    onToggleTimeSlot: (String) -> Unit,
+    onLiveStatusSelect: (String) -> Unit,
+    onGroupFriendlyChange: (Boolean) -> Unit,
+    onStudyFriendlyChange: (Boolean) -> Unit,
     onToggleAmenity: (String) -> Unit,
     onCapacityClick: () -> Unit,
     onDescriptionChange: (String) -> Unit,
-    onAddDescriptionMediaClick: () -> Unit,
-    onRemoveDescriptionMedia: (Int) -> Unit,
     onSaveClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val dimens = StudentTheme.dimens
     var categoryDropdownOpen by remember { mutableStateOf(false) }
-    val is247 = scheduleType == "Mở cửa 24/7"
 
     StudentAmbientBackground(modifier = modifier) {
         Scaffold(
@@ -530,9 +623,8 @@ fun OwnerEditPlaceScreen(
                     .padding(dimens.spacingM),
                 verticalArrangement = Arrangement.spacedBy(dimens.spacingM)
             ) {
-                // SECTION 1: HÌNH ẢNH (BANNER + AVATAR)
+                // SECTION 1: HÌNH ẢNH (BANNER + AVATAR TÁCH RIÊNG)
                 EditSectionCard(title = "Hình ảnh cửa hàng") {
-                    // Banner Gallery Preview
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -603,7 +695,6 @@ fun OwnerEditPlaceScreen(
 
                     Spacer(modifier = Modifier.height(dimens.spacingS))
 
-                    // Avatar row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -643,13 +734,54 @@ fun OwnerEditPlaceScreen(
                     }
                 }
 
-                // SECTION 2: THÔNG TIN CƠ BẢN
+                // SECTION 2: THÔNG TIN CƠ BẢN (LOẠI HÌNH + MÔ HÌNH + ẨM THỰC)
                 EditSectionCard(title = "Thông tin cơ bản") {
                     StudentTextField(
                         value = name,
                         onValueChange = onNameChange,
                         label = "Tên nhà hàng / quán ăn *"
                     )
+
+                    Text(
+                        text = "Loại hình quán",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(dimens.spacingXs),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        OWNER_PLACE_TYPES.forEach { pt ->
+                            FilterChip(
+                                selected = selectedPlaceType == pt,
+                                onClick = { onPlaceTypeSelect(pt) },
+                                label = {
+                                    Text(
+                                        text = pt.displayName ?: pt.name,
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Mô hình mặt bằng",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(dimens.spacingXs),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        OWNER_SPOT_TYPES.forEach { (key, label) ->
+                            FilterChip(
+                                selected = spotType.equals(key, ignoreCase = true),
+                                onClick = { onSpotTypeSelect(key) },
+                                label = { Text(label, style = MaterialTheme.typography.labelMedium) }
+                            )
+                        }
+                    }
 
                     Box(modifier = Modifier.fillMaxWidth()) {
                         StudentTextField(
@@ -686,7 +818,7 @@ fun OwnerEditPlaceScreen(
                     }
                 }
 
-                // SECTION 3: LIÊN HỆ & VỊ TRÍ
+                // SECTION 3: LIÊN HỆ & ĐỊA CHỈ
                 EditSectionCard(title = "Liên hệ & Địa chỉ") {
                     StudentTextField(
                         value = phone,
@@ -700,93 +832,205 @@ fun OwnerEditPlaceScreen(
                         label = "Website / Fanpage",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
                     )
-                    StudentTextField(
-                        value = address,
-                        onValueChange = onAddressChange,
-                        label = "Địa chỉ chi tiết",
-                        singleLine = false,
-                        maxLines = 3
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(dimens.spacingS)
-                    ) {
-                        OutlinedButton(
-                            onClick = onPickFromMapClick,
-                            shape = RoundedCornerShape(dimens.radiusM),
-                            modifier = Modifier.weight(1f)
+
+                    if (isCreateMode) {
+                        StudentTextField(
+                            value = address,
+                            onValueChange = onAddressChange,
+                            label = "Địa chỉ chi tiết",
+                            singleLine = false,
+                            maxLines = 3
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(dimens.spacingS)
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_map),
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Chọn trên bản đồ", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            OutlinedButton(
+                                onClick = onPickFromMapClick,
+                                shape = RoundedCornerShape(dimens.radiusM),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_map),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Chọn bản đồ", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            OutlinedButton(
+                                onClick = onUseCurrentLocationClick,
+                                shape = RoundedCornerShape(dimens.radiusM),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_location),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Vị trí hiện tại", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
-                        OutlinedButton(
-                            onClick = onUseCurrentLocationClick,
+                    } else {
+                        // Verified place: locked address + Admin-approved location change request flow
+                        Surface(
                             shape = RoundedCornerShape(dimens.radiusM),
-                            modifier = Modifier.weight(1f)
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_location),
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Vị trí hiện tại", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Column(
+                                modifier = Modifier.padding(dimens.spacingM),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Địa chỉ đã xác minh",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Text(
+                                    text = address.ifBlank { "Chưa cập nhật địa chỉ" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Để tránh sai lệch tọa độ bản đồ, việc đổi địa chỉ cần gửi yêu cầu để Admin xét duyệt.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+
+                                val reqStatus = locationChangeRequest?.get("status")?.toString()?.uppercase(Locale.ROOT)
+                                val reqNewAddr = locationChangeRequest?.get("newAddress")?.toString()
+                                    ?: locationChangeRequest?.get("address")?.toString()
+                                if (reqStatus == "PENDING") {
+                                    Surface(
+                                        shape = RoundedCornerShape(dimens.radiusS),
+                                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                text = "Đang chờ Admin duyệt đổi địa chỉ:",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                                            )
+                                            if (!reqNewAddr.isNullOrBlank()) {
+                                                Text(
+                                                    text = reqNewAddr,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                                )
+                                            }
+                                            TextButton(
+                                                onClick = onCancelLocationChangeRequestClick,
+                                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                                            ) {
+                                                Text("Hủy yêu cầu", color = MaterialTheme.colorScheme.error)
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    if (reqStatus == "REJECTED") {
+                                        val rejectNote = locationChangeRequest?.get("adminNote")?.toString()
+                                        Text(
+                                            text = "Yêu cầu gần nhất bị từ chối${if (!rejectNote.isNullOrBlank()) ": $rejectNote" else ""}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = onOpenLocationChangeRequestClick,
+                                        shape = RoundedCornerShape(dimens.radiusM),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_location),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Gửi yêu cầu đổi địa chỉ")
+                                    }
+                                }
+                            }
                         }
                     }
+
+                    StudentTextField(
+                        value = landmarkHint,
+                        onValueChange = onLandmarkHintChange,
+                        label = "Mốc chỉ đường dễ tìm (VD: Đối diện cổng phụ KTX B...)"
+                    )
                 }
 
-                // SECTION 4: GIỜ HOẠT ĐỘNG
-                EditSectionCard(title = "Thời gian hoạt động") {
+                // SECTION 4: THỜI GIAN HOẠT ĐỘNG & TRẠNG THÁI
+                EditSectionCard(title = "Thời gian & Trạng thái bán hàng") {
+                    Text(
+                        text = "Trạng thái hiện tại",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(dimens.spacingXs),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        OWNER_SCHEDULE_PRESETS.forEach { preset ->
+                        OWNER_LIVE_STATUSES.forEach { (key, label) ->
                             FilterChip(
-                                selected = scheduleType == preset,
-                                onClick = { onScheduleSelect(preset) },
-                                label = { Text(preset, style = MaterialTheme.typography.labelMedium) }
+                                selected = liveStatus.equals(key, ignoreCase = true),
+                                onClick = { onLiveStatusSelect(key) },
+                                label = { Text(label, style = MaterialTheme.typography.labelMedium) }
                             )
                         }
-                        val isCustomSelected = scheduleType !in OWNER_SCHEDULE_PRESETS
-                        FilterChip(
-                            selected = isCustomSelected,
-                            onClick = onCustomScheduleClick,
-                            label = {
-                                Text(
-                                    text = if (isCustomSelected && customScheduleText.isNotBlank()) {
-                                        customScheduleText
-                                    } else {
-                                        "Tùy chỉnh khác"
-                                    },
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
-                        )
+                    }
+
+                    Text(
+                        text = "Khung giờ bán chính",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(dimens.spacingXs),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        OWNER_TIME_SLOTS.forEach { slot ->
+                            FilterChip(
+                                selected = selectedTimeSlots.contains(slot),
+                                onClick = { onToggleTimeSlot(slot) },
+                                label = { Text(slot, style = MaterialTheme.typography.labelMedium) }
+                            )
+                        }
                     }
 
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .alpha(if (is247) 0.5f else 1f),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(dimens.spacingS)
                     ) {
                         TimeSlotBox(
                             label = "Giờ mở cửa",
                             value = openTime,
-                            enabled = !is247,
+                            enabled = true,
                             onClick = onOpenTimeClick,
                             modifier = Modifier.weight(1f)
                         )
                         TimeSlotBox(
                             label = "Giờ đóng cửa",
                             value = closeTime,
-                            enabled = !is247,
+                            enabled = true,
                             onClick = onCloseTimeClick,
                             modifier = Modifier.weight(1f)
                         )
@@ -821,86 +1065,59 @@ fun OwnerEditPlaceScreen(
                             }
                         )
                     }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Phù hợp đi nhóm đông",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Có bàn rộng cho nhóm bạn, CLB tụ tập",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = groupFriendly, onCheckedChange = onGroupFriendlyChange)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Phù hợp học bài / Deadline",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Không gian yên tĩnh, có wifi & ổ điện",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = studyFriendly, onCheckedChange = onStudyFriendlyChange)
+                    }
                 }
 
-                // SECTION 6: GIỚI THIỆU & ẢNH/VIDEO MÔ TẢ
+                // SECTION 6: GIỚI THIỆU QUÁN ĂN (chỉ mô tả ngắn, đồng bộ PlaceDetail)
                 EditSectionCard(title = "Giới thiệu quán ăn") {
                     StudentTextField(
                         value = description,
                         onValueChange = onDescriptionChange,
-                        label = "Mô tả nổi bật về không gian, món đặc sản...",
+                        label = "Mô tả ngắn nổi bật về không gian, món đặc sản...",
                         singleLine = false,
                         maxLines = 5
                     )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Ảnh / Video giới thiệu (${descriptionImages.size}/6)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedButton(
-                            onClick = onAddDescriptionMediaClick,
-                            shape = RoundedCornerShape(dimens.radiusM),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text("Thêm media", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-
-                    if (descriptionImages.isNotEmpty()) {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(dimens.spacingS),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            itemsIndexed(descriptionImages) { idx, img ->
-                                val model = img.url?.takeIf { it.isNotBlank() } ?: img.getImageValue()
-                                Box(modifier = Modifier.size(84.dp)) {
-                                    AsyncImage(
-                                        model = model,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(RoundedCornerShape(dimens.radiusM))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    )
-                                    if (img.type == Image.ImageType.VIDEO) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.PlayCircle,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier
-                                                .size(28.dp)
-                                                .align(Alignment.Center)
-                                        )
-                                    }
-                                    Surface(
-                                        onClick = { onRemoveDescriptionMedia(idx) },
-                                        shape = CircleShape,
-                                        color = Color.Black.copy(alpha = 0.65f),
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(4.dp)
-                                            .size(22.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = "Xóa",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
 
                 StudentPrimaryButton(
@@ -1059,31 +1276,38 @@ private fun CapacityInputDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Sức chứa của quán") },
+        title = { Text("Sức chứa quán ăn") },
         text = {
-            StudentTextField(
-                value = input,
-                onValueChange = {
-                    input = it
-                    error = null
-                },
-                label = "Số chỗ ngồi (người)",
-                errorText = error,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Nhập số lượng khách tối đa quán có thể phục vụ cùng lúc.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                StudentTextField(
+                    value = input,
+                    onValueChange = {
+                        input = it.filter { ch -> ch.isDigit() }
+                        error = null
+                    },
+                    label = "Số chỗ ngồi (VD: 40)",
+                    errorText = error,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+            }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
-                    val value = input.trim().toIntOrNull()
-                    if (value == null || value < 0) {
-                        error = "Vui lòng nhập số hợp lệ"
+                    val v = input.toIntOrNull()
+                    if (v == null || v <= 0) {
+                        error = "Vui lòng nhập số lớn hơn 0"
                     } else {
-                        onConfirm(value)
+                        onConfirm(v)
                     }
                 }
             ) {
-                Text("Lưu")
+                Text("Xác nhận")
             }
         },
         dismissButton = {
@@ -1095,40 +1319,71 @@ private fun CapacityInputDialog(
 }
 
 @Composable
-private fun CustomScheduleDialog(
-    initialText: String,
+private fun LocationChangeRequestDialog(
+    initialAddress: String,
+    lat: Double,
+    lng: Double,
+    onPickOnMap: () -> Unit,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
+    onSubmit: (address: String, reason: String) -> Unit
 ) {
-    var input by remember { mutableStateOf(initialText) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var newAddress by remember(initialAddress) { mutableStateOf(initialAddress) }
+    var reason by remember { mutableStateOf("") }
+    var addrError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Lịch hoạt động tùy chỉnh") },
+        title = { Text("Yêu cầu đổi địa chỉ quán") },
         text = {
-            StudentTextField(
-                value = input,
-                onValueChange = {
-                    input = it
-                    error = null
-                },
-                label = "VD: Nghỉ Chủ nhật hàng tuần",
-                errorText = error
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = onPickOnMap,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_map),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Chọn tọa độ mới trên bản đồ")
+                }
+                Text(
+                    text = String.format(Locale.US, "Tọa độ: %.5f, %.5f", lat, lng),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                StudentTextField(
+                    value = newAddress,
+                    onValueChange = {
+                        newAddress = it
+                        addrError = null
+                    },
+                    label = "Địa chỉ mới *",
+                    errorText = addrError,
+                    singleLine = false,
+                    maxLines = 3
+                )
+                StudentTextField(
+                    value = reason,
+                    onValueChange = { reason = it },
+                    label = "Lý do thay đổi (VD: Chuyển sang mặt bằng mới...)",
+                    singleLine = false,
+                    maxLines = 3
+                )
+            }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
-                    val trimmed = input.trim()
-                    if (trimmed.isEmpty()) {
-                        error = "Vui lòng nhập thông tin"
+                    if (newAddress.trim().isEmpty()) {
+                        addrError = "Vui lòng nhập địa chỉ mới"
                     } else {
-                        onConfirm(trimmed)
+                        onSubmit(newAddress.trim(), reason.trim())
                     }
                 }
             ) {
-                Text("Lưu")
+                Text("Gửi duyệt")
             }
         },
         dismissButton = {
@@ -1139,95 +1394,59 @@ private fun CustomScheduleDialog(
     )
 }
 
-@Preview(showBackground = true, name = "OwnerEditPlaceScreen - Light")
+@Preview(showBackground = true)
 @Composable
-private fun OwnerEditPlaceLightPreview() {
+private fun OwnerEditPlaceScreenPreview() {
     StudentTheme(darkTheme = false) {
         OwnerEditPlaceScreen(
-            title = "Chỉnh sửa thông tin",
+            title = "Cập nhật thông tin quán",
+            isCreateMode = false,
             isLoading = false,
             avatarUri = null,
             banners = emptyList(),
-            name = "Bún Chả Sinh Viên",
-            selectedCategoryName = "Cơm & Bún",
+            name = "Quán Phở Sinh Viên",
+            selectedCategoryName = "Phở & Bún",
             categories = emptyList(),
-            phone = "0988123456",
+            selectedPlaceType = Place.PlaceType.RESTAURANT,
+            spotType = "FIXED_SHOP",
+            phone = "0987654321",
             website = "",
-            address = "102 Xuân Thủy, Cầu Giấy",
-            scheduleType = "Cả tuần (T2 - CN)",
-            customScheduleText = "",
-            openTime = "08:00",
+            address = "123 Cầu Giấy, Hà Nội",
+            landmarkHint = "Đối diện cổng phụ KTX",
+            locationChangeRequest = null,
+            openTime = "07:00",
             closeTime = "22:00",
-            selectedAmenities = setOf("Wi-Fi miễn phí", "Tiền mặt"),
+            selectedTimeSlots = setOf("Sáng", "Trưa", "Tối"),
+            liveStatus = "SELLING_NOW",
+            groupFriendly = true,
+            studyFriendly = false,
+            selectedAmenities = setOf("Wi-Fi miễn phí", "Chuyển khoản / QR"),
             capacityValue = 40,
-            description = "Quán ăn sạch sẽ, giá sinh viên.",
-            descriptionImages = emptyList(),
+            description = "Phở bò truyền thống chuẩn vị sinh viên.",
             onBackClick = {},
             onChangeAvatarClick = {},
             onManageBannerClick = {},
             onNameChange = {},
             onCategorySelect = {},
+            onPlaceTypeSelect = {},
+            onSpotTypeSelect = {},
             onPhoneChange = {},
             onWebsiteChange = {},
             onAddressChange = {},
+            onLandmarkHintChange = {},
             onPickFromMapClick = {},
             onUseCurrentLocationClick = {},
-            onScheduleSelect = {},
-            onCustomScheduleClick = {},
+            onOpenLocationChangeRequestClick = {},
+            onCancelLocationChangeRequestClick = {},
             onOpenTimeClick = {},
             onCloseTimeClick = {},
+            onToggleTimeSlot = {},
+            onLiveStatusSelect = {},
+            onGroupFriendlyChange = {},
+            onStudyFriendlyChange = {},
             onToggleAmenity = {},
             onCapacityClick = {},
             onDescriptionChange = {},
-            onAddDescriptionMediaClick = {},
-            onRemoveDescriptionMedia = {},
-            onSaveClick = {}
-        )
-    }
-}
-
-@Preview(showBackground = true, name = "OwnerEditPlaceScreen - Dark")
-@Composable
-private fun OwnerEditPlaceDarkPreview() {
-    StudentTheme(darkTheme = true) {
-        OwnerEditPlaceScreen(
-            title = "Thêm địa điểm mới",
-            isLoading = false,
-            avatarUri = null,
-            banners = emptyList(),
-            name = "",
-            selectedCategoryName = "",
-            categories = emptyList(),
-            phone = "",
-            website = "",
-            address = "",
-            scheduleType = "Mở cửa 24/7",
-            customScheduleText = "",
-            openTime = "00:00",
-            closeTime = "23:59",
-            selectedAmenities = emptySet(),
-            capacityValue = 0,
-            description = "",
-            descriptionImages = emptyList(),
-            onBackClick = {},
-            onChangeAvatarClick = {},
-            onManageBannerClick = {},
-            onNameChange = {},
-            onCategorySelect = {},
-            onPhoneChange = {},
-            onWebsiteChange = {},
-            onAddressChange = {},
-            onPickFromMapClick = {},
-            onUseCurrentLocationClick = {},
-            onScheduleSelect = {},
-            onCustomScheduleClick = {},
-            onOpenTimeClick = {},
-            onCloseTimeClick = {},
-            onToggleAmenity = {},
-            onCapacityClick = {},
-            onDescriptionChange = {},
-            onAddDescriptionMediaClick = {},
-            onRemoveDescriptionMedia = {},
             onSaveClick = {}
         )
     }

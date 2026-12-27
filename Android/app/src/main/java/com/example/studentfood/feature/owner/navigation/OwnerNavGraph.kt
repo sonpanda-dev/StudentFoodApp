@@ -6,6 +6,21 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.annotation.RawRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -13,8 +28,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -29,6 +48,8 @@ import androidx.navigation.navigation
 import com.example.studentfood.R
 import com.example.studentfood.core.common.Constants
 import com.example.studentfood.core.location.PlaceTransferHolder
+import com.example.studentfood.core.ui.theme.StudentAmbientBackground
+import com.example.studentfood.core.ui.theme.StudentTheme
 import com.example.studentfood.core.utils.DarkModeAnimationHelper
 import com.example.studentfood.domain.model.common.Notification
 import com.example.studentfood.domain.model.community.Post
@@ -73,6 +94,8 @@ import com.example.studentfood.feature.home.navigation.HomeNavRoute
 import com.example.studentfood.feature.home.notification.NotificationDetailScreen
 import com.example.studentfood.feature.home.notification.NotificationRoute
 import com.example.studentfood.feature.home.notification.NotificationViewModel
+import com.example.studentfood.feature.owner.community.OwnerCommunityReviewsRoute
+import com.example.studentfood.feature.owner.community.OwnerCommunityReviewsViewModel
 import com.example.studentfood.feature.owner.manage.ManagePlaceRoute
 import com.example.studentfood.feature.owner.manage.ManagePlaceViewModel
 import com.example.studentfood.feature.owner.manage.edit.OwnerEditPlaceRoute
@@ -83,6 +106,7 @@ import com.example.studentfood.feature.owner.manage.link_place.claim.OwnerClaimT
 import com.example.studentfood.feature.owner.manage.link_place.claim.PlaceClaimRoute
 import com.example.studentfood.feature.owner.manage.link_place.claim.PlaceClaimViewModel
 import com.example.studentfood.feature.owner.manage.menu.ManageMenuRoute
+import com.example.studentfood.feature.owner.manage.menu.OwnerMenuTabRoute
 import com.example.studentfood.feature.owner.manage.voucher.OwnerCreateVoucherRoute
 import com.example.studentfood.feature.owner.manage.voucher.OwnerCreateVoucherViewModel
 import com.example.studentfood.feature.place.PlaceUiMapper
@@ -143,20 +167,25 @@ fun NavHostController.navigateToOwnerTab(tab: OwnerTab) {
 }
 
 /**
- * NavHost Compose DUY NHẤT cho toàn bộ vai trò Chủ quán (Owner), chia thành 4 nested graph
- * (`Home`, `Manage`, `Community`, `Profile`) + các màn hình dùng chung xuyên tab.
+ * NavHost Compose DUY NHẤT cho toàn bộ vai trò Chủ quán (Owner), chia thành 4 nested graph thuần quản trị
+ * (`Manage`, `Menu`, `Reviews`, `Profile`) + các màn hình dùng chung xuyên tab.
  */
 @Composable
 fun OwnerNavGraph(
     navController: NavHostController,
     activity: FragmentActivity,
+    sharedManageVm: ManagePlaceViewModel,
     locationViewModel: LocationViewModel,
-    placeViewModel: PlaceViewModel,
-    weatherViewModel: WeatherViewModel,
+    @Suppress("UNUSED_PARAMETER") placeViewModel: PlaceViewModel,
+    @Suppress("UNUSED_PARAMETER") weatherViewModel: WeatherViewModel,
     deps: StudentNavDeps,
     callbacks: StudentNavCallbacks,
     latestReviewCommentEvent: ReviewCommentEvent?,
     onReviewCommentEventConsumed: () -> Unit,
+    pendingAddMenuDish: Boolean = false,
+    onPendingAddMenuDishConsumed: () -> Unit = {},
+    onOpenQuickPost: () -> Unit = {},
+    onOpenQuickVideo: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val hiltFactory: ViewModelProvider.Factory = remember(activity) {
@@ -208,38 +237,38 @@ fun OwnerNavGraph(
         startDestination = OwnerTab.Manage.graphRoute,
         modifier = modifier
     ) {
-        // 1. HOME NESTED GRAPH
-        ownerHomeNestedGraph(
-            navController = navController,
-            hiltFactory = hiltFactory,
-            locationViewModel = locationViewModel,
-            placeViewModel = placeViewModel,
-            weatherViewModel = weatherViewModel,
-            callbacks = callbacks,
-            navigateToPlaceDetail = navigateToPlaceDetail,
-            openShareChooser = openShareChooser
-        )
-
-        // 2. MANAGE NESTED GRAPH (Tab mặc định của Chủ quán)
+        // 1. TAB QUÁN TÔI (Tab mặc định của Chủ quán)
         ownerManageNestedGraph(
             navController = navController,
             hiltFactory = hiltFactory,
+            sharedManageVm = sharedManageVm,
             locationViewModel = locationViewModel,
             deps = deps,
             navigateToPlaceDetail = navigateToPlaceDetail
         )
 
-        // 3. COMMUNITY NESTED GRAPH
-        ownerCommunityNestedGraph(
+        // 2. TAB THỰC ĐƠN (Quản lý món ăn 1 chạm)
+        ownerMenuNestedGraph(
+            navController = navController,
+            hiltFactory = hiltFactory,
+            sharedManageVm = sharedManageVm,
+            pendingAddMenuDish = pendingAddMenuDish,
+            onPendingAddMenuDishConsumed = onPendingAddMenuDishConsumed
+        )
+
+        // 3. TAB ĐÁNH GIÁ & TƯƠNG TÁC KHÁCH HÀNG
+        ownerReviewsNestedGraph(
             navController = navController,
             hiltFactory = hiltFactory,
             deps = deps,
             callbacks = callbacks,
             navigateToPlaceDetail = navigateToPlaceDetail,
-            openShareChooser = openShareChooser
+            openShareChooser = openShareChooser,
+            onOpenQuickPost = onOpenQuickPost,
+            onOpenQuickVideo = onOpenQuickVideo
         )
 
-        // 4. PROFILE NESTED GRAPH
+        // 4. TAB TÀI KHOẢN CHỦ QUÁN
         ownerProfileNestedGraph(
             navController = navController,
             activity = activity,
@@ -264,361 +293,39 @@ fun OwnerNavGraph(
 }
 
 // =================================================================================================
-// TAB 1: HOME
+// TAB 2: THỰC ĐƠN (Owner Menu Tab)
 // =================================================================================================
-private fun NavGraphBuilder.ownerHomeNestedGraph(
+private fun NavGraphBuilder.ownerMenuNestedGraph(
     navController: NavHostController,
     hiltFactory: ViewModelProvider.Factory,
-    locationViewModel: LocationViewModel,
-    placeViewModel: PlaceViewModel,
-    weatherViewModel: WeatherViewModel,
-    callbacks: StudentNavCallbacks,
-    navigateToPlaceDetail: (Place?, String, Double, Double, String?) -> Unit,
-    openShareChooser: (Context, String?, String) -> Unit
+    sharedManageVm: ManagePlaceViewModel,
+    pendingAddMenuDish: Boolean,
+    onPendingAddMenuDishConsumed: () -> Unit
 ) {
     navigation(
-        route = OwnerGraph.HOME,
-        startDestination = HomeNavRoute.Feed.route
+        route = OwnerGraph.MENU,
+        startDestination = OwnerNavRoute.OwnerMenuTab.route
     ) {
-        composable(route = HomeNavRoute.Feed.route) { entry ->
-            val homeVm: HomeViewModel = viewModel(viewModelStoreOwner = entry, factory = hiltFactory)
-            HomeRoute(
-                homeViewModel = homeVm,
-                locationViewModel = locationViewModel,
-                placeViewModel = placeViewModel,
-                weatherViewModel = weatherViewModel,
-                onNavigateToLocation = { navController.navigate(HomeNavRoute.Location.route) },
-                onNavigateToSearch = { navController.navigate(HomeNavRoute.Search.route) },
-                onNavigateToFilterExplore = {
-                    navController.navigate(
-                        HomeNavRoute.CategoryDetail.createRoute(categoryName = "Lọc & khám phá quán ăn")
-                    )
-                },
-                onNavigateToNotification = { navController.navigate(HomeNavRoute.Notification.route) },
-                onNavigateToWeatherSuggestion = { weather ->
-                    navController.navigate(
-                        StudentNavRoute.WeatherSuggestion.createRoute(
-                            lat = weather.lat,
-                            lng = weather.lon,
-                            cityName = weather.cityName
-                        )
-                    )
-                },
-                onNavigateToAllCategories = { navController.navigate(HomeNavRoute.AllCategories.createRoute()) },
-                onNavigateToCategoryDetail = { category ->
-                    navController.navigate(
-                        HomeNavRoute.CategoryDetail.createRoute(
-                            categoryId = category.categoryId,
-                            categoryName = category.categoryName
-                        )
-                    )
-                },
-                onNavigateToLeaderboard = { navController.navigate(HomeNavRoute.Leaderboard.route) },
-                onNavigateToPublicUserProfile = { userId ->
-                    navController.navigate(StudentNavRoute.PublicUserProfile.createRoute(userId))
-                },
-                onNavigateToPlaceDetail = { place, lat, lng ->
-                    navigateToPlaceDetail(place, place.placeId.orEmpty(), lat, lng, null)
-                },
-                onNavigateToPlaceDetailById = { placeId ->
-                    navigateToPlaceDetail(null, placeId, 0.0, 0.0, null)
-                },
-                onNavigateToBudgetFiltered = { maxPrice ->
-                    val label = if (maxPrice >= 1000) "Ăn ngon dưới ${maxPrice / 1000}K" else "Lọc theo ngân sách"
-                    navController.navigate(
-                        HomeNavRoute.CategoryDetail.createRoute(
-                            categoryName = label,
-                            maxPrice = maxPrice
-                        )
-                    )
-                },
-                onNavigateToCategoryById = { categoryId ->
-                    navController.navigate(
-                        HomeNavRoute.CategoryDetail.createRoute(
-                            categoryId = categoryId,
-                            categoryName = "Khám phá danh mục"
-                        )
-                    )
-                }
-            )
-        }
-
-        composable(route = HomeNavRoute.Location.route) {
-            LocationRoute(
-                locationViewModel = locationViewModel,
-                onBack = { navController.popBackStack() },
-                onOpenMap = { navController.navigate(HomeNavRoute.Map.route) },
-                onLocationConfirmed = { address, latLng ->
-                    if (latLng != null) locationViewModel.setManualLocation(latLng, address)
-                    navController.popBackStack()
-                }
-            )
-        }
-
-        composable(route = HomeNavRoute.Map.route) {
-            MapRoute(
-                locationViewModel = locationViewModel,
-                weatherViewModel = weatherViewModel,
-                placeViewModel = placeViewModel,
-                onBack = { navController.popBackStack() },
-                onConfirmLocation = { address, latLng ->
-                    if (latLng != null) locationViewModel.setManualLocation(latLng, address)
-                    val popped = navController.popBackStack(HomeNavRoute.Feed.route, inclusive = false)
-                    if (!popped) navController.popBackStack()
-                }
-            )
-        }
-
-        composable(route = HomeNavRoute.Search.route) { entry ->
-            val searchVm: SearchViewModel = viewModel(viewModelStoreOwner = entry, factory = hiltFactory)
-            SearchRoute(
-                viewModel = searchVm,
-                locationViewModel = locationViewModel,
-                onBack = { navController.popBackStack() },
-                onNavigateToSearchResult = { query ->
-                    navController.navigate(
-                        HomeNavRoute.CategoryDetail.createRoute(
-                            categoryId = null,
-                            categoryName = "Tìm kiếm: $query",
-                            searchQuery = query
-                        )
-                    )
-                },
-                onNavigateToCategory = { category ->
-                    navController.navigate(
-                        HomeNavRoute.CategoryDetail.createRoute(
-                            categoryId = category.categoryId,
-                            categoryName = category.categoryName
-                        )
-                    )
-                },
-                onNavigateToPlaceDetail = { place, lat, lng ->
-                    navigateToPlaceDetail(place, place.placeId.orEmpty(), lat, lng, null)
-                }
-            )
-        }
-
-        composable(
-            route = HomeNavRoute.AllCategories.route,
-            arguments = listOf(navArgument(HomeNavRoute.AllCategories.ARG_TAB) {
-                type = NavType.StringType
-                defaultValue = ""
-            })
-        ) { entry ->
-            val allCatVm: AllCategoriesViewModel = viewModel(viewModelStoreOwner = entry, factory = hiltFactory)
-            val tabRaw = entry.arguments?.getString(HomeNavRoute.AllCategories.ARG_TAB)
-            AllCategoriesRoute(
-                viewModel = allCatVm,
-                initialTabIndex = resolveOwnerCategoryTabIndex(tabRaw),
-                onBack = { navController.popBackStack() },
-                onCategoryClick = { category ->
-                    navController.navigate(
-                        HomeNavRoute.CategoryDetail.createRoute(
-                            categoryId = category.categoryId,
-                            categoryName = category.categoryName
-                        )
-                    )
-                }
-            )
-        }
-
-        composable(
-            route = HomeNavRoute.CategoryDetail.route,
-            arguments = listOf(
-                navArgument(HomeNavRoute.CategoryDetail.ARG_CATEGORY_ID) { type = NavType.StringType; defaultValue = "" },
-                navArgument(HomeNavRoute.CategoryDetail.ARG_CATEGORY_NAME) { type = NavType.StringType; defaultValue = "" },
-                navArgument(HomeNavRoute.CategoryDetail.ARG_SEARCH_QUERY) { type = NavType.StringType; defaultValue = "" },
-                navArgument(HomeNavRoute.CategoryDetail.ARG_MAX_PRICE) { type = NavType.IntType; defaultValue = -1 }
-            )
-        ) { entry ->
-            val detailVm: CategoryDetailViewModel = viewModel(viewModelStoreOwner = entry, factory = hiltFactory)
-            val args = entry.arguments
-            val categoryId = args?.getString(HomeNavRoute.CategoryDetail.ARG_CATEGORY_ID)?.let(Uri::decode)?.takeIf { it.isNotBlank() }
-            val categoryName = args?.getString(HomeNavRoute.CategoryDetail.ARG_CATEGORY_NAME)?.let(Uri::decode)?.takeIf { it.isNotBlank() }
-            val searchQuery = args?.getString(HomeNavRoute.CategoryDetail.ARG_SEARCH_QUERY)?.let(Uri::decode)?.takeIf { it.isNotBlank() }
-            val initialMaxPrice = args?.getInt(HomeNavRoute.CategoryDetail.ARG_MAX_PRICE, -1) ?: -1
-
-            LaunchedEffect(initialMaxPrice) {
-                if (initialMaxPrice > 0) {
-                    val f = CategoryFilter().apply { maxPrice = initialMaxPrice.toFloat() }
-                    detailVm.updateFilters(f)
-                }
-            }
-
-            val returnedFilter by entry.savedStateHandle
-                .getStateFlow<CategoryFilter?>(HomeNavRoute.KEY_FILTER_RESULT, null)
-                .collectAsState()
-            LaunchedEffect(returnedFilter) {
-                val filter = returnedFilter ?: return@LaunchedEffect
-                detailVm.updateFilters(filter)
-                entry.savedStateHandle[HomeNavRoute.KEY_FILTER_RESULT] = null
-            }
-
-            CategoryDetailRoute(
-                viewModel = detailVm,
-                locationViewModel = locationViewModel,
-                categoryId = categoryId,
-                categoryName = categoryName,
-                searchQuery = searchQuery,
-                onBack = { navController.popBackStack() },
-                onOpenAdvancedFilter = { currentFilter ->
-                    entry.savedStateHandle[HomeNavRoute.KEY_FILTER_INITIAL] = copyFilter(currentFilter)
-                    navController.navigate(HomeNavRoute.FilterCategory.route)
-                },
-                onPlaceClick = { place, lat, lng ->
-                    navigateToPlaceDetail(place, place.placeId.orEmpty(), lat, lng, null)
-                }
-            )
-        }
-
-        composable(route = HomeNavRoute.FilterCategory.route) {
-            val initialFilter = navController.previousBackStackEntry
-                ?.savedStateHandle
-                ?.get<CategoryFilter>(HomeNavRoute.KEY_FILTER_INITIAL)
-                ?.let(::copyFilter)
-                ?: CategoryFilter()
-            FilterCategoryScreen(
-                initialFilter = initialFilter,
-                onBack = { navController.popBackStack() },
-                onApplyFilter = { updated ->
-                    navController.previousBackStackEntry
-                        ?.savedStateHandle
-                        ?.set(HomeNavRoute.KEY_FILTER_RESULT, updated)
-                    navController.popBackStack()
-                }
-            )
-        }
-
-        composable(route = HomeNavRoute.Leaderboard.route) { entry ->
-            val context = LocalContext.current
-            val leaderboardVm: LeaderboardViewModel = viewModel(viewModelStoreOwner = entry, factory = hiltFactory)
-            LeaderboardRoute(
-                viewModel = leaderboardVm,
-                onBack = { navController.popBackStack() },
-                onReviewComment = { item ->
-                    val review = Review().apply {
-                        setReviewId(item.id)
-                        reviewText = item.reviewContent
-                        authorName = item.getReviewerName()
-                    }
-                    callbacks.onOpenReviewComment(review)
-                },
-                onPostComment = { item ->
-                    val post = Post().apply {
-                        postId = item.id
-                        content = item.contentSnippet
-                        userName = item.authorName
-                    }
-                    callbacks.onOpenPostComment(post)
-                },
-                onShareText = { text -> openShareChooser(context, null, text) },
-                onUserClick = { userId ->
-                    navController.navigate(StudentNavRoute.PublicUserProfile.createRoute(userId))
-                },
-                onPlaceClick = { placeId ->
-                    navigateToPlaceDetail(null, placeId, 0.0, 0.0, null)
-                }
-            )
-        }
-
-        composable(route = HomeNavRoute.Notification.route) { entry ->
-            val notificationVm: NotificationViewModel = viewModel(viewModelStoreOwner = entry, factory = hiltFactory)
-            NotificationRoute(
-                viewModel = notificationVm,
-                onBack = { navController.popBackStack() },
-                onOpenNotification = { noti ->
-                    val refId = noti.getRefId().orEmpty()
-                    when {
-                        noti.getType() == Notification.NotificationType.CHAT && refId.isNotEmpty() -> {
-                            navController.navigate(
-                                CommunityNavRoute.ChatDetail.createRoute(
-                                    refId,
-                                    noti.getTitle().orEmpty().ifBlank { "Trò chuyện" }
-                                )
-                            )
-                        }
-                        noti.getType() == Notification.NotificationType.FRIEND && refId.isNotEmpty() -> {
-                            navController.navigate(StudentNavRoute.PublicUserProfile.createRoute(refId))
-                        }
-                        noti.getType() == Notification.NotificationType.GROUP && refId.isNotEmpty() -> {
-                            navController.navigate(CommunityNavRoute.SquadDetail.createRoute(refId))
-                        }
-                        (noti.getType() == Notification.NotificationType.PLACE ||
-                            "PLACE".equals(noti.getRefType(), ignoreCase = true)) && refId.isNotEmpty() -> {
-                            navigateToPlaceDetail(null, refId, 0.0, 0.0, null)
-                        }
-                        (noti.getType() == Notification.NotificationType.REVIEW ||
-                            "REVIEW".equals(noti.getRefType(), ignoreCase = true)) && refId.isNotEmpty() -> {
-                            navController.navigate(StudentNavRoute.Review.createRoute(reviewId = refId))
-                        }
-                        noti.getType() == Notification.NotificationType.POST ||
-                            "POST".equals(noti.getRefType(), ignoreCase = true) -> {
-                            navController.navigate(StudentNavRoute.PostFeed.createRoute(myPostsOnly = false))
-                        }
-                        else -> {
-                            navController.navigate(
-                                HomeNavRoute.NotificationDetail.createRoute(
-                                    title = noti.getTitle().orEmpty(),
-                                    content = noti.getContent().orEmpty(),
-                                    timeMillis = noti.getSendDate()
-                                )
-                            )
-                        }
-                    }
-                }
-            )
-        }
-
-        composable(
-            route = HomeNavRoute.NotificationDetail.route,
-            arguments = listOf(
-                navArgument(HomeNavRoute.NotificationDetail.ARG_TITLE) { type = NavType.StringType; defaultValue = "" },
-                navArgument(HomeNavRoute.NotificationDetail.ARG_CONTENT) { type = NavType.StringType; defaultValue = "" },
-                navArgument(HomeNavRoute.NotificationDetail.ARG_TIME) { type = NavType.LongType; defaultValue = 0L }
-            )
-        ) { entry ->
-            val args = entry.arguments
-            NotificationDetailScreen(
-                title = args?.getString(HomeNavRoute.NotificationDetail.ARG_TITLE)?.let(Uri::decode).orEmpty(),
-                content = args?.getString(HomeNavRoute.NotificationDetail.ARG_CONTENT)?.let(Uri::decode).orEmpty(),
-                timeMillis = args?.getLong(HomeNavRoute.NotificationDetail.ARG_TIME) ?: 0L,
-                onBack = { navController.popBackStack() }
-            )
-        }
-
-        composable(
-            route = StudentNavRoute.WeatherSuggestion.route,
-            arguments = listOf(
-                navArgument(StudentNavRoute.WeatherSuggestion.ARG_LAT) { type = NavType.StringType; defaultValue = "0.0" },
-                navArgument(StudentNavRoute.WeatherSuggestion.ARG_LNG) { type = NavType.StringType; defaultValue = "0.0" },
-                navArgument(StudentNavRoute.WeatherSuggestion.ARG_CITY_NAME) { type = NavType.StringType; defaultValue = "" }
-            )
-        ) { entry ->
-            val weatherSuggestionVm: WeatherSuggestionViewModel =
-                viewModel(viewModelStoreOwner = entry, factory = hiltFactory)
-            val args = entry.arguments
-            WeatherFoodSuggestionRoute(
-                viewModel = weatherSuggestionVm,
-                locationViewModel = locationViewModel,
-                weatherViewModel = weatherViewModel,
-                initialLat = args?.getString(StudentNavRoute.WeatherSuggestion.ARG_LAT)?.let(Uri::decode)?.toDoubleOrNull() ?: 0.0,
-                initialLng = args?.getString(StudentNavRoute.WeatherSuggestion.ARG_LNG)?.let(Uri::decode)?.toDoubleOrNull() ?: 0.0,
-                initialCityName = args?.getString(StudentNavRoute.WeatherSuggestion.ARG_CITY_NAME)?.let(Uri::decode)?.takeIf { it.isNotBlank() },
-                onBack = { navController.popBackStack() },
-                onPlaceClick = { placeId, distanceLabel ->
-                    navigateToPlaceDetail(null, placeId, 0.0, 0.0, distanceLabel)
-                }
+        composable(route = OwnerNavRoute.OwnerMenuTab.route) { entry ->
+            val detailVm: PlaceDetailViewModel = viewModel(viewModelStoreOwner = entry, factory = hiltFactory)
+            OwnerMenuTabRoute(
+                managePlaceViewModel = sharedManageVm,
+                detailViewModel = detailVm,
+                autoOpenAddSheet = pendingAddMenuDish,
+                onAutoOpenAddConsumed = onPendingAddMenuDishConsumed,
+                onGoToManagePlace = { navController.navigateToOwnerTab(OwnerTab.Manage) }
             )
         }
     }
 }
 
 // =================================================================================================
-// TAB 2: MANAGE PLACE (Chủ quán)
+// TAB 1: QUÁN TÔI (Dashboard Quản lý quán)
 // =================================================================================================
 private fun NavGraphBuilder.ownerManageNestedGraph(
     navController: NavHostController,
     hiltFactory: ViewModelProvider.Factory,
+    sharedManageVm: ManagePlaceViewModel,
     locationViewModel: LocationViewModel,
     deps: StudentNavDeps,
     navigateToPlaceDetail: (Place?, String, Double, Double, String?) -> Unit
@@ -627,31 +334,24 @@ private fun NavGraphBuilder.ownerManageNestedGraph(
         route = OwnerGraph.MANAGE,
         startDestination = OwnerNavRoute.ManagePlace.route
     ) {
-        // 2.1 DASHBOARD QUẢN LÝ QUÁN
-        composable(route = OwnerNavRoute.ManagePlace.route) { entry ->
-            val manageVm: ManagePlaceViewModel = viewModel(viewModelStoreOwner = entry, factory = hiltFactory)
+        // 1.1 DASHBOARD QUẢN LÝ QUÁN
+        composable(route = OwnerNavRoute.ManagePlace.route) {
             ManagePlaceRoute(
-                viewModel = manageVm,
+                viewModel = sharedManageVm,
                 onNavigateToPlaceDetail = { place, pid ->
                     navigateToPlaceDetail(place, pid, 0.0, 0.0, null)
                 },
                 onNavigateToEditPlace = { pid, createMode ->
                     navController.navigate(OwnerNavRoute.EditPlace.createRoute(pid, createMode))
                 },
-                onNavigateToManageMenu = { pid ->
-                    navController.navigate(OwnerNavRoute.ManageMenu.createRoute(pid))
+                onNavigateToManageMenu = {
+                    navController.navigateToOwnerTab(OwnerTab.Menu)
                 },
                 onNavigateToCreateVoucher = { pid ->
                     navController.navigate(OwnerNavRoute.CreateVoucher.createRoute(pid))
                 },
-                onNavigateToReviews = { pid, totalReviews ->
-                    navController.navigate(
-                        StudentNavRoute.Review.createRoute(
-                            placeId = pid,
-                            restaurantId = pid,
-                            totalReviews = totalReviews
-                        )
-                    )
+                onNavigateToReviews = { _, _ ->
+                    navController.navigateToOwnerTab(OwnerTab.Reviews)
                 },
                 onNavigateToOwnerClaims = {
                     navController.navigate(StudentNavRoute.OwnerClaims.route)
@@ -797,20 +497,84 @@ private fun NavGraphBuilder.ownerManageNestedGraph(
 }
 
 // =================================================================================================
-// TAB 3: COMMUNITY
+// TAB 3: ĐÁNH GIÁ & PHẢN HỒI KHÁCH HÀNG (Owner Reviews)
 // =================================================================================================
-private fun NavGraphBuilder.ownerCommunityNestedGraph(
+private fun NavGraphBuilder.ownerReviewsNestedGraph(
     navController: NavHostController,
     hiltFactory: ViewModelProvider.Factory,
     deps: StudentNavDeps,
     callbacks: StudentNavCallbacks,
     navigateToPlaceDetail: (Place?, String, Double, Double, String?) -> Unit,
-    openShareChooser: (Context, String?, String) -> Unit
+    openShareChooser: (Context, String?, String) -> Unit,
+    onOpenQuickPost: () -> Unit,
+    onOpenQuickVideo: () -> Unit
 ) {
     navigation(
-        route = OwnerGraph.COMMUNITY,
-        startDestination = StudentNavRoute.CommunityMain.route
+        route = OwnerGraph.REVIEWS,
+        startDestination = OwnerNavRoute.OwnerReviewsTab.route
     ) {
+        composable(route = OwnerNavRoute.OwnerReviewsTab.route) { entry ->
+            val reviewsVm: OwnerCommunityReviewsViewModel = viewModel(
+                viewModelStoreOwner = entry,
+                factory = hiltFactory
+            )
+            StudentAmbientBackground {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                        shadowElevation = 1.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(
+                                    start = StudentTheme.dimens.spacingL,
+                                    end = 8.dp,
+                                    top = 8.dp,
+                                    bottom = 8.dp
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Đánh giá khách hàng",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            IconButton(
+                                onClick = { navController.navigate(CommunityNavRoute.ChatList.route) }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Chat,
+                                    contentDescription = "Tin nhắn khách hàng",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    OwnerCommunityReviewsRoute(
+                        viewModel = reviewsVm,
+                        onOpenCreatePost = onOpenQuickPost,
+                        onOpenCreateVideo = onOpenQuickVideo,
+                        onOpenPlaceDetail = { pid -> navigateToPlaceDetail(null, pid, 0.0, 0.0, null) },
+                        onOpenUserProfile = { uid ->
+                            navController.navigate(StudentNavRoute.PublicUserProfile.createRoute(uid, 0))
+                        },
+                        onOpenChatWithUser = { uid, name ->
+                            navController.navigate(CommunityNavRoute.ChatDetail.createRoute(uid, name))
+                        },
+                        onOpenImageFull = { url ->
+                            navController.navigate(StudentNavRoute.ImageFull.createRoute(url))
+                        },
+                        onGoToManagePlace = { navController.navigateToOwnerTab(OwnerTab.Manage) }
+                    )
+                }
+            }
+        }
+
         composable(
             route = StudentNavRoute.CommunityMain.route,
             arguments = listOf(
@@ -1245,6 +1009,71 @@ private fun NavGraphBuilder.ownerProfileNestedGraph(
                 onContactSupportClick = { navController.navigate(StudentNavRoute.Feedback.route) }
             )
         }
+
+        composable(route = HomeNavRoute.Notification.route) { entry ->
+            val notificationVm: NotificationViewModel = viewModel(viewModelStoreOwner = entry, factory = hiltFactory)
+            NotificationRoute(
+                viewModel = notificationVm,
+                onBack = { navController.popBackStack() },
+                onOpenNotification = { noti ->
+                    val refId = noti.getRefId().orEmpty()
+                    when {
+                        noti.getType() == Notification.NotificationType.CHAT && refId.isNotEmpty() -> {
+                            navController.navigate(
+                                CommunityNavRoute.ChatDetail.createRoute(
+                                    refId,
+                                    noti.getTitle().orEmpty().ifBlank { "Trò chuyện" }
+                                )
+                            )
+                        }
+                        noti.getType() == Notification.NotificationType.FRIEND && refId.isNotEmpty() -> {
+                            navController.navigate(StudentNavRoute.PublicUserProfile.createRoute(refId))
+                        }
+                        noti.getType() == Notification.NotificationType.GROUP && refId.isNotEmpty() -> {
+                            navController.navigate(CommunityNavRoute.SquadDetail.createRoute(refId))
+                        }
+                        (noti.getType() == Notification.NotificationType.PLACE ||
+                            "PLACE".equals(noti.getRefType(), ignoreCase = true)) && refId.isNotEmpty() -> {
+                            navigateToPlaceDetail(null, refId, 0.0, 0.0, null)
+                        }
+                        (noti.getType() == Notification.NotificationType.REVIEW ||
+                            "REVIEW".equals(noti.getRefType(), ignoreCase = true)) && refId.isNotEmpty() -> {
+                            navController.navigateToOwnerTab(OwnerTab.Reviews)
+                        }
+                        noti.getType() == Notification.NotificationType.POST ||
+                            "POST".equals(noti.getRefType(), ignoreCase = true) -> {
+                            navController.navigate(StudentNavRoute.PostFeed.createRoute(myPostsOnly = false))
+                        }
+                        else -> {
+                            navController.navigate(
+                                HomeNavRoute.NotificationDetail.createRoute(
+                                    title = noti.getTitle().orEmpty(),
+                                    content = noti.getContent().orEmpty(),
+                                    timeMillis = noti.getSendDate()
+                                )
+                            )
+                        }
+                    }
+                }
+            )
+        }
+
+        composable(
+            route = HomeNavRoute.NotificationDetail.route,
+            arguments = listOf(
+                navArgument(HomeNavRoute.NotificationDetail.ARG_TITLE) { type = NavType.StringType; defaultValue = "" },
+                navArgument(HomeNavRoute.NotificationDetail.ARG_CONTENT) { type = NavType.StringType; defaultValue = "" },
+                navArgument(HomeNavRoute.NotificationDetail.ARG_TIME) { type = NavType.LongType; defaultValue = 0L }
+            )
+        ) { entry ->
+            val args = entry.arguments
+            NotificationDetailScreen(
+                title = args?.getString(HomeNavRoute.NotificationDetail.ARG_TITLE)?.let(Uri::decode).orEmpty(),
+                content = args?.getString(HomeNavRoute.NotificationDetail.ARG_CONTENT)?.let(Uri::decode).orEmpty(),
+                timeMillis = args?.getLong(HomeNavRoute.NotificationDetail.ARG_TIME) ?: 0L,
+                onBack = { navController.popBackStack() }
+            )
+        }
     }
 }
 
@@ -1455,16 +1284,6 @@ private fun resolveOwnerUserId(userRepository: UserRepository): String {
     val uid = userRepository.getCurrentUserId()
     if (!uid.isNullOrBlank()) return uid
     return userRepository.getCurrentUser()?.userId.orEmpty()
-}
-
-private fun resolveOwnerCategoryTabIndex(raw: String?): Int {
-    return when (raw?.trim()?.lowercase(Locale.getDefault())) {
-        "restaurant", "nha_hang" -> 1
-        "drink", "cafe", "quan_nuoc" -> 2
-        "fastfood", "fast_food", "do_an_nhanh" -> 3
-        "market", "cho", "sieu_thi" -> 4
-        else -> 0
-    }
 }
 
 private fun readOwnerRawUtf8(context: Context, @RawRes resId: Int): String {

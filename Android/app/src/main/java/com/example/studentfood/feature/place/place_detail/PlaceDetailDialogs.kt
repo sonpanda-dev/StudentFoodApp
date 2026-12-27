@@ -1,12 +1,17 @@
 package com.example.studentfood.feature.place.place_detail
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,11 +25,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,9 +44,11 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -62,13 +71,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -79,6 +91,7 @@ import com.example.studentfood.core.media.image.ExifLocationExtractor
 import com.example.studentfood.domain.model.place.Place
 import com.example.studentfood.domain.model.place.PlaceContribution
 import com.example.studentfood.domain.model.place.PlaceHighlight
+import com.example.studentfood.feature.community.video.ReelMediaPlayerSurface
 import com.example.studentfood.core.ui.theme.StudentBottomSheet
 import com.example.studentfood.core.ui.theme.StudentOutlinedSmallButton
 import com.example.studentfood.core.ui.theme.StudentPrimaryButton
@@ -380,7 +393,346 @@ fun PlaceDescriptionSheet(
     }
 }
 
-// ==================== 3. HIGHLIGHT DETAIL SHEET ====================
+// ==================== 3. HIGHLIGHT REEL VIEWER (COMMUNITY VIDEO STYLE) ====================
+
+internal fun isHighlightVideoUrl(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    val lower = url.lowercase(Locale.ROOT)
+    if (lower.contains("/video/upload/")) return true
+    val clean = lower.substringBefore('?')
+    return clean.endsWith(".mp4") ||
+        clean.endsWith(".webm") ||
+        clean.endsWith(".mov") ||
+        clean.endsWith(".m4v") ||
+        clean.endsWith(".ogg")
+}
+
+internal fun resolveHighlightThumbnailUrl(url: String?): String? {
+    if (url.isNullOrBlank()) return null
+    val trimmed = url.trim()
+    if (!isHighlightVideoUrl(trimmed)) return trimmed
+    // Cloudinary video URL -> instant JPEG thumbnail frame (so_0 = first frame)
+    if (trimmed.contains("res.cloudinary.com") && trimmed.contains("/video/upload/")) {
+        val base = trimmed.substringBefore('?')
+        val withTransform = base.replace("/video/upload/", "/video/upload/so_0,w_480,c_fill/")
+        val dotIdx = withTransform.lastIndexOf('.')
+        return if (dotIdx > withTransform.lastIndexOf('/')) {
+            withTransform.substring(0, dotIdx) + ".jpg"
+        } else {
+            "$withTransform.jpg"
+        }
+    }
+    return null
+}
+
+@Composable
+fun HighlightReelViewerDialog(
+    highlights: List<PlaceHighlight>,
+    initialIndex: Int,
+    placeName: String,
+    placeAvatarUrl: String? = null,
+    isOwner: Boolean,
+    onEdit: (PlaceHighlight) -> Unit,
+    onDelete: (PlaceHighlight) -> Unit,
+    onDismiss: () -> Unit
+) {
+    if (highlights.isEmpty()) {
+        onDismiss()
+        return
+    }
+    val safeInitial = initialIndex.coerceIn(0, highlights.lastIndex)
+    val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { highlights.size })
+    var deleteTarget by remember { mutableStateOf<PlaceHighlight?>(null) }
+
+    BackHandler(onBack = onDismiss)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+        contentAlignment = Alignment.Center
+    ) {
+            VerticalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                val item = highlights[page]
+                val isCurrentPage = pagerState.currentPage == page
+                val mediaUrl = item.coverImageUrl?.trim().orEmpty()
+                val isVideo = isHighlightVideoUrl(mediaUrl)
+
+                var isUserPaused by remember(item.id, isCurrentPage) { mutableStateOf(false) }
+                var isBuffering by remember(item.id) { mutableStateOf(isVideo) }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black)
+                        .pointerInput(item.id, isVideo) {
+                            detectTapGestures(
+                                onTap = {
+                                    if (isVideo) isUserPaused = !isUserPaused
+                                }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isVideo && mediaUrl.isNotBlank()) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ReelMediaPlayerSurface(
+                                videoUrl = mediaUrl,
+                                shouldPlay = isCurrentPage && !isUserPaused,
+                                onBufferingChange = { isBuffering = it }
+                            )
+                        }
+                    } else if (mediaUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = mediaUrl,
+                            contentDescription = item.title,
+                            placeholder = painterResource(R.drawable.ic_placeholder),
+                            error = painterResource(R.drawable.ic_placeholder),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .align(Alignment.Center)
+                        )
+                    }
+
+                    // Bottom gradient scrim for caption legibility
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(280.dp)
+                            .align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
+                                )
+                            )
+                    )
+
+                    // Top subtle scrim
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(100.dp)
+                            .align(Alignment.TopCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)
+                                )
+                            )
+                    )
+
+                    if (isVideo && isBuffering) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(38.dp)
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = isVideo && isUserPaused && !isBuffering,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.align(Alignment.Center)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.55f),
+                            modifier = Modifier.size(68.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = "Phát tiếp",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Bottom TikTok/Community caption overlay (avatar + tên nhà hàng + tiêu đề + nội dung)
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 24.dp, top = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (placeName.isNotBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.9f)),
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    if (!placeAvatarUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = placeAvatarUrl,
+                                            contentDescription = placeName,
+                                            placeholder = painterResource(R.drawable.ic_place),
+                                            error = painterResource(R.drawable.ic_place),
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_place),
+                                                contentDescription = placeName,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = placeName,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (!item.title.isNullOrBlank()) {
+                            Text(
+                                text = item.title.orEmpty(),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (!item.content.isNullOrBlank()) {
+                            Text(
+                                text = item.content.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White.copy(alpha = 0.92f),
+                                maxLines = 5,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Top overlay toolbar (Close + Counter + Owner Edit/Delete)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.52f)
+                ) {
+                    Text(
+                        text = "Tin nổi bật  ${pagerState.currentPage + 1}/${highlights.size}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (isOwner) {
+                        val currentItem = highlights.getOrNull(pagerState.currentPage)
+                        if (currentItem != null) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.55f),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                IconButton(onClick = {
+                                    onDismiss()
+                                    onEdit(currentItem)
+                                }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "Chỉnh sửa",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.55f),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                IconButton(onClick = { deleteTarget = currentItem }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = "Xóa",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.55f),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Đóng",
+                                tint = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Xóa tin nổi bật") },
+            text = { Text("Bạn có chắc muốn xóa tin nổi bật \"${target.title.orEmpty()}\" không?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteTarget = null
+                        onDelete(target)
+                        onDismiss()
+                    }
+                ) {
+                    Text("Xóa", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text("Hủy")
+                }
+            }
+        )
+    }
+}
+
+// ==================== 3b. HIGHLIGHT DETAIL SHEET (LEGACY) ====================
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -562,7 +914,15 @@ fun HighlightEditSheet(
                 maxLines = 5
             )
 
-            // Media section
+            // Media section (ảnh hoặc video 9:16 giống Web Owner)
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val isPickedVideo = remember(pickedCoverUri, existingCoverUrl) {
+                if (pickedCoverUri != null) {
+                    context.contentResolver.getType(pickedCoverUri!!)?.startsWith("video/") == true
+                } else {
+                    isHighlightVideoUrl(existingCoverUrl)
+                }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(dimens.spacingS)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -570,15 +930,19 @@ fun HighlightEditSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = if (previewModel != null) "Đã chọn 1 ảnh bìa" else "Ảnh bìa (không bắt buộc)",
+                        text = when {
+                            previewModel != null && isPickedVideo -> "Đã chọn 1 video ngắn"
+                            previewModel != null -> "Đã chọn 1 ảnh bìa"
+                            else -> "Ảnh / Video dọc (không bắt buộc)"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     StudentOutlinedSmallButton(
-                        text = if (previewModel != null) "Đổi ảnh" else "Chọn ảnh",
+                        text = if (previewModel != null) "Đổi media" else "Chọn ảnh / video",
                         onClick = {
                             photoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                             )
                         }
                     )
@@ -587,16 +951,40 @@ fun HighlightEditSheet(
                 if (previewModel != null) {
                     Box(
                         modifier = Modifier
-                            .size(110.dp)
+                            .size(width = 96.dp, height = 148.dp)
                             .clip(RoundedCornerShape(dimens.radiusM))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                     ) {
+                        val thumbModel: Any? = if (pickedCoverUri == null && isPickedVideo) {
+                            existingCoverUrl
+                                ?.replace("/video/upload/", "/video/upload/so_0,f_jpg,w_400/")
+                                ?.replace(Regex("\\.(mp4|mov|webm|m4v)(\\?.*)?$", RegexOption.IGNORE_CASE), ".jpg$2")
+                                ?: existingCoverUrl
+                        } else {
+                            previewModel
+                        }
                         AsyncImage(
-                            model = previewModel,
-                            contentDescription = "Ảnh bìa tin nổi bật",
+                            model = thumbModel,
+                            contentDescription = "Media tin nổi bật",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
+                        if (isPickedVideo) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color.Black.copy(alpha = 0.65f),
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(6.dp)
+                            ) {
+                                Text(
+                                    text = "VIDEO",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = {
                                 pickedCoverUri = null

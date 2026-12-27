@@ -75,6 +75,47 @@ class ManagePlaceViewModel @Inject constructor(
 
         val userId = currentUser.userId
 
+        // 1. Kiểm tra trước xem có yêu cầu xóa quán đang chờ duyệt không
+        try {
+            val latestClaim = ownerRemoteDataSource.getMyLatestClaim().await()
+            val claimStatus = latestClaim["status"]?.toString()
+            if ("DELETE_PENDING".equals(claimStatus, ignoreCase = true)) {
+                return ManagePlaceState.deletePending()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Không có claim hoặc lỗi mạng -> tiếp tục kiểm tra quán trực tiếp
+        }
+
+        // 2. Ưu tiên gọi thẳng GET /api/v1/owner/place (nguồn chuẩn giống Web Owner)
+        try {
+            val ownerPlaceMap = ownerRemoteDataSource.getOwnerPlace().await()
+            val remotePlaceId = ownerPlaceMap["placeId"]?.toString()
+            if (isValidId(remotePlaceId)) {
+                syncOwner(userId, remotePlaceId!!)
+                return buildPlaceState(remotePlaceId)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Chưa có quán trên /owner/place -> fallback sang /owner/profile & local
+        }
+
+        // 3. Fallback: kiểm tra GET /api/v1/owner/profile
+        try {
+            val remoteProfile = ownerRemoteDataSource.getOwnerProfile().await()
+            val profilePlaceId = remoteProfile["placeId"]?.toString()
+            if (isValidId(profilePlaceId)) {
+                syncOwner(userId, profilePlaceId!!)
+                return buildPlaceState(profilePlaceId)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+
+        // 4. Fallback cuối: dữ liệu owner local / trạng thái hồ sơ claim
         return try {
             val ownerProfile = userRepository.getOwner(userId).await()
             val placeId = ownerProfile?.getPlaceId()
@@ -284,9 +325,11 @@ class ManagePlaceViewModel @Inject constructor(
 
     fun updatePlaceActive(placeId: String?, active: Boolean) {
         if (!isValidId(placeId)) return
+        val nextLiveStatus = if (active) "SELLING_NOW" else "CLOSED_TODAY"
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
+                    ownerRemoteDataSource.updateOwnerPlace(mapOf("liveStatus" to nextLiveStatus)).await()
                     placeRepository.updateActive(placeId, active).await()
                 }
                 _toastMessage.value = if (active) "Đã mở cửa đón khách!" else "Đã tạm đóng cửa hôm nay!"
@@ -295,6 +338,29 @@ class ManagePlaceViewModel @Inject constructor(
                 throw e
             } catch (throwable: Exception) {
                 _toastMessage.value = "Lỗi: ${throwable.message.orEmpty()}"
+            }
+        }
+    }
+
+    fun updateLiveStatus(placeId: String?, liveStatus: String) {
+        if (!isValidId(placeId)) return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    ownerRemoteDataSource.updateOwnerPlace(mapOf("liveStatus" to liveStatus)).await()
+                    placeRepository.updateActive(placeId, liveStatus == "SELLING_NOW").await()
+                }
+                _toastMessage.value = when (liveStatus) {
+                    "SELLING_NOW" -> "Đã chuyển trạng thái: Đang mở bán"
+                    "SOLD_OUT" -> "Đã chuyển trạng thái: Hết hàng hôm nay"
+                    "CLOSED_TODAY" -> "Đã chuyển trạng thái: Hôm nay nghỉ"
+                    else -> "Đã cập nhật trạng thái quán"
+                }
+                loadData()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (throwable: Exception) {
+                _toastMessage.value = "Lỗi cập nhật trạng thái: ${throwable.message.orEmpty()}"
             }
         }
     }

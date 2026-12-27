@@ -374,29 +374,40 @@ private fun buildProfileMenuGroups(
         )
     )
 
-    groups.add(
-        ProfileMenuGroupUi(
-            title = "Cộng đồng",
-            items = listOf(
-                ProfileMenuItemUi(ProfileMenuIds.MY_POSTS, R.drawable.ic_community, "Bài viết của tôi"),
-                ProfileMenuItemUi(ProfileMenuIds.SAVED_POSTS, R.drawable.ic_favorite, "Bài viết đã lưu"),
-                ProfileMenuItemUi(ProfileMenuIds.SAVED_VIDEOS, R.drawable.ic_video_threads, "Video đã lưu"),
-                ProfileMenuItemUi(ProfileMenuIds.JOINED_GROUPS, R.drawable.ic_group, "Nhóm đã tham gia")
+    if (user.role == User.Role.OWNER) {
+        groups.add(
+            ProfileMenuGroupUi(
+                title = "Nội dung của quán",
+                items = listOf(
+                    ProfileMenuItemUi(ProfileMenuIds.MY_POSTS, R.drawable.ic_community, "Bài viết quảng bá của quán")
+                )
             )
         )
-    )
+    } else {
+        groups.add(
+            ProfileMenuGroupUi(
+                title = "Cộng đồng",
+                items = listOf(
+                    ProfileMenuItemUi(ProfileMenuIds.MY_POSTS, R.drawable.ic_community, "Bài viết của tôi"),
+                    ProfileMenuItemUi(ProfileMenuIds.SAVED_POSTS, R.drawable.ic_favorite, "Bài viết đã lưu"),
+                    ProfileMenuItemUi(ProfileMenuIds.SAVED_VIDEOS, R.drawable.ic_video_threads, "Video đã lưu"),
+                    ProfileMenuItemUi(ProfileMenuIds.JOINED_GROUPS, R.drawable.ic_group, "Nhóm đã tham gia")
+                )
+            )
+        )
 
-    groups.add(
-        ProfileMenuGroupUi(
-            title = "Hoạt động",
-            items = listOf(
-                ProfileMenuItemUi(ProfileMenuIds.MY_REVIEW, R.drawable.ic_my_review, "Bài đánh giá của tôi"),
-                ProfileMenuItemUi(ProfileMenuIds.FAVORITES, R.drawable.ic_favorite, "Quán yêu thích"),
-                ProfileMenuItemUi(ProfileMenuIds.ACTIVITY_HISTORY, R.drawable.ic_time, "Lịch sử hoạt động"),
-                ProfileMenuItemUi(ProfileMenuIds.PROMOTION, R.drawable.ic_offer, "Khuyến mãi")
+        groups.add(
+            ProfileMenuGroupUi(
+                title = "Hoạt động",
+                items = listOf(
+                    ProfileMenuItemUi(ProfileMenuIds.MY_REVIEW, R.drawable.ic_my_review, "Bài đánh giá của tôi"),
+                    ProfileMenuItemUi(ProfileMenuIds.FAVORITES, R.drawable.ic_favorite, "Quán yêu thích"),
+                    ProfileMenuItemUi(ProfileMenuIds.ACTIVITY_HISTORY, R.drawable.ic_time, "Lịch sử hoạt động"),
+                    ProfileMenuItemUi(ProfileMenuIds.PROMOTION, R.drawable.ic_offer, "Khuyến mãi")
+                )
             )
         )
-    )
+    }
 
     groups.add(
         ProfileMenuGroupUi(

@@ -26,8 +26,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -41,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,29 +62,40 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.asFlow
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.studentfood.R
+import com.example.studentfood.core.ui.theme.StudentAmbientBackground
+import com.example.studentfood.core.ui.theme.StudentBottomSheet
+import com.example.studentfood.core.ui.theme.StudentTheme
 import com.example.studentfood.domain.model.community.Post
 import com.example.studentfood.domain.model.place.Review
+import com.example.studentfood.feature.community.feed.create.CreatePostSheet
+import com.example.studentfood.feature.community.feed.create.CreatePostViewModel
+import com.example.studentfood.feature.community.video.create.CreateVideoSheet
+import com.example.studentfood.feature.community.video.create.CreateVideoViewModel
 import com.example.studentfood.feature.home.header.location.LocationViewModel
+import com.example.studentfood.feature.home.weather.WeatherViewModel
+import com.example.studentfood.feature.owner.manage.ManagePlaceViewModel
+import com.example.studentfood.feature.owner.manage.ManagePlaceViewModel.ManagePlaceState
 import com.example.studentfood.feature.place.PlaceViewModel
+import com.example.studentfood.feature.place.place_detail.HighlightEditSheet
+import com.example.studentfood.feature.place.place_detail.highlight.PlaceHighlightViewModel
 import com.example.studentfood.feature.place.place_detail.review.ReviewCommentEvent
 import com.example.studentfood.feature.student.navigation.StudentNavCallbacks
 import com.example.studentfood.feature.student.navigation.StudentNavDeps
 import com.example.studentfood.feature.student.navigation.StudentNavRoute
-import com.example.studentfood.feature.home.weather.WeatherViewModel
-import com.example.studentfood.core.ui.theme.StudentAmbientBackground
-import com.example.studentfood.core.ui.theme.StudentTheme
 
 private const val OWNER_BACK_PRESS_INTERVAL_MS = 2000L
 
 /**
- * Shell Compose chính cho vai trò Chủ quán (Owner):
- * - 1 [OwnerNavGraph] (`NavHost`) duy nhất với 4 nested graph (`Home`, `Manage`, `Community`, `Profile`).
- * - Thanh điều hướng dưới cùng (điện thoại) hoặc NavigationRail (tablet >= 600.dp) kèm nút Trợ lý AI ở giữa.
+ * Shell Compose thuần quản trị cho vai trò Chủ quán (Owner):
+ * - 1 [OwnerNavGraph] (`NavHost`) duy nhất với 4 nested graph (`Manage`, `Menu`, `Reviews`, `Profile`).
+ * - Thanh điều hướng dưới cùng (điện thoại) hoặc NavigationRail (tablet >= 600.dp) kèm nút Đăng nhanh ở giữa.
  */
 @Composable
 fun OwnerAppScaffold(
@@ -93,7 +107,7 @@ fun OwnerAppScaffold(
     unreadNotificationCount: Int,
     latestReviewCommentEvent: ReviewCommentEvent?,
     onReviewCommentEventConsumed: () -> Unit,
-    onOpenAiAssistant: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onOpenAiAssistant: () -> Unit,
     onOpenPostComment: (Post) -> Unit,
     onOpenReviewComment: (Review) -> Unit,
     onOpenVideoPlayer: (String) -> Unit,
@@ -106,9 +120,56 @@ fun OwnerAppScaffold(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val currentRoute = currentDestination?.route
+    val hiltFactory = remember(activity) { activity.defaultViewModelProviderFactory }
+
+    // ViewModel dùng chung giữa Tab Quán tôi, Tab Thực đơn và nút Đăng nhanh
+    val sharedManageVm: ManagePlaceViewModel = viewModel(
+        viewModelStoreOwner = activity,
+        factory = hiltFactory
+    )
+    val manageStateRes by remember(sharedManageVm) { sharedManageVm.uiState.asFlow() }
+        .collectAsState(initial = sharedManageVm.uiState.value)
+    val ownedPlaceId = remember(manageStateRes) {
+        val data = manageStateRes?.data
+        if (data?.type == ManagePlaceState.Type.PLACE) data.place?.placeId?.takeIf { it.isNotBlank() } else null
+    }
+
+    // Highlight ViewModel cho thao tác Đăng nhanh Tin nổi bật / Video 9:16
+    val quickHighlightVm: PlaceHighlightViewModel = viewModel(
+        key = "owner_quick_highlight",
+        viewModelStoreOwner = activity,
+        factory = hiltFactory
+    )
+    val isSavingHighlight by remember(quickHighlightVm) { quickHighlightVm.getIsSaving().asFlow() }
+        .collectAsState(initial = false)
+    val highlightSuccess by remember(quickHighlightVm) { quickHighlightVm.getSuccessMessage().asFlow() }
+        .collectAsState(initial = null)
+    val highlightError by remember(quickHighlightVm) { quickHighlightVm.getErrorMessage().asFlow() }
+        .collectAsState(initial = null)
+
+    var showQuickActionSheet by remember { mutableStateOf(false) }
+    var showQuickHighlightSheet by remember { mutableStateOf(false) }
+    var showQuickPostSheet by remember { mutableStateOf(false) }
+    var showQuickVideoSheet by remember { mutableStateOf(false) }
+    var pendingAddMenuDish by remember { mutableStateOf(false) }
 
     var communityShowBottomNav by remember { mutableStateOf(true) }
     var lastBackPressedAt by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(highlightSuccess) {
+        if (!highlightSuccess.isNullOrBlank()) {
+            Toast.makeText(context, highlightSuccess, Toast.LENGTH_SHORT).show()
+            showQuickHighlightSheet = false
+            quickHighlightVm.clearMessages()
+        }
+    }
+
+    LaunchedEffect(highlightError) {
+        if (!highlightError.isNullOrBlank()) {
+            Toast.makeText(context, highlightError, Toast.LENGTH_SHORT).show()
+            quickHighlightVm.clearMessages()
+        }
+    }
 
     val isTopLevel = OwnerNavRoute.isTopLevelRoute(currentRoute)
     val isCommunityMain = StudentNavRoute.isCommunityMainRoute(currentRoute)
@@ -120,7 +181,7 @@ fun OwnerAppScaffold(
         }
     }
 
-    // Nhấn Back 2 lần để thoát tại màn hình gốc ManagePlace
+    // Nhấn Back 2 lần để thoát tại màn hình gốc Quán tôi (ManagePlace)
     val isAtRootManage = currentRoute == OwnerNavRoute.ManagePlace.route
     BackHandler(enabled = isAtRootManage) {
         val now = System.currentTimeMillis()
@@ -179,7 +240,7 @@ fun OwnerAppScaffold(
                             currentDestination = currentDestination,
                             unreadNotificationCount = unreadNotificationCount,
                             onSelectTab = onSelectTab,
-                            onOpenAiAssistant = onOpenAiAssistant
+                            onOpenQuickPost = { showQuickActionSheet = true }
                         )
                     }
                 }
@@ -192,6 +253,7 @@ fun OwnerAppScaffold(
                     OwnerNavGraph(
                         navController = navController,
                         activity = activity,
+                        sharedManageVm = sharedManageVm,
                         locationViewModel = locationViewModel,
                         placeViewModel = placeViewModel,
                         weatherViewModel = weatherViewModel,
@@ -199,6 +261,10 @@ fun OwnerAppScaffold(
                         callbacks = navCallbacks,
                         latestReviewCommentEvent = latestReviewCommentEvent,
                         onReviewCommentEventConsumed = onReviewCommentEventConsumed,
+                        pendingAddMenuDish = pendingAddMenuDish,
+                        onPendingAddMenuDishConsumed = { pendingAddMenuDish = false },
+                        onOpenQuickPost = { showQuickPostSheet = true },
+                        onOpenQuickVideo = { showQuickVideoSheet = true },
                         modifier = Modifier.fillMaxSize()
                     )
 
@@ -213,11 +279,217 @@ fun OwnerAppScaffold(
                                 currentDestination = currentDestination,
                                 unreadNotificationCount = unreadNotificationCount,
                                 onSelectTab = onSelectTab,
-                                onOpenAiAssistant = onOpenAiAssistant
+                                onOpenQuickPost = { showQuickActionSheet = true }
                             )
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // BottomSheet Đăng nhanh khi bấm nút tròn (+) ở giữa thanh điều hướng
+    if (showQuickActionSheet) {
+        OwnerQuickActionSheet(
+            onDismiss = { showQuickActionSheet = false },
+            onAddHighlightClick = {
+                showQuickActionSheet = false
+                val pid = ownedPlaceId
+                if (pid.isNullOrBlank()) {
+                    Toast.makeText(context, "Vui lòng liên kết quán ăn trước khi đăng tin nổi bật", Toast.LENGTH_SHORT).show()
+                    onSelectTab(OwnerTab.Manage)
+                } else {
+                    quickHighlightVm.load(pid)
+                    showQuickHighlightSheet = true
+                }
+            },
+            onAddMenuDishClick = {
+                showQuickActionSheet = false
+                if (ownedPlaceId.isNullOrBlank()) {
+                    Toast.makeText(context, "Vui lòng liên kết quán ăn trước khi thêm món", Toast.LENGTH_SHORT).show()
+                    onSelectTab(OwnerTab.Manage)
+                } else {
+                    pendingAddMenuDish = true
+                    onSelectTab(OwnerTab.Menu)
+                }
+            },
+            onCreatePostClick = {
+                showQuickActionSheet = false
+                showQuickPostSheet = true
+            },
+            onCreateVideoClick = {
+                showQuickActionSheet = false
+                showQuickVideoSheet = true
+            }
+        )
+    }
+
+    // Sheet đăng nhanh Tin nổi bật (Ảnh / Video 9:16)
+    if (showQuickHighlightSheet) {
+        HighlightEditSheet(
+            initialHighlight = null,
+            isSaving = isSavingHighlight == true,
+            onSave = { highlight, mediaUri ->
+                quickHighlightVm.save(highlight, mediaUri)
+            },
+            onDismiss = {
+                if (isSavingHighlight != true) showQuickHighlightSheet = false
+            }
+        )
+    }
+
+    // Sheet đăng nhanh bài viết quảng bá
+    if (showQuickPostSheet) {
+        val createPostVm: CreatePostViewModel = viewModel(
+            key = "owner_quick_create_post",
+            viewModelStoreOwner = activity,
+            factory = hiltFactory
+        )
+        CreatePostSheet(
+            viewModel = createPostVm,
+            targetUniversityId = null,
+            targetUniversityName = null,
+            targetUniversityShortName = null,
+            postToEdit = null,
+            onDismiss = { showQuickPostSheet = false },
+            onPostCreated = {
+                Toast.makeText(context, "Đã đăng bài viết quảng bá quán!", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    // Sheet đăng nhanh video ngắn quảng bá
+    if (showQuickVideoSheet) {
+        val createVideoVm: CreateVideoViewModel = viewModel(
+            key = "owner_quick_create_video",
+            viewModelStoreOwner = activity,
+            factory = hiltFactory
+        )
+        CreateVideoSheet(
+            viewModel = createVideoVm,
+            onDismiss = { showQuickVideoSheet = false },
+            onVideoCreated = {
+                Toast.makeText(context, "Đã đăng video quảng bá quán!", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OwnerQuickActionSheet(
+    onDismiss: () -> Unit,
+    onAddHighlightClick: () -> Unit,
+    onAddMenuDishClick: () -> Unit,
+    onCreatePostClick: () -> Unit,
+    onCreateVideoClick: () -> Unit
+) {
+    val dimens = StudentTheme.dimens
+    StudentBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = dimens.spacingM),
+            verticalArrangement = Arrangement.spacedBy(dimens.spacingS)
+        ) {
+            Text(
+                text = "Đăng nhanh cho quán",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Cập nhật nhanh nội dung thu hút sinh viên quanh quán của bạn",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(dimens.spacing2xs))
+
+            OwnerQuickActionRow(
+                iconRes = R.drawable.ic_camera,
+                iconBg = MaterialTheme.colorScheme.primaryContainer,
+                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                title = "Đăng Tin nổi bật (Ảnh / Video 9:16)",
+                subtitle = "Hiển thị trực tiếp trên trang chi tiết quán ăn",
+                onClick = onAddHighlightClick
+            )
+            OwnerQuickActionRow(
+                iconRes = R.drawable.ic_menu,
+                iconBg = MaterialTheme.colorScheme.secondaryContainer,
+                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                title = "Thêm món ăn mới vào thực đơn",
+                subtitle = "Cập nhật giá món, danh mục & trạng thái bán",
+                onClick = onAddMenuDishClick
+            )
+            OwnerQuickActionRow(
+                iconRes = R.drawable.ic_edit,
+                iconBg = MaterialTheme.colorScheme.tertiaryContainer,
+                iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                title = "Đăng bài quảng bá lên Cộng đồng",
+                subtitle = "Giới thiệu món mới, không gian quán tới sinh viên",
+                onClick = onCreatePostClick
+            )
+            OwnerQuickActionRow(
+                iconRes = R.drawable.ic_video_threads,
+                iconBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                iconTint = MaterialTheme.colorScheme.primary,
+                title = "Đăng video ngắn lên Cộng đồng",
+                subtitle = "Quay video món ngon hấp dẫn thu hút lượt ghé quán",
+                onClick = onCreateVideoClick
+            )
+        }
+    }
+}
+
+@Composable
+private fun OwnerQuickActionRow(
+    iconRes: Int,
+    iconBg: Color,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val dimens = StudentTheme.dimens
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(dimens.radiusM),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = dimens.spacingM, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(dimens.spacingM)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = iconBg,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -228,7 +500,7 @@ private fun OwnerBottomNavigationBar(
     currentDestination: NavDestination?,
     unreadNotificationCount: Int,
     onSelectTab: (OwnerTab) -> Unit,
-    onOpenAiAssistant: () -> Unit
+    onOpenQuickPost: () -> Unit
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -252,18 +524,18 @@ private fun OwnerBottomNavigationBar(
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 2 tab bên trái: Trang chủ & Quản lý
-                listOf(OwnerTab.Home, OwnerTab.Manage).forEach { tab ->
+                // 2 tab bên trái: Quán tôi & Thực đơn
+                listOf(OwnerTab.Manage, OwnerTab.Menu).forEach { tab ->
                     OwnerBottomTabItem(
                         tab = tab,
                         selected = currentDestination.isInOwnerGraph(tab.graphRoute),
-                        unreadCount = if (tab == OwnerTab.Home) unreadNotificationCount else 0,
+                        unreadCount = 0,
                         onClick = { onSelectTab(tab) },
                         modifier = Modifier.weight(1f)
                     )
                 }
 
-                // Nút giữa: Trợ lý AI
+                // Nút giữa: Đăng nhanh (giữ nguyên kích thước & style tròn chuẩn app)
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -271,7 +543,7 @@ private fun OwnerBottomNavigationBar(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            onClick = onOpenAiAssistant
+                            onClick = onOpenQuickPost
                         ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
@@ -284,8 +556,8 @@ private fun OwnerBottomNavigationBar(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                painter = painterResource(R.drawable.ic_gemini),
-                                contentDescription = "Trợ lý AI",
+                                painter = painterResource(R.drawable.ic_add),
+                                contentDescription = stringResource(R.string.action_owner_quick_post),
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -293,7 +565,7 @@ private fun OwnerBottomNavigationBar(
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Trợ lý AI",
+                        text = stringResource(R.string.action_owner_quick_post),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 10.sp,
                             lineHeight = 11.sp,
@@ -305,12 +577,12 @@ private fun OwnerBottomNavigationBar(
                     )
                 }
 
-                // 2 tab bên phải: Cộng đồng & Cá nhân
-                listOf(OwnerTab.Community, OwnerTab.Profile).forEach { tab ->
+                // 2 tab bên phải: Đánh giá & Hồ sơ
+                listOf(OwnerTab.Reviews, OwnerTab.Profile).forEach { tab ->
                     OwnerBottomTabItem(
                         tab = tab,
                         selected = currentDestination.isInOwnerGraph(tab.graphRoute),
-                        unreadCount = 0,
+                        unreadCount = if (tab == OwnerTab.Profile) unreadNotificationCount else 0,
                         onClick = { onSelectTab(tab) },
                         modifier = Modifier.weight(1f)
                     )
@@ -385,13 +657,13 @@ private fun OwnerNavigationRail(
     currentDestination: NavDestination?,
     unreadNotificationCount: Int,
     onSelectTab: (OwnerTab) -> Unit,
-    onOpenAiAssistant: () -> Unit
+    onOpenQuickPost: () -> Unit
 ) {
     NavigationRail(
         containerColor = MaterialTheme.colorScheme.surface,
         header = {
             FloatingActionButton(
-                onClick = onOpenAiAssistant,
+                onClick = onOpenQuickPost,
                 shape = CircleShape,
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -401,8 +673,8 @@ private fun OwnerNavigationRail(
                     .size(48.dp)
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_gemini),
-                    contentDescription = "Trợ lý AI",
+                    painter = painterResource(R.drawable.ic_add),
+                    contentDescription = stringResource(R.string.action_owner_quick_post),
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -419,7 +691,7 @@ private fun OwnerNavigationRail(
                 icon = {
                     OwnerTabIcon(
                         tab = tab,
-                        unreadCount = if (tab == OwnerTab.Home) unreadNotificationCount else 0
+                        unreadCount = if (tab == OwnerTab.Profile) unreadNotificationCount else 0
                     )
                 },
                 label = {

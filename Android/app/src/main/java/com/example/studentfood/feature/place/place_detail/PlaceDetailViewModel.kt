@@ -15,6 +15,8 @@ import com.example.studentfood.core.common.Constants
 import com.example.studentfood.core.common.InteractionSyncManager
 import com.example.studentfood.core.location.LocationUtils
 import com.example.studentfood.core.location.PlaceTransferHolder
+import com.example.studentfood.data.remote.datasource.MenuRemoteDataSource
+import com.example.studentfood.data.remote.datasource.StorageDataSource
 import com.example.studentfood.domain.model.common.Location
 import com.example.studentfood.domain.model.common.Notification
 import com.example.studentfood.domain.model.place.CheckIn
@@ -59,12 +61,15 @@ class PlaceDetailViewModel @Inject constructor(
     private val reviewRepository: ReviewRepository?,
     private val placeRepository: PlaceRepository?,
     private val promotionRepository: PromotionRepository,
-    private val interactionSyncManager: InteractionSyncManager?
+    private val interactionSyncManager: InteractionSyncManager?,
+    private val menuRemoteDataSource: MenuRemoteDataSource,
+    private val storageDataSource: StorageDataSource
 ) : ViewModel() {
     private val placeState = MutableLiveData<Place?>()
     private val distanceDisplay = MutableLiveData<String?>("")
     private val menuGrouped = MutableLiveData<MutableMap<String?, MutableList<MenuItem?>?>?>()
     private val menuItems = MutableLiveData<MutableList<MenuItem?>?>()
+    private val menuCategories = MutableLiveData<List<Pair<String, String>>>(emptyList())
     private val ratingStats = MutableLiveData<RatingStats?>()
     private val favorite = MutableLiveData<Boolean?>(false)
     private val isLoading = MutableLiveData<Boolean?>(false)
@@ -451,6 +456,7 @@ class PlaceDetailViewModel @Inject constructor(
                     menuItemRepository.getByPlace(placeId).await()
                 }
                 menuItems.value = result?.map { it }?.toMutableList()
+                loadMenuCategories(placeId)
                 isLoading.value = false
             } catch (e: CancellationException) {
                 throw e
@@ -461,37 +467,95 @@ class PlaceDetailViewModel @Inject constructor(
         }
     }
 
+    fun loadMenuCategories(placeId: String?) {
+        if (placeId.isNullOrBlank()) return
+        viewModelScope.launch {
+            try {
+                val data = withContext(Dispatchers.IO) {
+                    menuRemoteDataSource.getRestaurantMenu(placeId, true).await()
+                }
+                val rawCats = data["categories"] as? List<*>
+                val parsed = rawCats.orEmpty().mapNotNull { entry ->
+                    val map = entry as? Map<*, *> ?: return@mapNotNull null
+                    val id = map["categoryId"]?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val name = map["name"]?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    id to name
+                }
+                menuCategories.value = parsed
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep current categories
+            }
+        }
+    }
+
+    fun createMenuCategory(placeId: String?, name: String, onCreated: (String) -> Unit = {}) {
+        val trimmed = name.trim()
+        if (placeId.isNullOrBlank() || trimmed.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    menuRemoteDataSource.createCategory(placeId, mapOf("name" to trimmed)).await()
+                }
+                val newId = res["categoryId"]?.toString().orEmpty()
+                loadMenuCategories(placeId)
+                if (newId.isNotBlank()) onCreated(newId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (err: Exception) {
+                error.value = err.message ?: "Không thể tạo nhóm món"
+            }
+        }
+    }
+
+    fun getMenuCategories(): LiveData<List<Pair<String, String>>> = menuCategories
+
     fun saveMenuItem(menuItem: MenuItem?) {
+        if (menuItem == null) return
         isLoading.setValue(true)
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
+                    val rawImg = menuItem.imageUrl?.trim().orEmpty()
+                    if (rawImg.startsWith("content://") || rawImg.startsWith("file://")) {
+                        val pid = menuItem.placeId ?: "menu"
+                        val path = "menu_items/$pid/dish_${UUID.randomUUID()}.jpg"
+                        menuItem.imageUrl = storageDataSource.uploadImage(path, Uri.parse(rawImg)).await()
+                    }
                     menuItemRepository.insert(menuItem).await()
                 }
                 isLoading.setValue(false)
                 actionSuccess.setValue(true)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                error.setValue("Không thể lưu món ăn")
+            } catch (err: Exception) {
+                error.setValue("Không thể lưu món ăn: ${err.message.orEmpty()}")
                 isLoading.setValue(false)
             }
         }
     }
 
     fun updateMenuItem(menuItem: MenuItem?) {
+        if (menuItem == null) return
         isLoading.setValue(true)
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
+                    val rawImg = menuItem.imageUrl?.trim().orEmpty()
+                    if (rawImg.startsWith("content://") || rawImg.startsWith("file://")) {
+                        val pid = menuItem.placeId ?: "menu"
+                        val path = "menu_items/$pid/dish_${UUID.randomUUID()}.jpg"
+                        menuItem.imageUrl = storageDataSource.uploadImage(path, Uri.parse(rawImg)).await()
+                    }
                     menuItemRepository.update(menuItem).await()
                 }
                 isLoading.setValue(false)
                 actionSuccess.setValue(true)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                error.setValue("Không thể cập nhật món ăn")
+            } catch (err: Exception) {
+                error.setValue("Không thể cập nhật món ăn: ${err.message.orEmpty()}")
                 isLoading.setValue(false)
             }
         }
@@ -532,15 +596,28 @@ class PlaceDetailViewModel @Inject constructor(
 
     val directionsUri: Uri?
         /**
-         * Mở Google Maps chỉ đường bằng tọa độ của quán.
+         * Mở Google Maps hiển thị ghim & địa chỉ quán để người dùng xem vị trí và bấm Chỉ đường.
          */
         get() {
             val place = placeState.getValue()
             if (place == null) return null
             val lat = place.lat
             val lon = place.lon
-            if (lat == null || lon == null || (lat == 0.0 && lon == 0.0)) return null
-            return Uri.parse("google.navigation:q=" + lat + "," + lon)
+            val name = place.name?.trim().orEmpty()
+            val address = place.address?.trim().orEmpty()
+            val label = listOf(name, address).filter { it.isNotBlank() }.joinToString(", ")
+            if (lat != null && lon != null && !(lat == 0.0 && lon == 0.0)) {
+                val query = if (label.isNotBlank()) {
+                    "$lat,$lon(${Uri.encode(label)})"
+                } else {
+                    "$lat,$lon"
+                }
+                return Uri.parse("geo:$lat,$lon?q=$query")
+            }
+            if (label.isNotBlank()) {
+                return Uri.parse("geo:0,0?q=${Uri.encode(label)}")
+            }
+            return null
         }
 
     fun loadUserCheckInCount(placeId: String?) {

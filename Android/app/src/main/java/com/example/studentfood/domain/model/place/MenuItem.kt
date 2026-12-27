@@ -11,12 +11,14 @@ class MenuItem : Serializable {
     var itemId: String? = null
     var placeId: String? = null
     var menuCategoryId: String? = null
+    var categoryName: String? = null
     var itemName: String? = null
     var description: String? = null
     var price: Double = 0.0
     var originalPrice: Double = 0.0
     var soldCount: Int = 0
     var isAvailable: Boolean = true
+    var isSignature: Boolean = false
     var isActive: Boolean = true
     var sortOrder: Int = 0
     var createdAt: Long

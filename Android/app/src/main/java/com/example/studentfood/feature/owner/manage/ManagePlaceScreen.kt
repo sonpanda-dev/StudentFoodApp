@@ -143,6 +143,12 @@ fun ManagePlaceRoute(
                 viewModel.updatePlaceActive(pid, isActive)
             }
         },
+        onUpdateLiveStatus = { status ->
+            val pid = currentPlace?.placeId
+            if (!pid.isNullOrBlank()) {
+                viewModel.updateLiveStatus(pid, status)
+            }
+        },
         onEditPlaceClick = {
             val pid = currentPlace?.placeId
             if (!pid.isNullOrBlank()) {
@@ -272,6 +278,7 @@ fun ManagePlaceScreen(
     state: ManagePlaceState?,
     onPlaceIdentityClick: () -> Unit,
     onToggleOpenClose: (Boolean) -> Unit,
+    onUpdateLiveStatus: (String) -> Unit = {},
     onEditPlaceClick: () -> Unit,
     onManageMenuClick: () -> Unit,
     onManagePromotionsClick: () -> Unit,
@@ -323,6 +330,7 @@ fun ManagePlaceScreen(
                         state = state,
                         onPlaceIdentityClick = onPlaceIdentityClick,
                         onToggleOpenClose = onToggleOpenClose,
+                        onUpdateLiveStatus = onUpdateLiveStatus,
                         onEditPlaceClick = onEditPlaceClick,
                         onManageMenuClick = onManageMenuClick,
                         onManagePromotionsClick = onManagePromotionsClick,
@@ -341,6 +349,7 @@ private fun OwnerDashboardContent(
     state: ManagePlaceState,
     onPlaceIdentityClick: () -> Unit,
     onToggleOpenClose: (Boolean) -> Unit,
+    onUpdateLiveStatus: (String) -> Unit = {},
     onEditPlaceClick: () -> Unit,
     onManageMenuClick: () -> Unit,
     onManagePromotionsClick: () -> Unit,
@@ -440,6 +449,46 @@ private fun OwnerDashboardContent(
                             onCheckedChange = onToggleOpenClose
                         )
                     }
+                }
+            }
+        }
+
+        // 1B. QUICK LIVE STATUS CHIPS (Đồng bộ Web Owner & Backend liveStatus)
+        val currentLiveStatus = place?.liveStatus?.takeIf { it.isNotBlank() }
+            ?: if (place?.isActive == true) "SELLING_NOW" else "CLOSED_TODAY"
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = dimens.spacingL),
+            horizontalArrangement = Arrangement.spacedBy(dimens.spacingXs)
+        ) {
+            listOf(
+                "SELLING_NOW" to "Đang mở bán",
+                "SOLD_OUT" to "Hết hàng",
+                "CLOSED_TODAY" to "Hôm nay nghỉ"
+            ).forEach { (statusKey, label) ->
+                val selected = currentLiveStatus.equals(statusKey, ignoreCase = true)
+                Surface(
+                    onClick = { if (!selected) onUpdateLiveStatus(statusKey) },
+                    shape = RoundedCornerShape(dimens.radiusM),
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                    border = if (selected) null else BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 9.dp)
+                    )
                 }
             }
         }
@@ -562,6 +611,14 @@ private fun OwnerDashboardContent(
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 OwnerToolRow(
+                    iconRes = R.drawable.ic_camera,
+                    iconBg = MaterialTheme.colorScheme.primaryContainer,
+                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    title = "Tin nổi bật & Video quán",
+                    onClick = onPlaceIdentityClick
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                OwnerToolRow(
                     iconRes = R.drawable.ic_offer,
                     iconBg = MaterialTheme.colorScheme.tertiaryContainer,
                     iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -622,34 +679,6 @@ private fun OwnerDashboardContent(
         ) {
             Text(
                 text = "Xem lịch sử và trạng thái các yêu cầu xác thực của bạn.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(dimens.spacingXl)
-            )
-        }
-
-        // 5. RECENT ACTIVITY
-        Text(
-            text = "Hoạt động gần đây",
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = dimens.spacingL)
-        )
-
-        Card(
-            shape = RoundedCornerShape(dimens.radiusL),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = dimens.spacingL)
-        ) {
-            Text(
-                text = "Chưa có thông báo mới nào hôm nay.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

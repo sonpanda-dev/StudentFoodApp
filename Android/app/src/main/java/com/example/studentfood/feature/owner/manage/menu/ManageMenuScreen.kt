@@ -13,6 +13,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +43,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,7 +81,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.asFlow
 import coil.compose.AsyncImage
 import com.example.studentfood.R
+import com.example.studentfood.core.common.Resource
 import com.example.studentfood.domain.model.place.MenuItem
+import com.example.studentfood.feature.owner.manage.ManagePlaceViewModel
+import com.example.studentfood.feature.owner.manage.ManagePlaceViewModel.ManagePlaceState
 import com.example.studentfood.feature.place.place_detail.PlaceDetailViewModel
 import com.example.studentfood.core.ui.theme.StudentAmbientBackground
 import com.example.studentfood.core.ui.theme.StudentStatusBadge
@@ -86,9 +92,107 @@ import com.example.studentfood.core.ui.theme.StudentTextField
 import com.example.studentfood.core.ui.theme.StudentTheme
 
 @Composable
+fun OwnerMenuTabRoute(
+    managePlaceViewModel: ManagePlaceViewModel,
+    detailViewModel: PlaceDetailViewModel,
+    autoOpenAddSheet: Boolean = false,
+    onAutoOpenAddConsumed: () -> Unit = {},
+    onGoToManagePlace: () -> Unit
+) {
+    val stateRes by remember(managePlaceViewModel) { managePlaceViewModel.uiState.asFlow() }
+        .collectAsState(initial = managePlaceViewModel.uiState.value)
+
+    LaunchedEffect(Unit) {
+        if (stateRes == null || stateRes?.data == null) {
+            managePlaceViewModel.loadData()
+        }
+    }
+
+    val isLoading = stateRes == null || stateRes?.status == Resource.Status.LOADING
+    val dataState = stateRes?.data
+    val placeId = if (dataState?.type == ManagePlaceState.Type.PLACE) dataState.place?.placeId else null
+
+    when {
+        isLoading -> {
+            StudentAmbientBackground {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+        !placeId.isNullOrBlank() -> {
+            ManageMenuRoute(
+                viewModel = detailViewModel,
+                restaurantId = placeId,
+                showBackButton = false,
+                autoOpenAddSheet = autoOpenAddSheet,
+                onAutoOpenAddConsumed = onAutoOpenAddConsumed,
+                onNavigateBack = {}
+            )
+        }
+        else -> {
+            StudentAmbientBackground {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_menu),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(44.dp)
+                            )
+                            Text(
+                                text = "Chưa có quán ăn để quản lý thực đơn",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Hãy hoàn tất thiết lập hoặc liên kết quán ăn ở mục Quán tôi trước khi thêm món ăn.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Button(
+                                onClick = onGoToManagePlace,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Đi tới Quán tôi")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun ManageMenuRoute(
     viewModel: PlaceDetailViewModel,
     restaurantId: String?,
+    showBackButton: Boolean = true,
+    autoOpenAddSheet: Boolean = false,
+    onAutoOpenAddConsumed: () -> Unit = {},
     onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -103,6 +207,8 @@ fun ManageMenuRoute(
     }
 
     val menuItemsRaw by remember(viewModel) { viewModel.getMenuItems().asFlow() }
+        .collectAsState(initial = emptyList())
+    val menuCategories by remember(viewModel) { viewModel.getMenuCategories().asFlow() }
         .collectAsState(initial = emptyList())
     val actionSuccess by remember(viewModel) { viewModel.getActionSuccess().asFlow() }
         .collectAsState(initial = false)
@@ -126,10 +232,19 @@ fun ManageMenuRoute(
     var editingItem by remember { mutableStateOf<MenuItem?>(null) }
     var deletingItem by remember { mutableStateOf<MenuItem?>(null) }
 
+    LaunchedEffect(autoOpenAddSheet) {
+        if (autoOpenAddSheet) {
+            editingItem = null
+            sheetOpen = true
+            onAutoOpenAddConsumed()
+        }
+    }
+
     val items = remember(menuItemsRaw) { menuItemsRaw?.filterNotNull().orEmpty() }
 
     ManageMenuScreen(
         items = items,
+        showBackButton = showBackButton,
         onBackClick = onNavigateBack,
         onAddNewClick = {
             editingItem = null
@@ -150,11 +265,15 @@ fun ManageMenuRoute(
     if (sheetOpen) {
         AddEditMenuItemSheet(
             itemToEdit = editingItem,
+            categories = menuCategories,
+            onCreateCategory = { catName, onCreated ->
+                viewModel.createMenuCategory(restaurantId, catName, onCreated)
+            },
             onDismiss = {
                 sheetOpen = false
                 editingItem = null
             },
-            onSave = { name, price, desc, imageUrl, isAvailable ->
+            onSave = { name, price, desc, imageUrl, isAvailable, isSignature, categoryId ->
                 val target = editingItem ?: MenuItem().apply {
                     itemId = "ITEM_${System.currentTimeMillis()}"
                     placeId = restaurantId
@@ -164,6 +283,8 @@ fun ManageMenuRoute(
                 target.description = desc
                 target.imageUrl = imageUrl
                 target.isAvailable = isAvailable
+                target.isSignature = isSignature
+                target.menuCategoryId = categoryId
 
                 if (editingItem != null) {
                     viewModel.updateMenuItem(target)
@@ -211,6 +332,7 @@ fun ManageMenuRoute(
 @Composable
 fun ManageMenuScreen(
     items: List<MenuItem>,
+    showBackButton: Boolean = true,
     onBackClick: () -> Unit,
     onAddNewClick: () -> Unit,
     onEditItemClick: (MenuItem) -> Unit,
@@ -232,15 +354,20 @@ fun ManageMenuScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                            .padding(
+                                horizontal = if (showBackButton) 8.dp else dimens.spacingL,
+                                vertical = if (showBackButton) 8.dp else 14.dp
+                            ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = onBackClick) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Quay lại",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
+                        if (showBackButton) {
+                            IconButton(onClick = onBackClick) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Quay lại",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                         Text(
                             text = stringResource(R.string.title_manage_menu),
@@ -257,8 +384,10 @@ fun ManageMenuScreen(
                     .padding(innerPadding)
                     .navigationBarsPadding(),
                 contentPadding = PaddingValues(
-                    horizontal = dimens.spacingL,
-                    vertical = dimens.spacingM
+                    start = dimens.spacingL,
+                    end = dimens.spacingL,
+                    top = dimens.spacingM,
+                    bottom = if (showBackButton) dimens.spacingM else 104.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(dimens.spacingS)
             ) {
@@ -443,6 +572,35 @@ private fun ManageMenuItemCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!item.categoryName.isNullOrBlank() || item.isSignature) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (!item.categoryName.isNullOrBlank()) {
+                            Text(
+                                text = item.categoryName.orEmpty(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (item.isSignature) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer
+                            ) {
+                                Text(
+                                    text = "★ Nổi bật",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
+                }
                 Text(
                     text = item.description?.takeIf { it.isNotBlank() }
                         ?: stringResource(R.string.fallback_dish_desc),
@@ -499,12 +657,22 @@ private fun ManageMenuItemCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AddEditMenuItemSheet(
     itemToEdit: MenuItem?,
+    categories: List<Pair<String, String>>,
+    onCreateCategory: (name: String, onCreated: (String) -> Unit) -> Unit,
     onDismiss: () -> Unit,
-    onSave: (name: String, price: Double, desc: String, imageUrl: String, isAvailable: Boolean) -> Unit
+    onSave: (
+        name: String,
+        price: Double,
+        desc: String,
+        imageUrl: String,
+        isAvailable: Boolean,
+        isSignature: Boolean,
+        categoryId: String?
+    ) -> Unit
 ) {
     val context = LocalContext.current
     val dimens = StudentTheme.dimens
@@ -517,7 +685,11 @@ private fun AddEditMenuItemSheet(
     }
     var description by remember(itemToEdit) { mutableStateOf(itemToEdit?.description.orEmpty()) }
     var isAvailable by remember(itemToEdit) { mutableStateOf(itemToEdit?.isAvailable ?: true) }
+    var isSignature by remember(itemToEdit) { mutableStateOf(itemToEdit?.isSignature ?: false) }
+    var selectedCategoryId by remember(itemToEdit) { mutableStateOf(itemToEdit?.menuCategoryId) }
     var imageUriText by remember(itemToEdit) { mutableStateOf(itemToEdit?.imageUrl.orEmpty()) }
+    var showAddCategoryDialog by remember { mutableStateOf(false) }
+    var newCategoryInput by remember { mutableStateOf("") }
 
     var nameError by remember { mutableStateOf<String?>(null) }
     var priceError by remember { mutableStateOf<String?>(null) }
@@ -580,6 +752,44 @@ private fun AddEditMenuItemSheet(
                 singleLine = false,
                 maxLines = 4
             )
+
+            // Chọn nhóm món (Category)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Nhóm món ăn",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    TextButton(
+                        onClick = { showAddCategoryDialog = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) {
+                        Text("+ Thêm nhóm")
+                    }
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(dimens.spacingXs),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedCategoryId.isNullOrBlank(),
+                        onClick = { selectedCategoryId = null },
+                        label = { Text("Chưa phân loại", style = MaterialTheme.typography.labelMedium) }
+                    )
+                    categories.forEach { (catId, catName) ->
+                        FilterChip(
+                            selected = selectedCategoryId == catId,
+                            onClick = { selectedCategoryId = catId },
+                            label = { Text(catName, style = MaterialTheme.typography.labelMedium) }
+                        )
+                    }
+                }
+            }
 
             // Chọn ảnh món ăn
             if (imageUriText.isBlank()) {
@@ -660,6 +870,20 @@ private fun AddEditMenuItemSheet(
             }
 
             Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { isSignature = !isSignature }
+            ) {
+                Checkbox(checked = isSignature, onCheckedChange = { isSignature = it })
+                Text(
+                    text = "Món nổi bật / Đặc trưng của quán (Signature)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(dimens.spacingS)
             ) {
@@ -682,7 +906,15 @@ private fun AddEditMenuItemSheet(
                             priceError = context.getString(R.string.error_price_invalid)
                             return@Button
                         }
-                        onSave(trimmedName, parsedPrice, description.trim(), imageUriText, isAvailable)
+                        onSave(
+                            trimmedName,
+                            parsedPrice,
+                            description.trim(),
+                            imageUriText,
+                            isAvailable,
+                            isSignature,
+                            selectedCategoryId
+                        )
                     },
                     shape = RoundedCornerShape(dimens.radiusM),
                     modifier = Modifier.weight(1f)
@@ -693,6 +925,41 @@ private fun AddEditMenuItemSheet(
 
             Spacer(modifier = Modifier.height(dimens.spacingM))
         }
+    }
+
+    if (showAddCategoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddCategoryDialog = false },
+            title = { Text("Thêm nhóm món mới") },
+            text = {
+                StudentTextField(
+                    value = newCategoryInput,
+                    onValueChange = { newCategoryInput = it },
+                    label = "Tên nhóm (VD: Món chính, Đồ uống...)"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val trimmed = newCategoryInput.trim()
+                        if (trimmed.isNotEmpty()) {
+                            onCreateCategory(trimmed) { createdId ->
+                                selectedCategoryId = createdId
+                            }
+                            newCategoryInput = ""
+                            showAddCategoryDialog = false
+                        }
+                    }
+                ) {
+                    Text("Tạo nhóm")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddCategoryDialog = false }) {
+                    Text("Hủy")
+                }
+            }
+        )
     }
 }
 

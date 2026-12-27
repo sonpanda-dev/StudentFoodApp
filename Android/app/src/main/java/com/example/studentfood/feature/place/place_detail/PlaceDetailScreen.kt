@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -133,11 +134,11 @@ fun PlaceDetailScreen(
         }
     }
 
-    // Auto-scroll banner every 3s
+    // Auto-scroll banner every 5s
     LaunchedEffect(autoScrollEnabled, bannerList.size, pagerState.isScrollInProgress) {
         if (!autoScrollEnabled || bannerList.size <= 1 || pagerState.isScrollInProgress) return@LaunchedEffect
         while (true) {
-            delay(3000L)
+            delay(5000L)
             if (!pagerState.isScrollInProgress && bannerList.size > 1) {
                 val next = (pagerState.currentPage + 1) % bannerList.size
                 pagerState.animateScrollToPage(next)
@@ -170,11 +171,13 @@ fun PlaceDetailScreen(
                     )
                     PlaceDetailTopBar(
                         placeName = uiState.placeName,
+                        isCheckedIn = uiState.checkInCount > 0,
                         isFavorite = uiState.isFavorite,
                         scrolledPastBanner = false,
                         onBackClick = onBackClick,
-                        onDirectionClick = onDirectionClick,
+                        onCheckInClick = onCheckInClick,
                         onFavoriteClick = onFavoriteClick,
+                        onContributeImageClick = onContributeImageClick,
                         onShareClick = onShareClick,
                         onReportClick = onReportClick,
                         onSuggestClick = onSuggestClick,
@@ -188,7 +191,7 @@ fun PlaceDetailScreen(
                     pagerState = pagerState,
                     onBannerClick = onBannerClick,
                     onReviewClick = onReviewClick,
-                    onCheckInClick = onCheckInClick,
+                    onDirectionClick = onDirectionClick,
                     onPhoneClick = onPhoneClick,
                     onWebsiteClick = onWebsiteClick,
                     onDescriptionClick = onDescriptionClick,
@@ -196,15 +199,9 @@ fun PlaceDetailScreen(
                     onAddHighlightClick = onAddHighlightClick,
                     onPhotoFilterSelect = onPhotoFilterSelect,
                     onCommunityPhotoClick = onCommunityPhotoClick,
-                    onContributeImageClick = onContributeImageClick,
                     onMenuCategorySelect = onMenuCategorySelect,
                     onMenuItemLikeClick = onMenuItemLikeClick,
                     onContributeMenuClick = onContributeMenuClick,
-                    onToggleSaveDeal = onToggleSaveDeal,
-                    onVoteDealValid = onVoteDealValid,
-                    onVoteDealExpired = onVoteDealExpired,
-                    onShareDeal = onShareDeal,
-                    onContributeDealClick = onContributeDealClick,
                     modifier = Modifier
                         .weight(0.54f)
                         .fillMaxHeight()
@@ -227,7 +224,7 @@ fun PlaceDetailScreen(
                     listState = listState,
                     onBannerClick = onBannerClick,
                     onReviewClick = onReviewClick,
-                    onCheckInClick = onCheckInClick,
+                    onDirectionClick = onDirectionClick,
                     onPhoneClick = onPhoneClick,
                     onWebsiteClick = onWebsiteClick,
                     onDescriptionClick = onDescriptionClick,
@@ -235,25 +232,21 @@ fun PlaceDetailScreen(
                     onAddHighlightClick = onAddHighlightClick,
                     onPhotoFilterSelect = onPhotoFilterSelect,
                     onCommunityPhotoClick = onCommunityPhotoClick,
-                    onContributeImageClick = onContributeImageClick,
                     onMenuCategorySelect = onMenuCategorySelect,
                     onMenuItemLikeClick = onMenuItemLikeClick,
                     onContributeMenuClick = onContributeMenuClick,
-                    onToggleSaveDeal = onToggleSaveDeal,
-                    onVoteDealValid = onVoteDealValid,
-                    onVoteDealExpired = onVoteDealExpired,
-                    onShareDeal = onShareDeal,
-                    onContributeDealClick = onContributeDealClick,
                     modifier = Modifier.fillMaxSize()
                 )
 
                 PlaceDetailTopBar(
                     placeName = uiState.placeName,
+                    isCheckedIn = uiState.checkInCount > 0,
                     isFavorite = uiState.isFavorite,
                     scrolledPastBanner = scrolledPastBanner,
                     onBackClick = onBackClick,
-                    onDirectionClick = onDirectionClick,
+                    onCheckInClick = onCheckInClick,
                     onFavoriteClick = onFavoriteClick,
+                    onContributeImageClick = onContributeImageClick,
                     onShareClick = onShareClick,
                     onReportClick = onReportClick,
                     onSuggestClick = onSuggestClick,
@@ -269,17 +262,26 @@ fun PlaceDetailScreen(
 @Composable
 private fun PlaceDetailTopBar(
     placeName: String,
+    isCheckedIn: Boolean,
     isFavorite: Boolean,
     scrolledPastBanner: Boolean,
     onBackClick: () -> Unit,
-    onDirectionClick: () -> Unit,
+    onCheckInClick: () -> Unit,
     onFavoriteClick: () -> Unit,
+    onContributeImageClick: () -> Unit,
     onShareClick: () -> Unit,
     onReportClick: () -> Unit,
     onSuggestClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    var checkInPulse by remember { mutableStateOf(false) }
+    val checkInScale by animateFloatAsState(
+        targetValue = if (checkInPulse) 1.22f else 1f,
+        animationSpec = tween(120),
+        finishedListener = { checkInPulse = false },
+        label = "checkInScale"
+    )
     var favPulse by remember { mutableStateOf(false) }
     val favScale by animateFloatAsState(
         targetValue = if (favPulse) 1.22f else 1f,
@@ -336,13 +338,20 @@ private fun PlaceDetailTopBar(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ToolbarCircleButton(
                     scrolledPastBanner = scrolledPastBanner,
-                    onClick = onDirectionClick
+                    onClick = {
+                        checkInPulse = true
+                        onCheckInClick()
+                    }
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_direction),
-                        contentDescription = "Chỉ đường",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
+                        painter = painterResource(
+                            if (isCheckedIn) R.drawable.ic_location else R.drawable.ic_location_no_filled
+                        ),
+                        contentDescription = if (isCheckedIn) "Đã check-in" else "Check-in tại quán",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .scale(checkInScale)
                     )
                 }
 
@@ -358,7 +367,7 @@ private fun PlaceDetailTopBar(
                             if (isFavorite) R.drawable.ic_favorite_done else R.drawable.ic_favorite
                         ),
                         contentDescription = "Yêu thích",
-                        tint = if (isFavorite) StudentTheme.colors.favoriteRed else MaterialTheme.colorScheme.onSurface,
+                        tint = StudentTheme.colors.favoriteRed,
                         modifier = Modifier
                             .size(20.dp)
                             .scale(favScale)
@@ -381,6 +390,13 @@ private fun PlaceDetailTopBar(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false }
                     ) {
+                        DropdownMenuItem(
+                            text = { Text("Đóng góp ảnh") },
+                            onClick = {
+                                menuExpanded = false
+                                onContributeImageClick()
+                            }
+                        )
                         DropdownMenuItem(
                             text = { Text("Chia sẻ địa điểm") },
                             onClick = {
@@ -534,7 +550,7 @@ private fun PlaceDetailBodyList(
     pagerState: PagerState,
     onBannerClick: (Int) -> Unit,
     onReviewClick: () -> Unit,
-    onCheckInClick: () -> Unit,
+    onDirectionClick: () -> Unit,
     onPhoneClick: (String) -> Unit,
     onWebsiteClick: (String) -> Unit,
     onDescriptionClick: () -> Unit,
@@ -542,15 +558,9 @@ private fun PlaceDetailBodyList(
     onAddHighlightClick: () -> Unit,
     onPhotoFilterSelect: (CommunityPhotoFilter) -> Unit,
     onCommunityPhotoClick: (PlaceContribution) -> Unit,
-    onContributeImageClick: () -> Unit,
     onMenuCategorySelect: (Int) -> Unit,
     onMenuItemLikeClick: (MenuItem) -> Unit,
     onContributeMenuClick: () -> Unit,
-    onToggleSaveDeal: (Promotion) -> Unit = {},
-    onVoteDealValid: (Promotion) -> Unit = {},
-    onVoteDealExpired: (Promotion) -> Unit = {},
-    onShareDeal: (Promotion) -> Unit = {},
-    onContributeDealClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState()
 ) {
@@ -577,7 +587,7 @@ private fun PlaceDetailBodyList(
             }
         }
 
-        // Main sheet header (Place name, price, rating/distance/status, check-in)
+        // Main sheet header (Place name, short description, rating/distance/status)
         item(key = "sheet_header") {
             Surface(
                 shape = if (includeTopBanner) StudentBottomSheetShape() else RoundedCornerShape(0.dp),
@@ -589,7 +599,7 @@ private fun PlaceDetailBodyList(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = dimens.spacingS, bottom = dimens.spacingXs)
+                        .padding(top = dimens.spacingS, bottom = dimens.spacingS)
                 ) {
                     if (includeTopBanner) {
                         Box(
@@ -612,18 +622,21 @@ private fun PlaceDetailBodyList(
                         modifier = Modifier.padding(horizontal = dimens.spacingM)
                     )
 
-                    if (!uiState.priceRange.isNullOrBlank()) {
+                    if (!uiState.description.isNullOrBlank()) {
                         Text(
-                            text = uiState.priceRange,
+                            text = uiState.description,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(
-                                start = dimens.spacingM,
-                                end = dimens.spacingM,
-                                top = dimens.spacing2xs
-                            )
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onDescriptionClick)
+                                .padding(
+                                    start = dimens.spacingM,
+                                    end = dimens.spacingM,
+                                    top = dimens.spacing2xs
+                                )
                         )
                     }
 
@@ -634,7 +647,6 @@ private fun PlaceDetailBodyList(
                             .padding(
                                 start = dimens.spacingM,
                                 end = dimens.spacingM,
-                                top = dimens.spacingM
                             ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -656,7 +668,7 @@ private fun PlaceDetailBodyList(
                             Text(
                                 text = uiState.distanceDisplay,
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1
                             )
                         }
@@ -666,103 +678,36 @@ private fun PlaceDetailBodyList(
                         OpenStatusChip(status = uiState.openStatus)
                     }
 
-                    // Full-width Check-in button
-                    val checkInBase = stringResource(R.string.btn_check_in)
-                    val checkInLabel = if (uiState.checkInCount > 0) {
-                        "$checkInBase (Đã ghé ${uiState.checkInCount} lần)"
-                    } else {
-                        checkInBase
-                    }
+                    Spacer(modifier = Modifier.height(dimens.spacingM))
 
-                    Button(
-                        onClick = onCheckInClick,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = dimens.spacingM,
-                                end = dimens.spacingM,
-                                top = dimens.spacingM
-                            )
-                            .height(dimens.buttonHeightDefault)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_location),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(dimens.spacingS))
-                        Text(
-                            text = checkInLabel,
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
+                    // Quick Info Card đặt ngay trong sheet để đẩy cao lên sát phần sao & đánh giá (không bị hở khoảng trống 20dp)
+                    QuickInfoCard(
+                        uiState = uiState,
+                        onAddressClick = onDirectionClick,
+                        onPhoneClick = onPhoneClick,
+                        onWebsiteClick = onWebsiteClick,
+                        modifier = Modifier.padding(horizontal = dimens.spacingXs)
+                    )
                 }
             }
         }
 
-        // Campus Territory ("Quán ruột của trường") Card
-        item(key = "campus_territory_card") {
-            CampusTerritoryCard(
-                territory = uiState.campusTerritory,
-                onCheckInClick = onCheckInClick,
-                modifier = Modifier.padding(
-                    start = dimens.spacingXs,
-                    end = dimens.spacingXs,
-                    bottom = dimens.spacingS
-                )
-            )
+        // Tiện ích & dịch vụ (mục độc lập bên dưới Thông tin địa điểm, hiển thị 2 hàng)
+        if (uiState.amenities.isNotEmpty()) {
+            item(key = "amenities_section") {
+                AmenitiesSection(amenities = uiState.amenities)
+            }
         }
 
-        // Quick Info Card
-        item(key = "quick_info_card") {
-            QuickInfoCard(
-                uiState = uiState,
-                onPhoneClick = onPhoneClick,
-                onWebsiteClick = onWebsiteClick,
-                modifier = Modifier.padding(horizontal = dimens.spacingXs)
-            )
-        }
-
-        // Bảng tin Ưu đãi / Deal tại quán (lưu để nhớ đi ăn + cộng đồng xác nhận còn áp dụng/đã hết)
-        item(key = "deals_bulletin_card") {
-            Spacer(modifier = Modifier.height(dimens.spacingS))
-            PlaceDealsBulletinCard(
-                deals = uiState.deals,
-                onToggleSave = onToggleSaveDeal,
-                onVoteStillValid = onVoteDealValid,
-                onVoteExpired = onVoteDealExpired,
-                onShareDeal = onShareDeal,
-                onContributeDealClick = onContributeDealClick,
-                modifier = Modifier.padding(horizontal = dimens.spacingXs)
-            )
-        }
-
-        // Description + Gallery Card
-        item(key = "description_card") {
-            Spacer(modifier = Modifier.height(dimens.spacingS))
-            DescriptionGalleryCard(
-                description = uiState.description,
-                imageUrls = uiState.descriptionImageUrls,
-                onClick = onDescriptionClick,
-                modifier = Modifier.padding(horizontal = dimens.spacingXs)
-            )
-        }
-
-        // Highlights Card (only shown if hasHighlights || isOwner)
+        // Highlights Section (không để trong Card)
         if (uiState.highlights.isNotEmpty() || uiState.isOwner) {
-            item(key = "highlights_card") {
+            item(key = "highlights_section") {
                 Spacer(modifier = Modifier.height(dimens.spacingS))
-                HighlightsCard(
+                HighlightsSection(
                     highlights = uiState.highlights,
                     isOwner = uiState.isOwner,
                     onHighlightClick = onHighlightClick,
-                    onAddClick = onAddHighlightClick,
-                    modifier = Modifier.padding(horizontal = dimens.spacingXs)
+                    onAddClick = onAddHighlightClick
                 )
             }
         }
@@ -778,38 +723,48 @@ private fun PlaceDetailBodyList(
             }
         }
 
-        // Community Photos Card
-        item(key = "community_photos_card") {
+        // Thực đơn (không đóng trong Card)
+        item(key = "menu_section") {
             Spacer(modifier = Modifier.height(dimens.spacingS))
-            CommunityPhotosCard(
-                totalCount = uiState.allContributions.size,
-                filteredPhotos = uiState.filteredContributions,
-                selectedFilter = uiState.selectedPhotoFilter,
-                onFilterSelect = onPhotoFilterSelect,
-                onPhotoClick = onCommunityPhotoClick,
-                onContributeClick = onContributeImageClick,
-                modifier = Modifier.padding(horizontal = dimens.spacingXs)
-            )
-        }
-
-        // Menu Card
-        item(key = "menu_card") {
-            Spacer(modifier = Modifier.height(dimens.spacingS))
-            MenuSectionCard(
+            MenuSection(
                 categories = uiState.menuCategories,
                 selectedCategoryIndex = uiState.selectedMenuCategoryIndex,
                 items = uiState.currentMenuItems,
                 likedCounts = uiState.likedMenuItemCounts,
                 onCategorySelect = onMenuCategorySelect,
-                onLikeClick = onMenuItemLikeClick,
-                onContributeMenuClick = onContributeMenuClick,
-                modifier = Modifier.padding(horizontal = dimens.spacingXs)
+                onLikeClick = onMenuItemLikeClick
             )
         }
     }
 }
 
 // ==================== SUB-COMPONENTS ====================
+
+@Composable
+private fun SectionAccentHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    titleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .height(18.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = title,
+            style = titleStyle,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
 
 @Composable
 private fun RatingSummaryPill(
@@ -828,7 +783,8 @@ private fun RatingSummaryPill(
         onClick = onClick,
         shape = RoundedCornerShape(dimens.radiusM),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        border = BorderStroke(dimens.borderWidthS, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp, pressedElevation = 1.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = dimens.spacingM, vertical = dimens.spacingXs),
@@ -890,130 +846,9 @@ private fun OpenStatusChip(status: PlaceOpenStatus) {
 }
 
 @Composable
-private fun CampusTerritoryCard(
-    territory: CampusTerritoryUi?,
-    onCheckInClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val dimens = StudentTheme.dimens
-    val studentColors = StudentTheme.colors
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(dimens.radiusL),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(dimens.borderWidthS, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-        shadowElevation = 0.dp
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(dimens.spacingM)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = studentColors.brandSoftContainer
-                ) {
-                    Text(
-                        text = if (territory != null) "🚩 QUÁN RUỘT ${territory.dominantShortName}" else "🚩 CHƯA CÓ TRƯỜNG CẮM CỜ",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = studentColors.brandText,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                if (territory != null) {
-                    Text(
-                        text = "${territory.dominantScore} điểm (30 ngày)",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.tertiary
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(dimens.spacingS))
-
-            if (territory != null) {
-                Text(
-                    text = "Sinh viên ${territory.dominantName} đang giữ cờ tại quán này!",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                val challengeLine = if (!territory.runnerUpShortName.isNullOrBlank()) {
-                    "Trường ${territory.runnerUpShortName} cần thêm ${territory.pointsToFlip} điểm để cướp cờ • Check-in (+5đ) hoặc Review (+15đ)"
-                } else {
-                    "Check-in (+5đ) hoặc viết Review (+15đ) để giữ cờ hoặc cướp cờ cho trường bạn!"
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = challengeLine,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                if (territory.breakdown.size > 1) {
-                    Spacer(modifier = Modifier.height(dimens.spacingS))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        territory.breakdown.take(3).forEachIndexed { idx, item ->
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (idx == 0) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                                }
-                            ) {
-                                Text(
-                                    text = "#${idx + 1} ${item.shortName} • ${item.activityScore}đ",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = if (idx == 0) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    color = if (idx == 0) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                Text(
-                    text = "Hãy là người đầu tiên Check-in (+5đ) hoặc Review (+15đ) để cắm cờ cho trường của bạn tại quán này!",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(dimens.spacingS))
-                Surface(
-                    shape = CircleShape,
-                    color = studentColors.brandSoftContainer,
-                    modifier = Modifier.clickable(onClick = onCheckInClick)
-                ) {
-                    Text(
-                        text = "Cắm cờ ngay (+5 điểm)",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = studentColors.brandText,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun QuickInfoCard(
     uiState: PlaceDetailUiState,
+    onAddressClick: () -> Unit,
     onPhoneClick: (String) -> Unit,
     onWebsiteClick: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -1022,6 +857,7 @@ private fun QuickInfoCard(
     Card(
         shape = RoundedCornerShape(dimens.radiusL),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(dimens.borderWidthS, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -1051,9 +887,10 @@ private fun QuickInfoCard(
                 uiState.address?.let { addr ->
                     PlaceInfoRow(
                         iconRes = R.drawable.ic_location,
-                        label = "Địa chỉ",
+                        label = "Địa chỉ (Chạm để mở Google Maps)",
                         value = addr,
-                        maxLines = 2
+                        maxLines = 2,
+                        onClick = onAddressClick
                     )
                 }
                 uiState.phone?.let { phone ->
@@ -1089,59 +926,76 @@ private fun QuickInfoCard(
                     )
                 }
             }
+        }
+    }
+}
 
-            if (uiState.amenities.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(dimens.spacingXl))
+@Composable
+private fun AmenitiesSection(
+    amenities: List<PlaceAmenityUi>,
+    modifier: Modifier = Modifier
+) {
+    val dimens = StudentTheme.dimens
+    val splitIndex = (amenities.size + 1) / 2
+    val firstRow = amenities.take(splitIndex)
+    val secondRow = amenities.drop(splitIndex)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = dimens.spacingXs)
+    ) {
+        SectionAccentHeader(
+            title = "Tiện ích & dịch vụ",
+            modifier = Modifier.padding(horizontal = dimens.spacingM)
+        )
+
+        Spacer(modifier = Modifier.height(dimens.spacingS))
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(dimens.spacingS)
+        ) {
+            AmenityRow(items = firstRow)
+            if (secondRow.isNotEmpty()) {
+                AmenityRow(items = secondRow)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AmenityRow(items: List<PlaceAmenityUi>) {
+    val dimens = StudentTheme.dimens
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = dimens.spacingM),
+        horizontalArrangement = Arrangement.spacedBy(dimens.spacingS)
+    ) {
+        items.forEach { amenity ->
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(dimens.borderWidthS, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    Icon(
+                        painter = painterResource(amenity.iconRes),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Text(
-                        text = "Tiện ích & dịch vụ",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        text = amenity.label,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(
-                        text = "Thông tin",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(dimens.spacingS))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(dimens.spacingS)
-                ) {
-                    uiState.amenities.forEach { amenity ->
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(amenity.iconRes),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = amenity.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -1198,116 +1052,7 @@ private fun PlaceInfoRow(
 }
 
 @Composable
-private fun DescriptionGalleryCard(
-    description: String?,
-    imageUrls: List<String>,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val dimens = StudentTheme.dimens
-    val hasContent = !description.isNullOrBlank() || imageUrls.isNotEmpty()
-
-    Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(dimens.radiusL),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(dimens.spacingM)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Giới thiệu",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Thông tin về địa điểm",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = dimens.spacing3xs)
-                    )
-                }
-                if (hasContent) {
-                    Text(
-                        text = "Xem thêm",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onClick)
-                            .padding(horizontal = dimens.spacingXs, vertical = dimens.spacingS)
-                    )
-                }
-            }
-
-            if (!hasContent) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = dimens.spacingL),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_place),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                        modifier = Modifier.size(36.dp)
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Chưa có thông tin giới thiệu",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                if (!description.isNullOrBlank()) {
-                    Text(
-                        text = description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = dimens.spacingS)
-                    )
-                }
-                if (imageUrls.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(dimens.spacingM))
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(dimens.spacingS)
-                    ) {
-                        items(imageUrls) { url ->
-                            AsyncImage(
-                                model = url,
-                                contentDescription = null,
-                                placeholder = painterResource(R.drawable.ic_placeholder),
-                                error = painterResource(R.drawable.ic_placeholder),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(width = 112.dp, height = 88.dp)
-                                    .clip(RoundedCornerShape(dimens.radiusM))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .clickable(onClick = onClick)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HighlightsCard(
+private fun HighlightsSection(
     highlights: List<PlaceHighlight>,
     isOwner: Boolean,
     onHighlightClick: (PlaceHighlight) -> Unit,
@@ -1315,115 +1060,151 @@ private fun HighlightsCard(
     modifier: Modifier = Modifier
 ) {
     val dimens = StudentTheme.dimens
-    Card(
-        shape = RoundedCornerShape(dimens.radiusL),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = modifier.fillMaxWidth()
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = dimens.spacingXs)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = dimens.spacingM)
+        SectionAccentHeader(
+            title = "Tin nổi bật",
+            modifier = Modifier.padding(horizontal = dimens.spacingM)
+        )
+        Spacer(modifier = Modifier.height(dimens.spacingS))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = dimens.spacingM),
+            horizontalArrangement = Arrangement.spacedBy(dimens.spacingS)
         ) {
-            Text(
-                text = "Tin nổi bật",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = dimens.spacingL)
-            )
-            Spacer(modifier = Modifier.height(dimens.spacingS))
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = dimens.spacingL),
-                horizontalArrangement = Arrangement.spacedBy(dimens.spacingS)
-            ) {
-                items(
-                    items = highlights,
-                    key = { it.id ?: it.hashCode().toString() }
-                ) { item ->
-                    Card(
-                        onClick = { onHighlightClick(item) },
-                        shape = RoundedCornerShape(dimens.radiusM),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        modifier = Modifier
-                            .width(dimens.cardHighlightWidth)
-                            .height(190.dp)
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            AsyncImage(
-                                model = item.coverImageUrl?.takeIf { it.isNotBlank() }
-                                    ?: R.drawable.ic_placeholder,
-                                contentDescription = item.title,
-                                placeholder = painterResource(R.drawable.ic_placeholder),
-                                error = painterResource(R.drawable.ic_placeholder),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(72.dp)
-                                    .align(Alignment.BottomCenter)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
-                                        )
-                                    )
-                            )
-                            Text(
-                                text = item.title.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(dimens.spacingS)
-                            )
-                        }
-                    }
-                }
+            items(
+                items = highlights,
+                key = { it.id ?: it.hashCode().toString() }
+            ) { item ->
+                val rawUrl = item.coverImageUrl?.trim()
+                val isVideo = isHighlightVideoUrl(rawUrl)
+                val thumbUrl = resolveHighlightThumbnailUrl(rawUrl)
 
-                if (isOwner) {
-                    item(key = "add_highlight") {
-                        Card(
-                            onClick = onAddClick,
-                            shape = RoundedCornerShape(dimens.radiusM),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-                            ),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                Card(
+                    onClick = { onHighlightClick(item) },
+                    shape = RoundedCornerShape(dimens.radiusM),
+                    border = BorderStroke(dimens.borderWidthS, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .width(126.dp)
+                        .height(224.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black)
+                    ) {
+                        AsyncImage(
+                            model = thumbUrl ?: R.drawable.ic_placeholder,
+                            contentDescription = item.title,
+                            placeholder = painterResource(R.drawable.ic_placeholder),
+                            error = painterResource(R.drawable.ic_placeholder),
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .width(124.dp)
-                                .height(190.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        )
+
+                        if (isVideo) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.62f),
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(dimens.spacingXs)
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Add,
-                                            contentDescription = "Thêm tin nổi bật",
-                                            tint = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "Thêm tin",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.primary
+                                    text = "Video",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
+
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.52f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = "Phát video",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(72.dp)
+                                .align(Alignment.BottomCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
+                                    )
+                                )
+                        )
+                        Text(
+                            text = item.title.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(dimens.spacingS)
+                        )
+                    }
+                }
+            }
+
+            if (isOwner) {
+                item(key = "add_highlight") {
+                    Card(
+                        onClick = onAddClick,
+                        shape = RoundedCornerShape(dimens.radiusM),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                        modifier = Modifier
+                            .width(126.dp)
+                            .height(224.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = "Thêm tin nổi bật",
+                                        tint = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Thêm tin",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }
@@ -1442,7 +1223,7 @@ private fun EmptyReviewCtaCard(
         onClick = onWriteReviewClick,
         shape = RoundedCornerShape(dimens.radiusL),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
+        border = BorderStroke(dimens.borderWidthS, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -1498,310 +1279,93 @@ private fun EmptyReviewCtaCard(
 }
 
 @Composable
-private fun CommunityPhotosCard(
-    totalCount: Int,
-    filteredPhotos: List<PlaceContribution>,
-    selectedFilter: CommunityPhotoFilter,
-    onFilterSelect: (CommunityPhotoFilter) -> Unit,
-    onPhotoClick: (PlaceContribution) -> Unit,
-    onContributeClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val dimens = StudentTheme.dimens
-    Card(
-        shape = RoundedCornerShape(dimens.radiusL),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(dimens.spacingM)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (totalCount > 0) "Ảnh từ cộng đồng ($totalCount)" else "Ảnh từ cộng đồng",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedButton(
-                    onClick = onContributeClick,
-                    shape = RoundedCornerShape(dimens.radiusM),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier.height(34.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_camera),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Đóng góp",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-
-            // Category Filter Chips
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = dimens.spacingS)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CommunityPhotoFilter.entries.forEach { filter ->
-                    FilterChip(
-                        selected = selectedFilter == filter,
-                        onClick = { onFilterSelect(filter) },
-                        label = { Text(filter.label) }
-                    )
-                }
-            }
-
-            if (filteredPhotos.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = dimens.spacingM),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_camera),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.outline,
-                        modifier = Modifier.size(dimens.iconXl)
-                    )
-                    Spacer(modifier = Modifier.height(dimens.spacingXs))
-                    Text(
-                        text = "Chưa có ảnh nào. Hãy là người đầu tiên đóng góp ảnh nhé!",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            } else {
-                Spacer(modifier = Modifier.height(dimens.spacingS))
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(dimens.spacingS)
-                ) {
-                    items(
-                        items = filteredPhotos,
-                        key = { it.contributionId ?: it.hashCode().toString() }
-                    ) { contribution ->
-                        CommunityPhotoTile(
-                            contribution = contribution,
-                            onClick = { onPhotoClick(contribution) }
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CommunityPhotoTile(
-    contribution: PlaceContribution,
-    onClick: () -> Unit
-) {
-    val dimens = StudentTheme.dimens
-    val tagText = when (contribution.category) {
-        PlaceContribution.ImageCategory.FOOD -> "Món ăn"
-        PlaceContribution.ImageCategory.MENU -> "Menu"
-        PlaceContribution.ImageCategory.EXTERIOR -> "Mặt tiền"
-        PlaceContribution.ImageCategory.INTERIOR -> "Không gian"
-        else -> "Ảnh"
-    }
-    val authorText = contribution.userName?.takeIf { it.isNotBlank() }?.let { "Bởi $it" } ?: "Cộng đồng"
-
-    Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(dimens.radiusM),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier
-            .width(120.dp)
-            .height(130.dp)
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            AsyncImage(
-                model = contribution.imageUrl,
-                contentDescription = tagText,
-                placeholder = painterResource(R.drawable.ic_placeholder),
-                error = painterResource(R.drawable.ic_placeholder),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = Color.Black.copy(alpha = 0.58f),
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(dimens.spacingXs)
-            ) {
-                Text(
-                    text = tagText,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.68f))
-                        )
-                    )
-            )
-            Text(
-                text = authorText,
-                fontSize = 11.sp,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(horizontal = dimens.spacingXs, vertical = dimens.spacingXs)
-            )
-        }
-    }
-}
-
-@Composable
-private fun MenuSectionCard(
+private fun MenuSection(
     categories: List<String>,
     selectedCategoryIndex: Int,
     items: List<MenuItem>,
     likedCounts: Map<String, Int>,
     onCategorySelect: (Int) -> Unit,
     onLikeClick: (MenuItem) -> Unit,
-    onContributeMenuClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val dimens = StudentTheme.dimens
-    Card(
-        shape = RoundedCornerShape(dimens.radiusL),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = modifier.fillMaxWidth()
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = dimens.spacingXs, bottom = dimens.spacingM)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = dimens.spacingM, bottom = dimens.spacingM)
-        ) {
-            Row(
+        SectionAccentHeader(
+            title = stringResource(R.string.title_menu),
+            modifier = Modifier.padding(horizontal = dimens.spacingM, vertical = 2.dp)
+        )
+
+        if (categories.isEmpty()) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = dimens.spacingL),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = dimens.spacingL, vertical = dimens.spacingL),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = stringResource(R.string.title_menu),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
+                Icon(
+                    painter = painterResource(R.drawable.ic_menu),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                    modifier = Modifier.size(56.dp)
                 )
+                Spacer(modifier = Modifier.height(dimens.spacingS))
                 Text(
-                    text = "+ Đóng góp món",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onContributeMenuClick)
-                        .padding(horizontal = dimens.spacingS, vertical = dimens.spacingXs)
+                    text = "Quán chưa có thực đơn",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(dimens.spacing2xs))
+                Text(
+                    text = "Thực đơn của quán sẽ sớm được cập nhật.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
                 )
             }
-
-            if (categories.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = dimens.spacingL, vertical = dimens.spacingL),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_menu),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.size(56.dp)
+        } else {
+            val safeSelected = selectedCategoryIndex.coerceIn(0, categories.lastIndex)
+            ScrollableTabRow(
+                selectedTabIndex = safeSelected,
+                containerColor = Color.Transparent,
+                edgePadding = dimens.spacingM
+            ) {
+                categories.forEachIndexed { idx, title ->
+                    Tab(
+                        selected = idx == safeSelected,
+                        onClick = { onCategorySelect(idx) },
+                        text = {
+                            Text(
+                                text = title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     )
-                    Spacer(modifier = Modifier.height(dimens.spacingS))
-                    Text(
-                        text = "Quán chưa có thực đơn",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(dimens.spacing2xs))
-                    Text(
-                        text = "Hãy là người đầu tiên đóng góp món ăn để chia sẻ thông tin cho các bạn sinh viên và nhận ngay 10 điểm thưởng!",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(dimens.spacingM))
-                    Button(
-                        onClick = onContributeMenuClick,
-                        shape = RoundedCornerShape(dimens.radiusM)
-                    ) {
-                        Text("🍲 Đóng góp món ăn")
-                    }
                 }
-            } else {
-                val safeSelected = selectedCategoryIndex.coerceIn(0, categories.lastIndex)
-                ScrollableTabRow(
-                    selectedTabIndex = safeSelected,
-                    containerColor = Color.Transparent,
-                    edgePadding = dimens.spacingL,
-                    modifier = Modifier.padding(top = dimens.spacingXs)
-                ) {
-                    categories.forEachIndexed { idx, title ->
-                        Tab(
-                            selected = idx == safeSelected,
-                            onClick = { onCategorySelect(idx) },
-                            text = {
-                                Text(
-                                    text = title,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        )
-                    }
-                }
+            }
 
-                Spacer(modifier = Modifier.height(dimens.spacingS))
+            Spacer(modifier = Modifier.height(dimens.spacingS))
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = dimens.spacingS),
-                    verticalArrangement = Arrangement.spacedBy(dimens.spacingXs)
-                ) {
-                    items.forEach { item ->
-                        val itemKey = item.itemId ?: item.itemName ?: item.hashCode().toString()
-                        val displayLikes = likedCounts[itemKey] ?: item.likes
-                        PlaceMenuItemRow(
-                            item = item,
-                            likesCount = displayLikes,
-                            onLikeClick = { onLikeClick(item) }
-                        )
-                    }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = dimens.spacingXs),
+                verticalArrangement = Arrangement.spacedBy(dimens.spacingXs)
+            ) {
+                items.forEach { item ->
+                    val itemKey = item.itemId ?: item.itemName ?: item.hashCode().toString()
+                    val isLiked = likedCounts.containsKey(itemKey)
+                    val displayLikes = likedCounts[itemKey] ?: item.likes
+                    PlaceMenuItemRow(
+                        item = item,
+                        likesCount = displayLikes,
+                        isLiked = isLiked,
+                        onLikeClick = { onLikeClick(item) }
+                    )
                 }
             }
         }
@@ -1812,6 +1376,7 @@ private fun MenuSectionCard(
 private fun PlaceMenuItemRow(
     item: MenuItem,
     likesCount: Int,
+    isLiked: Boolean,
     onLikeClick: () -> Unit
 ) {
     val dimens = StudentTheme.dimens
@@ -1825,14 +1390,14 @@ private fun PlaceMenuItemRow(
     Card(
         shape = RoundedCornerShape(dimens.radiusM),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(dimens.borderWidthS, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(dimens.spacingS),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AsyncImage(
@@ -1842,7 +1407,7 @@ private fun PlaceMenuItemRow(
                 error = painterResource(R.drawable.ic_placeholder),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(68.dp)
+                    .size(64.dp)
                     .clip(RoundedCornerShape(dimens.radiusM))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             )
@@ -1850,7 +1415,7 @@ private fun PlaceMenuItemRow(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = dimens.spacingM, end = dimens.spacing2xs)
+                    .padding(start = 10.dp, end = 4.dp)
             ) {
                 Text(
                     text = item.itemName.orEmpty(),
@@ -1882,14 +1447,16 @@ private fun PlaceMenuItemRow(
                     .width(dimens.avatarSizeL)
                     .clip(RoundedCornerShape(dimens.radiusS))
                     .clickable(onClick = onLikeClick)
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_favorite),
+                    painter = painterResource(
+                        if (isLiked) R.drawable.ic_favorite_done else R.drawable.ic_favorite
+                    ),
                     contentDescription = "Yêu thích món ăn",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = StudentTheme.colors.favoriteRed,
                     modifier = Modifier.size(dimens.iconM)
                 )
                 Text(

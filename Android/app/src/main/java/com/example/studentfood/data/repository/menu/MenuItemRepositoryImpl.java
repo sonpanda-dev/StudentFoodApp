@@ -41,10 +41,15 @@ public class MenuItemRepositoryImpl implements MenuItemRepository {
         if (menuItem.getMenuCategoryId() != null && !menuItem.getMenuCategoryId().isEmpty()) {
             req.put("categoryId", menuItem.getMenuCategoryId());
         }
-        if (menuItem.getImage() != null && menuItem.getImage().getUrl() != null) {
-            req.put("imageUrl", menuItem.getImage().getUrl());
+        String resolvedImg = menuItem.getImageUrl();
+        if ((resolvedImg == null || resolvedImg.trim().isEmpty()) && menuItem.getImage() != null) {
+            resolvedImg = menuItem.getImage().getUrl();
+        }
+        if (resolvedImg != null && !resolvedImg.trim().isEmpty()) {
+            req.put("imageUrl", resolvedImg);
         }
         req.put("isAvailable", menuItem.isAvailable());
+        req.put("isSignature", menuItem.isSignature());
         req.put("sortOrder", menuItem.getSortOrder());
 
         return menuRemoteDataSource.createMenuItem(menuItem.getPlaceId(), req)
@@ -137,9 +142,15 @@ public class MenuItemRepositoryImpl implements MenuItemRepository {
         if (menuItem.getMenuCategoryId() != null && !menuItem.getMenuCategoryId().isEmpty()) {
             req.put("categoryId", menuItem.getMenuCategoryId());
         }
-        if (menuItem.getImage() != null && menuItem.getImage().getUrl() != null) {
-            req.put("imageUrl", menuItem.getImage().getUrl());
+        String resolvedImg = menuItem.getImageUrl();
+        if ((resolvedImg == null || resolvedImg.trim().isEmpty()) && menuItem.getImage() != null) {
+            resolvedImg = menuItem.getImage().getUrl();
         }
+        if (resolvedImg != null && !resolvedImg.trim().isEmpty()) {
+            req.put("imageUrl", resolvedImg);
+        }
+        req.put("isAvailable", menuItem.isAvailable());
+        req.put("isSignature", menuItem.isSignature());
         req.put("sortOrder", menuItem.getSortOrder());
 
         return menuRemoteDataSource.updateMenuItem(menuItem.getItemId(), req)
@@ -198,12 +209,15 @@ public class MenuItemRepositoryImpl implements MenuItemRepository {
                 if (cObj instanceof Map) {
                     Map<?, ?> catMap = (Map<?, ?>) cObj;
                     String catId = catMap.get("categoryId") != null ? String.valueOf(catMap.get("categoryId")) : null;
+                    String catName = catMap.get("name") != null ? String.valueOf(catMap.get("name")) : null;
 
                     Object itemsObj = catMap.get("items");
                     if (itemsObj instanceof List) {
                         for (Object iObj : (List<?>) itemsObj) {
                             if (iObj instanceof Map) {
-                                outItems.add(parseItemMap(placeId, catId, (Map<?, ?>) iObj, now));
+                                MenuItem parsed = parseItemMap(placeId, catId, (Map<?, ?>) iObj, now);
+                                parsed.setCategoryName(catName);
+                                outItems.add(parsed);
                             }
                         }
                     }
@@ -251,6 +265,7 @@ public class MenuItemRepositoryImpl implements MenuItemRepository {
             item.setImageUrl(String.valueOf(itemMap.get("imageUrl")));
         }
         item.setAvailable(itemMap.get("isAvailable") == null || Boolean.TRUE.equals(itemMap.get("isAvailable")));
+        item.setSignature(Boolean.TRUE.equals(itemMap.get("isSignature")));
         item.setActive(true);
         item.setCreatedAt(now);
         item.setUpdatedAt(now);

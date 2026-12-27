@@ -226,7 +226,7 @@ fun VideoFeedRoute(
 }
 
 @Composable
-private fun ReelMediaPlayerSurface(
+internal fun ReelMediaPlayerSurface(
     videoUrl: String,
     shouldPlay: Boolean,
     onBufferingChange: (Boolean) -> Unit

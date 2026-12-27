@@ -13,6 +13,7 @@ import {
   Moon,
   Palette,
   ShieldCheck,
+  Sparkles,
   Star,
   Store,
   Sun,
@@ -24,6 +25,7 @@ import { useTheme } from '../context/ThemeContext';
 import { adminApi } from '../api/adminApi';
 import { StudentBrandLogo } from './BrandLogo';
 import { ConfirmDialog } from './UiPrimitives';
+import { AiRightSidebar } from './AiRightSidebar';
 
 const NAV_GROUPS: Array<{
   title: string;
@@ -82,6 +84,7 @@ export const AdminLayout: React.FC = () => {
   const { preset, isDark, toggleDark, openPicker } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [health, setHealth] = useState<'up' | 'down' | 'checking'>('checking');
   const location = useLocation();
   const mainRef = useRef<HTMLElement | null>(null);
@@ -303,6 +306,23 @@ export const AdminLayout: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Panda AI Right Sidebar Toggle */}
+            <button
+              type="button"
+              onClick={() => setAiOpen((prev) => !prev)}
+              aria-pressed={aiOpen}
+              aria-label={aiOpen ? 'Đóng Trợ lý Panda AI' : 'Mở Trợ lý Panda AI ở thanh bên phải'}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-full text-xs font-semibold transition sf-theme-transition ${
+                aiOpen
+                  ? 'bg-sf-primary text-sf-on-primary shadow-sm'
+                  : 'bg-sf-soft border border-sf-card-border text-sf-primary hover:bg-sf-primary-container/70'
+              }`}
+              title={aiOpen ? 'Đóng Trợ lý Panda AI' : 'Mở Trợ lý Panda AI ở thanh bên phải'}
+            >
+              <Sparkles aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Panda AI</span>
+            </button>
+
             {/* Theme Color Picker Trigger */}
             <button
               type="button"
@@ -372,6 +392,9 @@ export const AdminLayout: React.FC = () => {
           <Outlet />
         </main>
       </div>
+
+      {/* Right Sidebar Trợ lý Panda AI */}
+      <AiRightSidebar open={aiOpen} onClose={() => setAiOpen(false)} portal="admin" />
 
       <ConfirmDialog
         open={confirmLogout}

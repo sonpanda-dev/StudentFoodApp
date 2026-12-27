@@ -99,6 +99,31 @@ public class OwnerRemoteDataSource {
                 .ignoreElement();
     }
 
+    // ================== LOCATION CHANGE REQUEST ==================
+
+    public Single<Map<String, Object>> getLatestLocationChangeRequest() {
+        return ownerApiService.getLatestLocationChangeRequest()
+                .map(res -> (res != null && res.isSuccess() && res.getData() != null)
+                        ? res.getData() : Collections.<String, Object>emptyMap());
+    }
+
+    public Single<Map<String, Object>> submitLocationChangeRequest(Map<String, Object> request) {
+        return ownerApiService.submitLocationChangeRequest(request)
+                .map(res -> {
+                    if (res != null && res.isSuccess() && res.getData() != null) {
+                        return res.getData();
+                    }
+                    String msg = (res != null && res.getMessage() != null)
+                            ? res.getMessage() : "Không thể gửi yêu cầu đổi địa chỉ";
+                    throw new RuntimeException(msg);
+                });
+    }
+
+    public Completable cancelLocationChangeRequest() {
+        return ownerApiService.cancelLocationChangeRequest()
+                .ignoreElement();
+    }
+
     // ================== REVIEWS ==================
 
     public Single<List<Map<String, Object>>> getOwnerClaims() {

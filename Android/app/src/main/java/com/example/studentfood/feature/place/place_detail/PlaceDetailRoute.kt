@@ -3,6 +3,8 @@ package com.example.studentfood.feature.place.place_detail
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,6 +17,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -219,9 +222,10 @@ fun PlaceDetailRoute(
         )
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     PlaceDetailScreen(
         uiState = uiState,
-        autoScrollEnabled = previewBannerIndex == null,
+        autoScrollEnabled = previewBannerIndex == null && selectedHighlightForDetail == null,
         bannerSyncPage = bannerSyncPage,
         onBannerSyncConsumed = { bannerSyncPage = null },
         onBackClick = onNavigateBack,
@@ -311,9 +315,15 @@ fun PlaceDetailRoute(
         onMenuCategorySelect = { index -> selectedMenuCategoryIndex = index },
         onMenuItemLikeClick = { item ->
             val key = item.itemId ?: item.itemName ?: item.hashCode().toString()
-            val updated = (likedMenuCounts[key] ?: item.likes) + 1
-            item.likes = updated
-            likedMenuCounts = likedMenuCounts + (key to updated)
+            if (likedMenuCounts.containsKey(key)) {
+                val updated = ((likedMenuCounts[key] ?: item.likes) - 1).coerceAtLeast(0)
+                item.likes = updated
+                likedMenuCounts = likedMenuCounts - key
+            } else {
+                val updated = item.likes + 1
+                item.likes = updated
+                likedMenuCounts = likedMenuCounts + (key to updated)
+            }
         },
         onContributeMenuClick = {
             if (place != null) showContributeMenuSheet = true
@@ -389,11 +399,15 @@ fun PlaceDetailRoute(
     }
 
     selectedHighlightForDetail?.let { highlight ->
-        HighlightDetailSheet(
-            highlight = highlight,
+        val idx = uiState.highlights.indexOfFirst { it.id == highlight.id }.coerceAtLeast(0)
+        HighlightReelViewerDialog(
+            highlights = uiState.highlights,
+            initialIndex = idx,
+            placeName = uiState.placeName,
+            placeAvatarUrl = PlaceUiMapper.getAvatarUrl(place),
             isOwner = uiState.isOwner,
-            onEdit = { highlightForEdit = true to highlight },
-            onDelete = { highlightViewModel.delete(highlight.id) },
+            onEdit = { target -> highlightForEdit = true to target },
+            onDelete = { target -> highlightViewModel.delete(target.id) },
             onDismiss = { selectedHighlightForDetail = null }
         )
     }
@@ -572,6 +586,7 @@ fun PlaceDetailRoute(
                 }
             }
         )
+    }
     }
 }
 

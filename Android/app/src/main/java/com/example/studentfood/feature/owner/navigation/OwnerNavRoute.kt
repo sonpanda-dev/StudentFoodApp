@@ -4,22 +4,21 @@ import android.net.Uri
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.example.studentfood.R
-import com.example.studentfood.feature.home.navigation.HomeNavRoute
 import com.example.studentfood.feature.student.navigation.StudentNavRoute
 
 /**
- * 4 nested graph tương ứng với 4 tab điều hướng của vai trò Chủ quán (Owner),
+ * 4 nested graph thuần quản trị cho vai trò Chủ quán (Owner),
  * tất cả nằm trong 1 [androidx.navigation.compose.NavHost] duy nhất.
  */
 object OwnerGraph {
-    const val HOME = "owner_graph_home"
     const val MANAGE = "owner_graph_manage"
-    const val COMMUNITY = "owner_graph_community"
+    const val MENU = "owner_graph_menu"
+    const val REVIEWS = "owner_graph_reviews"
     const val PROFILE = "owner_graph_profile"
 }
 
 /**
- * 4 tab điều hướng chính của Chủ quán (khớp `menu_bottom_nav_owner.xml`, nút giữa mở Trợ lý AI).
+ * 4 tab điều hướng thuần Chủ quán (2 tab trái + nút Đăng nhanh ở giữa + 2 tab phải).
  */
 enum class OwnerTab(
     val graphRoute: String,
@@ -27,23 +26,23 @@ enum class OwnerTab(
     @StringRes val labelRes: Int,
     @DrawableRes val iconRes: Int
 ) {
-    Home(
-        graphRoute = OwnerGraph.HOME,
-        startRoute = HomeNavRoute.Feed.route,
-        labelRes = R.string.action_home,
-        iconRes = R.drawable.ic_home
-    ),
     Manage(
         graphRoute = OwnerGraph.MANAGE,
         startRoute = OwnerNavRoute.ManagePlace.route,
-        labelRes = R.string.action_owner,
+        labelRes = R.string.action_owner_shop,
         iconRes = R.drawable.ic_place
     ),
-    Community(
-        graphRoute = OwnerGraph.COMMUNITY,
-        startRoute = StudentNavRoute.CommunityMain.route,
-        labelRes = R.string.action_community,
-        iconRes = R.drawable.ic_community
+    Menu(
+        graphRoute = OwnerGraph.MENU,
+        startRoute = OwnerNavRoute.OwnerMenuTab.route,
+        labelRes = R.string.action_owner_menu,
+        iconRes = R.drawable.ic_menu
+    ),
+    Reviews(
+        graphRoute = OwnerGraph.REVIEWS,
+        startRoute = OwnerNavRoute.OwnerReviewsTab.route,
+        labelRes = R.string.action_owner_reviews,
+        iconRes = R.drawable.ic_comment
     ),
     Profile(
         graphRoute = OwnerGraph.PROFILE,
@@ -54,12 +53,17 @@ enum class OwnerTab(
 }
 
 /**
- * Các route đặc thù của phân hệ Chủ quán (các màn hình dùng chung tái sử dụng [HomeNavRoute],
- * [com.example.studentfood.feature.community.navigation.CommunityNavRoute] và [StudentNavRoute]).
+ * Các route đặc thù của phân hệ Chủ quán.
  */
 sealed class OwnerNavRoute(val route: String) {
 
     data object ManagePlace : OwnerNavRoute("owner_manage_place")
+
+    /** Tab 2: Quản lý thực đơn trực tiếp từ thanh điều hướng Owner */
+    data object OwnerMenuTab : OwnerNavRoute("owner_menu_tab")
+
+    /** Tab 3: Đánh giá khách hàng & tương tác cộng đồng của quán */
+    data object OwnerReviewsTab : OwnerNavRoute("owner_reviews_tab")
 
     data object ManageMenu : OwnerNavRoute("owner_manage_menu/{restaurantId}") {
         const val ARG_RESTAURANT_ID = "restaurantId"
@@ -92,9 +96,9 @@ sealed class OwnerNavRoute(val route: String) {
     companion object {
         private val TOP_LEVEL_ROUTES by lazy {
             setOf(
-                HomeNavRoute.Feed.route,
                 ManagePlace.route,
-                StudentNavRoute.CommunityMain.route,
+                OwnerMenuTab.route,
+                OwnerReviewsTab.route,
                 StudentNavRoute.ProfileMain.route
             )
         }

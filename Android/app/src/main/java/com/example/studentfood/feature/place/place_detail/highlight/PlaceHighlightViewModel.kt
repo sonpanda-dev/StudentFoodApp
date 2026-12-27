@@ -1,5 +1,6 @@
 package com.example.studentfood.feature.place.place_detail.highlight
 
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
@@ -9,6 +10,7 @@ import com.example.studentfood.data.remote.datasource.StorageDataSource
 import com.example.studentfood.domain.model.place.PlaceHighlight
 import com.example.studentfood.domain.repository.place.PlaceHighlightRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -19,6 +21,7 @@ import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class PlaceHighlightViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val repository: PlaceHighlightRepository,
     private val storageDataSource: StorageDataSource
 ) : ViewModel() {
@@ -62,7 +65,13 @@ class PlaceHighlightViewModel @Inject constructor(
             try {
                 withContext(Dispatchers.IO) {
                     val url = if (coverUri != null) {
-                        val path = "place_highlights/$currentPlaceId/${UUID.randomUUID()}.jpg"
+                        val mime = context.contentResolver.getType(coverUri).orEmpty()
+                        val isVideo = mime.startsWith("video/") ||
+                            coverUri.toString().lowercase().let {
+                                it.endsWith(".mp4") || it.endsWith(".mov") || it.endsWith(".webm")
+                            }
+                        val ext = if (isVideo) "mp4" else "jpg"
+                        val path = "place_highlights/$currentPlaceId/${UUID.randomUUID()}.$ext"
                         storageDataSource.uploadImage(path, coverUri).await()
                     } else {
                         highlight.coverImageUrl.orEmpty()
