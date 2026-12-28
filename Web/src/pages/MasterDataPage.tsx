@@ -15,6 +15,11 @@ import {
   StudentSwitch,
   useToast,
 } from '../components/UiPrimitives';
+import {
+  CategoryDbIcon,
+  getCategoryAccentByDbIcon,
+} from '../components/student/CategoryDbIcon';
+import { DB_CATEGORY_ICON_KEYS } from '../components/student/categoryDbIconData';
 
 type TabKey = 'banners' | 'categories' | 'universities' | 'tags';
 
@@ -238,6 +243,7 @@ export const MasterDataPage: React.FC = () => {
               <input
                 id={extra1Id}
                 required={tab === 'universities'}
+                list={tab === 'categories' ? 'sf-db-category-icons' : undefined}
                 value={extra1}
                 onChange={(e) => setExtra1(e.target.value)}
                 className="w-full px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sf-primary/35 focus:border-sf-primary transition"
@@ -245,10 +251,17 @@ export const MasterDataPage: React.FC = () => {
                   tab === 'universities'
                     ? 'Bắt buộc (VD: UTC)'
                     : tab === 'categories'
-                    ? 'VD: utensils, coffee (tùy chọn)'
+                    ? 'VD: ic_food_rice hoặc https://...'
                     : 'Tùy chọn...'
                 }
               />
+              {tab === 'categories' && (
+                <datalist id="sf-db-category-icons">
+                  {DB_CATEGORY_ICON_KEYS.map((key) => (
+                    <option key={key} value={key} />
+                  ))}
+                </datalist>
+              )}
             </div>
             {(tab === 'banners' || tab === 'universities') && (
               <div>
@@ -327,6 +340,22 @@ export const MasterDataPage: React.FC = () => {
                                 className="w-14 h-9 rounded-lg object-cover border border-sf-outline-variant shrink-0"
                               />
                             )}
+                          {tab === 'categories' && (
+                            <div
+                              className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 overflow-hidden ${getCategoryAccentByDbIcon(
+                                typeof item.icon === 'string' ? item.icon : undefined,
+                                typeof item.iconUrl === 'string' ? item.iconUrl : undefined,
+                                label
+                              )}`}
+                            >
+                              <CategoryDbIcon
+                                icon={typeof item.icon === 'string' ? item.icon : undefined}
+                                iconUrl={typeof item.iconUrl === 'string' ? item.iconUrl : undefined}
+                                name={label}
+                                className="w-5 h-5"
+                              />
+                            </div>
+                          )}
                           <div>
                             <p className="font-bold text-sf-on-surface">{label}</p>
                             <p className="text-[11px] text-sf-on-surface-variant tabular-nums">

@@ -38,10 +38,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -50,6 +52,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.example.studentfood.R
 
@@ -578,9 +581,59 @@ fun StudentBottomSheet(
 
 // ==================== 6. BRAND & BACKGROUNDS ====================
 
-private val BrandLogoFontFamily = FontFamily(Font(R.font.font_logo))
+/**
+ * DynaPuff Variable Font (wght: 400..700, wdth: 75..100).
+ * Khai báo rõ variationSettings cho từng weight để Android (API 26+) nội suy đúng trục `wght`
+ * như trình duyệt Web (tránh load mặc định 400 rồi vẽ faux-bold).
+ */
+@OptIn(ExperimentalTextApi::class)
+private val BrandLogoFontFamily = FontFamily(
+    Font(
+        resId = R.font.font_logo,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(400),
+            FontVariation.width(100f)
+        )
+    ),
+    Font(
+        resId = R.font.font_logo,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(500),
+            FontVariation.width(100f)
+        )
+    ),
+    Font(
+        resId = R.font.font_logo,
+        weight = FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(600),
+            FontVariation.width(100f)
+        )
+    ),
+    Font(
+        resId = R.font.font_logo,
+        weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(700),
+            FontVariation.width(100f)
+        )
+    ),
+    Font(
+        resId = R.font.font_logo,
+        weight = FontWeight.ExtraBold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(700),
+            FontVariation.width(100f)
+        )
+    )
+)
 
-/** Logo chữ "SFood" đồng bộ toàn app (chữ S xanh lá, chữ Food đen/trắng theo theme) */
+/**
+ * Logo chữ "SFood" đồng bộ với bản Web (BrandLogo.tsx):
+ * chữ "S" màu brandAccent, chữ "Food" màu brandTitle, DynaPuff Bold (wght=700), tracking -0.03em.
+ */
 @Composable
 fun StudentBrandLogo(
     modifier: Modifier = Modifier,
@@ -599,7 +652,9 @@ fun StudentBrandLogo(
         fontFamily = BrandLogoFontFamily,
         fontWeight = FontWeight.ExtraBold,
         fontSize = fontSize,
-        letterSpacing = (-0.5).sp,
+        letterSpacing = (-0.03f).em,
+        maxLines = 1,
+        softWrap = false,
         modifier = modifier
     )
 }

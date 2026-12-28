@@ -22,7 +22,6 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.LaptopMac
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.NightsStay
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -121,7 +120,6 @@ val STUDENT_NEED_SCENARIOS: List<StudentNeedScenarioItem> = listOf(
 @Composable
 fun StudentNeedDiscoverySection(
     onScenarioClick: (StudentNeedScenarioItem) -> Unit,
-    onOpenFullFilterClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val dimens = StudentTheme.dimens
@@ -156,36 +154,6 @@ fun StudentNeedDiscoverySection(
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onOpenFullFilterClick)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = "6 tiêu chí",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
             }
         }
 
@@ -322,7 +290,6 @@ private fun StudentNeedDiscoveryLightPreview() {
         StudentAmbientBackground {
             StudentNeedDiscoverySection(
                 onScenarioClick = {},
-                onOpenFullFilterClick = {},
                 modifier = Modifier.padding(vertical = 12.dp)
             )
         }
@@ -336,7 +303,6 @@ private fun StudentNeedDiscoveryDarkPreview() {
         StudentAmbientBackground {
             StudentNeedDiscoverySection(
                 onScenarioClick = {},
-                onOpenFullFilterClick = {},
                 modifier = Modifier.padding(vertical = 12.dp)
             )
         }

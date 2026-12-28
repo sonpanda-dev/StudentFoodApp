@@ -181,8 +181,7 @@ fun HomeScreen(
             item(key = "home_student_scenarios", contentType = HomeFeedContentType.SCENARIOS) {
                 Spacer(modifier = Modifier.height(dimens.spacingXl))
                 StudentNeedDiscoverySection(
-                    onScenarioClick = onScenarioClick,
-                    onOpenFullFilterClick = onFilterClick
+                    onScenarioClick = onScenarioClick
                 )
             }
 

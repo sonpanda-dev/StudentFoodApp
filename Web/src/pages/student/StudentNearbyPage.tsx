@@ -43,6 +43,7 @@ import {
   PlaceNoPhotoArtwork,
 } from '../../components/student/PlaceCard';
 import { NearbyPlacePreviewCard } from '../../components/student/NearbyPlacePreviewCard';
+import { CategoryDbIcon } from '../../components/student/CategoryDbIcon';
 import {
   buildImmediatePreviewFromSummary,
   computePlaceDistanceKm,
@@ -859,18 +860,25 @@ export const StudentNearbyPage: React.FC = () => {
       >
         Tất cả
       </button>
-      {categories.slice(0, 8).map((c) => (
+      {categories.slice(0, 12).map((c) => (
         <button
           key={c.categoryId}
           type="button"
           onClick={() => setSelectedCat(c.name)}
-          className={`shrink-0 py-2 text-xs font-bold border-b-2 transition ${
+          className={`shrink-0 inline-flex items-center gap-1.5 py-2 text-xs font-bold border-b-2 transition ${
             selectedCat === c.name
               ? 'border-sf-primary text-sf-primary'
               : 'border-transparent text-sf-on-surface-variant hover:text-sf-on-surface'
           }`}
         >
-          {c.name}
+          <CategoryDbIcon
+            icon={c.icon}
+            iconUrl={c.iconUrl}
+            name={c.name}
+            className="w-3.5 h-3.5 shrink-0"
+            imgClassName="w-4 h-4 rounded-full object-cover shrink-0"
+          />
+          <span>{c.name}</span>
         </button>
       ))}
     </div>

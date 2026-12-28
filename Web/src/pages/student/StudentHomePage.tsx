@@ -48,13 +48,16 @@ import {
 import { StudentBrandLogo } from '../../components/BrandLogo';
 import {
   AndroidSectionHeader,
-  CategoryIcon,
   formatVnd,
   getPlaceImage,
   PlaceNoPhotoArtwork,
   StudentPlaceCard,
   StudentPlaceHorizontalCard,
 } from '../../components/student/PlaceCard';
+import {
+  CategoryDbIcon,
+  getCategoryAccentByDbIcon,
+} from '../../components/student/CategoryDbIcon';
 import {
   refinePlacesForStudentNeeds,
   STUDENT_AMENITY_OPTIONS,
@@ -67,9 +70,9 @@ import {
   buildExploreUrlFromHomeFilters,
   countActiveHomeFilters,
   EMPTY_HOME_FILTERS,
-  HomeFilterModal,
+  HomeFilterCard,
   type HomeFilterState,
-} from '../../components/student/HomeFilterModal';
+} from '../../components/student/HomeFilterCard';
 
 const PLACEHOLDER_ROTATION = [
   'Cơm tấm sườn bì chả mỡ hành...',
@@ -84,32 +87,6 @@ function getTimeGreeting(): string {
   if (h >= 11 && h < 14) return 'Chào buổi trưa';
   if (h >= 14 && h < 18) return 'Chào buổi chiều';
   return 'Chào buổi tối';
-}
-
-function getCategoryAccentClass(name: string): string {
-  const n = name.toLowerCase();
-  if (n.includes('trà sữa') || n.includes('đồ uống') || n.includes('nước')) {
-    return 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/20';
-  }
-  if (n.includes('cafe') || n.includes('cà phê')) {
-    return 'bg-amber-600/12 text-amber-800 dark:text-amber-300 border-amber-500/20';
-  }
-  if (n.includes('lẩu') || n.includes('nướng')) {
-    return 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/20';
-  }
-  if (n.includes('gà') || n.includes('fast') || n.includes('pizza') || n.includes('burger')) {
-    return 'bg-orange-500/12 text-orange-700 dark:text-orange-300 border-orange-500/20';
-  }
-  if (n.includes('chè') || n.includes('tráng miệng') || n.includes('kem')) {
-    return 'bg-pink-500/12 text-pink-700 dark:text-pink-300 border-pink-500/20';
-  }
-  if (n.includes('bún') || n.includes('phở') || n.includes('mì') || n.includes('cháo')) {
-    return 'bg-sky-500/12 text-sky-700 dark:text-sky-300 border-sky-500/20';
-  }
-  if (n.includes('ăn vặt') || n.includes('vỉa hè')) {
-    return 'bg-violet-500/12 text-violet-700 dark:text-violet-300 border-violet-500/20';
-  }
-  return 'bg-sf-soft text-sf-primary border-sf-card-border/80';
 }
 
 function getWeatherMoodHint(temp?: number): string {
@@ -131,24 +108,6 @@ function getRankBadgeClass(rank: number): string {
   }
   return 'bg-sf-surface-variant text-sf-on-surface-variant';
 }
-
-const CategoryThumb: React.FC<{ iconUrl?: string | null; name: string }> = ({ iconUrl, name }) => {
-  const [imgFailed, setImgFailed] = useState(false);
-  const hasValidUrl = Boolean(iconUrl && /^https?:\/\//i.test(iconUrl.trim()));
-
-  if (hasValidUrl && !imgFailed) {
-    return (
-      <img
-        src={iconUrl!}
-        alt=""
-        loading="lazy"
-        onError={() => setImgFailed(true)}
-        className="w-full h-full object-cover"
-      />
-    );
-  }
-  return <CategoryIcon name={name} className="w-6 h-6" />;
-};
 
 const DishThumb: React.FC<{ imageUrl?: string | null; name: string }> = ({ imageUrl, name }) => {
   const [imgFailed, setImgFailed] = useState(false);
@@ -276,10 +235,16 @@ export const StudentHomePage: React.FC = () => {
   const [trendingPlaces, setTrendingPlaces] = useState<RestaurantSummary[]>([]);
   const [feedPlaces, setFeedPlaces] = useState<RestaurantSummary[]>([]);
 
-  const [filterModalOpen, setFilterModalOpen] = useState(false);
   const [homeFilters, setHomeFilters] = useState<HomeFilterState>(EMPTY_HOME_FILTERS);
   const [filteredPlaces, setFilteredPlaces] = useState<RestaurantSummary[]>([]);
   const [filteredLoading, setFilteredLoading] = useState(false);
+
+  const scrollToFilterCard = () => {
+    document.getElementById('home-filter-card')?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    });
+  };
 
   const activeFilterCount = useMemo(() => countActiveHomeFilters(homeFilters), [homeFilters]);
   const activeScenarioDef = useMemo(
@@ -675,14 +640,12 @@ export const StudentHomePage: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={() => setFilterModalOpen(true)}
+            onClick={scrollToFilterCard}
             aria-label={
               activeFilterCount > 0
-                ? `Mở bộ lọc quán ăn (${activeFilterCount} tiêu chí đang áp dụng)`
-                : 'Mở bộ lọc quán ăn'
+                ? `Đi tới bộ lọc quán ăn (${activeFilterCount} tiêu chí đang áp dụng)`
+                : 'Đi tới bộ lọc quán ăn'
             }
-            aria-haspopup="dialog"
-            aria-expanded={filterModalOpen}
             className={`relative w-12 h-12 rounded-full border flex items-center justify-center shrink-0 transition shadow-sm ${
               activeFilterCount > 0
                 ? 'sf-gradient-btn border-transparent text-white'
@@ -836,7 +799,7 @@ export const StudentHomePage: React.FC = () => {
             </p>
           </div>
 
-          {/* Integrated Clean Search Bar + In-Place Filter Button + Quick Actions */}
+          {/* Integrated Clean Search Bar + Quick Actions */}
           <div className="relative z-10 space-y-3.5">
             <form onSubmit={handleQuickSearch} className="flex items-center gap-2.5 max-w-2xl">
               <div className="sf-hero-search flex-1 h-[56px] rounded-full flex items-center pl-5 pr-2 gap-3">
@@ -861,26 +824,6 @@ export const StudentHomePage: React.FC = () => {
                   Tìm kiếm
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setFilterModalOpen(true)}
-                aria-haspopup="dialog"
-                aria-expanded={filterModalOpen}
-                title="Mở bộ lọc 6 tiêu chí sinh viên"
-                className={`h-[56px] px-5 rounded-full backdrop-blur-md border text-xs font-extrabold inline-flex items-center gap-2 shrink-0 whitespace-nowrap transition ${
-                  activeFilterCount > 0
-                    ? 'bg-white text-neutral-900 border-white shadow-md hover:bg-white/95'
-                    : 'bg-black/22 hover:bg-black/32 border-white/25 text-white'
-                }`}
-              >
-                <SlidersHorizontal aria-hidden="true" className="w-4 h-4" />
-                <span>Bộ lọc</span>
-                {activeFilterCount > 0 && (
-                  <span className="min-w-[20px] h-5 px-1.5 rounded-full sf-gradient-btn text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums">
-                    {activeFilterCount}
-                  </span>
-                )}
-              </button>
             </form>
 
             {/* Quick action pills */}
@@ -1026,132 +969,97 @@ export const StudentHomePage: React.FC = () => {
         <HomeContentSkeleton />
       ) : (
         <>
-          {/* Active In-Place Filter Results (only shown when filters are applied via the "Bộ lọc" button) */}
-          {activeFilterCount > 0 && (
-            <section
-              aria-label="Kết quả theo bộ lọc sinh viên"
-              className="rounded-[24px] bg-sf-surface border border-sf-outline-variant/75 p-5 sm:p-6 space-y-4 shadow-sm"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base sm:text-lg font-extrabold text-sf-on-surface tracking-tight">
+          {/* Standalone 6-Dimension Student Filter Card (directly on Home page) */}
+          <HomeFilterCard
+            value={homeFilters}
+            areaLabel={heroAreaLabel}
+            exploreUrl={buildExploreUrlFromHomeFilters(homeFilters, {
+              q: quickQuery,
+              universityId: uniId,
+            })}
+            onChange={setHomeFilters}
+            onReset={() => setHomeFilters(EMPTY_HOME_FILTERS)}
+          >
+            {activeFilterCount > 0 && (
+              <div className="pt-4 border-t border-sf-outline-variant/65 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <h3 className="text-sm sm:text-base font-extrabold text-sf-on-surface">
                       {activeScenarioDef
-                        ? activeScenarioDef.question
-                        : `Quán ăn phù hợp bộ lọc (${filteredPlaces.length})`}
-                    </h2>
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-sf-primary-container text-sf-on-primary-container text-[11px] font-extrabold tabular-nums">
-                      {activeFilterCount} tiêu chí
-                    </span>
+                        ? `${activeScenarioDef.question} (${filteredPlaces.length} quán)`
+                        : `Kết quả phù hợp (${filteredPlaces.length} quán)`}
+                    </h3>
+                    {activeScenarioDef && (
+                      <p className="text-xs text-sf-on-surface-variant">
+                        {activeScenarioDef.subtitle}
+                      </p>
+                    )}
                   </div>
-                  <p className="text-xs text-sf-on-surface-variant">
-                    {activeScenarioDef
-                      ? activeScenarioDef.subtitle
-                      : `Đang lọc quanh ${heroAreaLabel} theo các tiêu chí bạn đã chọn`}
-                  </p>
+
+                  {activeFilterChips.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {activeFilterChips.map((chip) => (
+                        <span
+                          key={chip.key}
+                          className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-sf-surface-variant/70 border border-sf-outline-variant/75 text-xs font-bold text-sf-on-surface"
+                        >
+                          <span>{chip.label}</span>
+                          <button
+                            type="button"
+                            aria-label={`Bỏ tiêu chí ${chip.label}`}
+                            onClick={chip.onRemove}
+                            className="w-5 h-5 rounded-full hover:bg-sf-surface flex items-center justify-center text-sf-on-surface-variant hover:text-sf-primary transition"
+                          >
+                            <X aria-hidden="true" className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setFilterModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-sf-soft border border-sf-card-border text-sf-primary text-xs font-bold hover:bg-sf-primary-container transition"
-                  >
-                    <SlidersHorizontal aria-hidden="true" className="w-3.5 h-3.5" />
-                    <span>Chỉnh bộ lọc</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHomeFilters(EMPTY_HOME_FILTERS)}
-                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-sf-surface-variant/75 text-sf-on-surface-variant hover:text-sf-on-surface text-xs font-bold transition"
-                  >
-                    <RotateCcw aria-hidden="true" className="w-3.5 h-3.5" />
-                    <span>Xóa lọc</span>
-                  </button>
-                  <Link
-                    to={buildExploreUrlFromHomeFilters(homeFilters, {
-                      q: quickQuery,
-                      universityId: uniId,
-                    })}
-                    className="inline-flex items-center gap-1 h-9 px-3.5 rounded-full sf-gradient-btn text-white text-xs font-extrabold"
-                  >
-                    <span>Xem ở Khám phá</span>
-                    <ArrowRight aria-hidden="true" className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              </div>
-
-              {activeFilterChips.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {activeFilterChips.map((chip) => (
-                    <span
-                      key={chip.key}
-                      className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-sf-surface-variant/70 border border-sf-outline-variant/75 text-xs font-bold text-sf-on-surface"
-                    >
-                      <span>{chip.label}</span>
-                      <button
-                        type="button"
-                        aria-label={`Bỏ tiêu chí ${chip.label}`}
-                        onClick={chip.onRemove}
-                        className="w-5 h-5 rounded-full hover:bg-sf-surface flex items-center justify-center text-sf-on-surface-variant hover:text-sf-primary transition"
-                      >
-                        <X aria-hidden="true" className="w-3 h-3" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {filteredLoading ? (
-                <PlaceGridSkeleton count={4} />
-              ) : filteredPlaces.length === 0 ? (
-                <div className="rounded-2xl bg-sf-surface-variant/35 border border-sf-outline-variant/65 p-6 text-center space-y-2.5">
-                  <p className="text-sm font-bold text-sf-on-surface">
-                    Chưa tìm thấy quán nào khớp toàn bộ tiêu chí quanh {heroAreaLabel}
-                  </p>
-                  <p className="text-xs text-sf-on-surface-variant">
-                    Thử nới lỏng khoảng cách hoặc giảm bớt tiêu chí trong bộ lọc để xem thêm quán ngon.
-                  </p>
-                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setFilterModalOpen(true)}
-                      className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full sf-gradient-btn text-white text-xs font-bold"
-                    >
-                      <SlidersHorizontal aria-hidden="true" className="w-3.5 h-3.5" />
-                      Đổi tiêu chí lọc
-                    </button>
+                {filteredLoading ? (
+                  <PlaceGridSkeleton count={4} />
+                ) : filteredPlaces.length === 0 ? (
+                  <div className="rounded-2xl bg-sf-surface-variant/35 border border-sf-outline-variant/65 p-6 text-center space-y-2.5">
+                    <p className="text-sm font-bold text-sf-on-surface">
+                      Chưa tìm thấy quán nào khớp toàn bộ tiêu chí quanh {heroAreaLabel}
+                    </p>
+                    <p className="text-xs text-sf-on-surface-variant">
+                      Thử nới lỏng khoảng cách hoặc bỏ bớt 1–2 tiêu chí phía trên để xem thêm quán ngon.
+                    </p>
                     <button
                       type="button"
                       onClick={() => setHomeFilters(EMPTY_HOME_FILTERS)}
                       className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-sf-soft text-sf-primary text-xs font-bold hover:bg-sf-primary-container transition"
                     >
+                      <RotateCcw aria-hidden="true" className="w-3.5 h-3.5" />
                       Đặt lại bộ lọc
                     </button>
                   </div>
-                </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:hidden">
-                    {filteredPlaces.map((p) => (
-                      <StudentPlaceHorizontalCard key={p.placeId} place={p} />
-                    ))}
-                  </div>
-                  <div className="hidden lg:grid lg:grid-cols-4 gap-5">
-                    {filteredPlaces.slice(0, 8).map((p) => (
-                      <StudentPlaceCard
-                        key={p.placeId}
-                        place={p}
-                        compact
-                        isFavorited={favoritedIds[p.placeId]}
-                        onFavoriteToggle={handleFavoriteToggle}
-                      />
-                    ))}
-                  </div>
-                </>
-              )}
-            </section>
-          )}
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:hidden">
+                      {filteredPlaces.map((p) => (
+                        <StudentPlaceHorizontalCard key={p.placeId} place={p} />
+                      ))}
+                    </div>
+                    <div className="hidden lg:grid lg:grid-cols-4 gap-5">
+                      {filteredPlaces.slice(0, 8).map((p) => (
+                        <StudentPlaceCard
+                          key={p.placeId}
+                          place={p}
+                          compact
+                          isFavorited={favoritedIds[p.placeId]}
+                          onFavoriteToggle={handleFavoriteToggle}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </HomeFilterCard>
 
           {/* 4.5. Dish Price & Portion Comparison Spotlight (Priority #3 — Feature 1.3) */}
           <section aria-label="So sánh giá và khẩu phần quanh khu vực">
@@ -1191,7 +1099,7 @@ export const StudentHomePage: React.FC = () => {
             </div>
           </section>
 
-          {/* 5. Categories Grid — Curated Culinary Tints, Zero Broken Images */}
+          {/* 5. Categories Grid — Loaded directly from DB icon / iconUrl (Android 1:1 parity) */}
           {categories.length > 0 && (
             <section className="space-y-4">
               <AndroidSectionHeader
@@ -1200,19 +1108,26 @@ export const StudentHomePage: React.FC = () => {
                 actionLabel="Xem tất cả"
                 actionTo="/student/explore"
               />
-              <div className="grid grid-rows-2 grid-flow-col auto-cols-[84px] sm:auto-cols-[96px] lg:grid-rows-none lg:grid-flow-row lg:grid-cols-6 xl:grid-cols-8 gap-3 lg:gap-4 overflow-x-auto lg:overflow-visible no-scrollbar pb-1">
-                {categories.slice(0, 16).map((cat) => (
+              <div className="grid grid-rows-2 grid-flow-col auto-cols-[84px] sm:auto-cols-[96px] lg:grid-rows-none lg:grid-flow-row lg:grid-cols-6 xl:grid-cols-9 gap-3 lg:gap-3.5 overflow-x-auto lg:overflow-visible no-scrollbar pb-1">
+                {categories.map((cat) => (
                   <Link
                     key={cat.categoryId}
                     to={`/student/explore?type=${encodeURIComponent(cat.name)}`}
-                    className="group flex flex-col items-center gap-2.5 p-2.5 lg:p-3.5 rounded-2xl bg-sf-surface border border-sf-outline-variant/65 hover:border-sf-primary/45 hover:shadow-[0_12px_26px_-14px_rgba(0,0,0,0.2)] dark:hover:shadow-[0_12px_26px_-14px_rgba(0,0,0,0.6)] text-center transition-all duration-200"
+                    className="group flex flex-col items-center gap-2.5 p-2.5 lg:p-3 rounded-2xl bg-sf-surface border border-sf-outline-variant/65 hover:border-sf-primary/45 hover:shadow-[0_12px_26px_-14px_rgba(0,0,0,0.2)] dark:hover:shadow-[0_12px_26px_-14px_rgba(0,0,0,0.6)] text-center transition-all duration-200"
                   >
                     <div
-                      className={`w-12 h-12 lg:w-[52px] lg:h-[52px] rounded-2xl border flex items-center justify-center group-hover:scale-105 transition-transform overflow-hidden ${getCategoryAccentClass(
+                      className={`w-12 h-12 lg:w-[52px] lg:h-[52px] rounded-2xl border flex items-center justify-center group-hover:scale-105 transition-transform overflow-hidden ${getCategoryAccentByDbIcon(
+                        cat.icon,
+                        cat.iconUrl,
                         cat.name
                       )}`}
                     >
-                      <CategoryThumb iconUrl={cat.iconUrl} name={cat.name} />
+                      <CategoryDbIcon
+                        icon={cat.icon}
+                        iconUrl={cat.iconUrl}
+                        name={cat.name}
+                        className="w-7 h-7"
+                      />
                     </div>
                     <span className="text-xs font-bold text-sf-on-surface group-hover:text-sf-primary transition-colors leading-snug line-clamp-2 w-full">
                       {cat.name}
@@ -1584,19 +1499,26 @@ export const StudentHomePage: React.FC = () => {
                 >
                   Tất cả
                 </button>
-                {categories.slice(0, 10).map((c) => (
+                {categories.slice(0, 12).map((c) => (
                   <button
                     key={c.categoryId}
                     type="button"
                     aria-pressed={selectedCategory === c.name}
                     onClick={() => setSelectedCategory(c.name)}
-                    className={`shrink-0 h-9 px-4 rounded-full text-xs font-bold transition whitespace-nowrap ${
+                    className={`shrink-0 inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-xs font-bold transition whitespace-nowrap ${
                       selectedCategory === c.name
                         ? 'sf-gradient-btn text-white'
                         : 'bg-sf-surface border border-sf-outline-variant/85 text-sf-on-surface hover:border-sf-primary/45 hover:bg-sf-soft/45'
                     }`}
                   >
-                    {c.name}
+                    <CategoryDbIcon
+                      icon={c.icon}
+                      iconUrl={c.iconUrl}
+                      name={c.name}
+                      className="w-3.5 h-3.5 shrink-0"
+                      imgClassName="w-4 h-4 rounded-full object-cover shrink-0"
+                    />
+                    <span>{c.name}</span>
                   </button>
                 ))}
               </div>
@@ -1638,18 +1560,6 @@ export const StudentHomePage: React.FC = () => {
           </section>
         </>
       )}
-
-      {/* In-Place 6-Dimension Student Filter Modal */}
-      <HomeFilterModal
-        open={filterModalOpen}
-        onClose={() => setFilterModalOpen(false)}
-        value={homeFilters}
-        areaLabel={heroAreaLabel}
-        onApply={(next) => setHomeFilters(next)}
-        onOpenExplore={(next) =>
-          navigate(buildExploreUrlFromHomeFilters(next, { q: quickQuery, universityId: uniId }))
-        }
-      />
 
       {/* Random Place Picker Modal */}
       <AccessibleModal
