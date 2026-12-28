@@ -1,7 +1,6 @@
 package com.example.studentfood.feature.student.nearby.map
 
 import android.Manifest
-import android.content.res.Configuration
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,21 +21,20 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.asFlow
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.studentfood.R
 import com.example.studentfood.core.location.GeocodingHelper
 import com.example.studentfood.core.location.LocationHelper
+import com.example.studentfood.core.map.MapLibreConfig
 import com.example.studentfood.feature.home.header.location.LocationViewModel
 import com.example.studentfood.feature.home.header.map.MapScreen
 import com.example.studentfood.feature.home.header.map.MapUiState
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.GoogleMap
-import com.google.android.gms.maps.MapView
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.MapStyleOptions
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
 
 /**
- * Stateful Compose Route cho màn hình chọn tọa độ trên bản đồ ([LocationPickerFragment]),
- * tái sử dụng trực tiếp [MapScreen] để đồng nhất thiết kế với luồng Home.
+ * Stateful Compose Route cho màn hình chọn tọa độ trên bản đồ (MapLibre GL — đồng bộ Web).
  */
 @Composable
 fun LocationPickerRoute(
@@ -59,7 +57,7 @@ fun LocationPickerRoute(
         }
     }
 
-    var googleMap by remember { mutableStateOf<GoogleMap?>(null) }
+    var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var waitingForFix by remember { mutableStateOf(false) }
 
     var uiState by remember {
@@ -92,12 +90,12 @@ fun LocationPickerRoute(
         locationViewModel.getCurrentLocation()
     }
 
-    LaunchedEffect(currentLocationFix, googleMap) {
+    LaunchedEffect(currentLocationFix, mapLibreMap) {
         val fix = currentLocationFix ?: return@LaunchedEffect
-        val map = googleMap ?: return@LaunchedEffect
+        val map = mapLibreMap ?: return@LaunchedEffect
         if (waitingForFix) {
             waitingForFix = false
-            map.animateCamera(CameraUpdateFactory.newLatLngZoom(fix, 17f))
+            map.animateCamera(CameraUpdateFactory.newLatLngZoom(fix, 16.5))
             reverseGeocode(fix)
         }
     }
@@ -123,7 +121,10 @@ fun LocationPickerRoute(
         }
     }
 
-    val mapView = remember { MapView(context) }
+    val mapView = remember {
+        MapLibre.getInstance(context)
+        MapView(context)
+    }
     DisposableEffect(lifecycleOwner, mapView) {
         var mapCreated = false
         val observer = LifecycleEventObserver { _, event ->
@@ -177,44 +178,32 @@ fun LocationPickerRoute(
             factory = { mapView },
             modifier = Modifier.fillMaxSize(),
             update = { view ->
-                if (googleMap == null) {
+                if (mapLibreMap == null) {
                     view.getMapAsync { map ->
-                        googleMap = map
+                        mapLibreMap = map
+                        map.uiSettings.apply {
+                            isCompassEnabled = true
+                            isLogoEnabled = false
+                            isAttributionEnabled = true
+                        }
 
-                        val isNight = (context.resources.configuration.uiMode and
-                            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-                        if (isNight) {
-                            runCatching {
-                                map.setMapStyle(
-                                    MapStyleOptions.loadRawResourceStyle(
-                                        context,
-                                        R.raw.map_dark_style
-                                    )
-                                )
+                        map.setStyle(MapLibreConfig.styleUrlForContext(context)) { style ->
+                            MapLibreConfig.enableLocationComponentSafely(context, map, style)
+                            val startLocation = initialSelectedLatLng ?: DEFAULT_HANOI_LAT_LNG
+                            map.moveCamera(CameraUpdateFactory.newLatLngZoom(startLocation, 14.8))
+                            if (initialSelectedLatLng == null) {
+                                requestCurrentLocation()
+                            } else {
+                                reverseGeocode(initialSelectedLatLng)
                             }
                         }
 
-                        map.uiSettings.apply {
-                            isZoomControlsEnabled = false
-                            isMyLocationButtonEnabled = false
-                            isCompassEnabled = true
-                        }
-
-                        val startLocation = initialSelectedLatLng ?: DEFAULT_HANOI_LAT_LNG
-                        map.moveCamera(CameraUpdateFactory.newLatLngZoom(startLocation, 15f))
-
-                        map.setOnCameraMoveStartedListener {
+                        map.addOnCameraMoveStartedListener {
                             uiState = uiState.copy(isMovingCamera = true)
                         }
-                        map.setOnCameraIdleListener {
+                        map.addOnCameraIdleListener {
                             uiState = uiState.copy(isMovingCamera = false)
-                            reverseGeocode(map.cameraPosition.target)
-                        }
-
-                        if (initialSelectedLatLng == null) {
-                            requestCurrentLocation()
-                        } else {
-                            reverseGeocode(initialSelectedLatLng)
+                            map.cameraPosition.target?.let { reverseGeocode(it) }
                         }
                     }
                 }

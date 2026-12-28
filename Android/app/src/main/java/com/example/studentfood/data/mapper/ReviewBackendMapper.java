@@ -3,6 +3,7 @@ package com.example.studentfood.data.mapper;
 import com.example.studentfood.data.dto.DtoMapUtils;
 import com.example.studentfood.domain.model.common.Image;
 import com.example.studentfood.domain.model.place.Review;
+import com.example.studentfood.feature.place.place_detail.review.ReviewStructuredMeta;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -33,13 +34,53 @@ public class ReviewBackendMapper {
         if (userAvatar == null) userAvatar = DtoMapUtils.str(dto, "userAvatar");
         review.authorAvatar = userAvatar;
 
+        if (author != null) {
+            review.authorUniversity = DtoMapUtils.str(author, "universityName");
+            review.authorBadge = DtoMapUtils.str(author, "reviewerBadge");
+        }
+
         review.rating = DtoMapUtils.floatVal(dto, "rating", 5.0f);
+        review.tasteRating = optFloat(dto, "tasteRating");
+        review.priceRating = optFloat(dto, "priceRating");
+        review.spaceRating = optFloat(dto, "spaceRating");
+        review.serviceRating = optFloat(dto, "serviceRating");
+
+        Double spentDbl = DtoMapUtils.dblObj(dto, "spentAmount");
+        if (spentDbl != null && spentDbl > 0) {
+            review.spentAmount = Math.round(spentDbl);
+        }
+
+        // Extract clean dishes + fallback structured metadata from orderedItems
+        List<String> rawOrdered = DtoMapUtils.strList(dto, "orderedItems");
+        ReviewStructuredMeta.ParsedMeta parsedMeta = ReviewStructuredMeta.extractFromOrderedItems(rawOrdered);
+        review.orderedItems = parsedMeta.getCleanDishes();
+
+        Float apiPortion = optFloat(dto, "portionRating");
+        Float apiHygiene = optFloat(dto, "hygieneRating");
+        review.portionRating = apiPortion != null ? apiPortion : parsedMeta.getPortionRating();
+        review.hygieneRating = apiHygiene != null ? apiHygiene : parsedMeta.getHygieneRating();
+
+        String apiDiningMode = DtoMapUtils.str(dto, "diningMode");
+        String apiVisitSlot = DtoMapUtils.str(dto, "visitTimeSlot");
+        String apiVisitedAt = DtoMapUtils.str(dto, "visitedAt");
+        review.diningMode = apiDiningMode != null ? apiDiningMode : parsedMeta.getDiningMode();
+        review.visitTimeSlot = apiVisitSlot != null ? apiVisitSlot : parsedMeta.getVisitTimeSlot();
+        review.visitedAt = apiVisitedAt != null ? apiVisitedAt : parsedMeta.getVisitedAt();
+
         review.title = DtoMapUtils.str(dto, "title");
         review.reviewText = DtoMapUtils.str(dto, "content");
         review.tag = DtoMapUtils.str(dto, "tags");
         review.likeCount = DtoMapUtils.intVal(dto, "likeCount", 0);
         review.commentCount = DtoMapUtils.intVal(dto, "commentCount", 0);
+        review.saveCount = DtoMapUtils.intVal(dto, "saveCount", 0);
+        review.shareCount = DtoMapUtils.intVal(dto, "shareCount", 0);
+        review.helpfulCount = DtoMapUtils.intVal(dto, "helpfulCount", 0);
         review.setLiked(DtoMapUtils.boolVal(dto, "isLiked", false));
+        review.setSaved(DtoMapUtils.boolVal(dto, "isSaved", false));
+        review.isHelpful = DtoMapUtils.boolVal(dto, "isHelpful", false);
+        review.isVerifiedCheckin = DtoMapUtils.boolVal(dto, "isVerifiedCheckin", false);
+        review.reportCount = DtoMapUtils.intVal(dto, "reportCount", 0);
+        review.isReportedByMe = DtoMapUtils.boolVal(dto, "isReportedByMe", false);
         review.ownerReply = DtoMapUtils.str(dto, "ownerReply");
         review.placeName = DtoMapUtils.str(dto, "placeName");
         review.placeAddress = DtoMapUtils.str(dto, "placeAddress");
@@ -93,7 +134,23 @@ public class ReviewBackendMapper {
             review.setImages(images);
         }
 
+        // Trust score & badges (server value with client fallback)
+        Integer apiTrustScore = DtoMapUtils.intObj(dto, "trustScore");
+        String apiTrustLevel = DtoMapUtils.str(dto, "trustLevel");
+        List<String> apiTrustBadges = DtoMapUtils.strList(dto, "trustBadges");
+        ReviewStructuredMeta.TrustResult computedTrust = ReviewStructuredMeta.evaluateReviewTrust(review);
+
+        review.trustScore = (apiTrustScore != null && apiTrustScore > 0) ? apiTrustScore : computedTrust.getScore();
+        review.trustLevel = (apiTrustLevel != null && !apiTrustLevel.isBlank()) ? apiTrustLevel : computedTrust.getLevel();
+        review.trustBadges = !apiTrustBadges.isEmpty() ? new ArrayList<>(apiTrustBadges) : computedTrust.getBadges();
+
         return review;
+    }
+
+    private static Float optFloat(Map<String, Object> dto, String key) {
+        Double d = DtoMapUtils.dblObj(dto, key);
+        if (d == null || d <= 0.0) return null;
+        return d.floatValue();
     }
 
     public static List<Review> toDomainList(List<Map<String, Object>> dtos) {

@@ -1,8 +1,6 @@
 package com.pandafood.dto.review;
 
 import lombok.*;
-import java.util.List;
-import java.util.List;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -21,11 +19,16 @@ public class ReviewResponse {
     private AuthorSummary author;
     private BigDecimal rating;
     private BigDecimal tasteRating;
+    private BigDecimal portionRating;
+    private BigDecimal hygieneRating;
     private BigDecimal priceRating;
     private BigDecimal spaceRating;
     private BigDecimal serviceRating;
     private BigDecimal spentAmount;
     private List<String> orderedItems;
+    private String diningMode;
+    private String visitTimeSlot;
+    private String visitedAt;
     private String title;
     private String content;
     private String tags;
@@ -39,6 +42,11 @@ public class ReviewResponse {
     private Boolean isSaved;
     private Boolean isHelpful;
     private Boolean isVerifiedCheckin;
+    private Integer trustScore;
+    private String trustLevel;
+    private List<String> trustBadges;
+    private Long reportCount;
+    private Boolean isReportedByMe;
     private String ownerReply;
     private Instant ownerReplyAt;
     private BigDecimal newPlaceRating;

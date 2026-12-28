@@ -49,6 +49,11 @@ public interface MenuItemRepository extends JpaRepository<MenuItem, String> {
             "ORDER BY m.recommendCount DESC, m.soldCount DESC")
     List<MenuItem> findTopTrending(@Param("universityId") String universityId, Pageable pageable);
 
+    @Query("SELECT m FROM MenuItem m JOIN FETCH m.restaurant r " +
+            "WHERE r.active = true AND r.verificationStatus = 'APPROVED' " +
+            "AND m.active = true AND m.available = true AND m.price IS NOT NULL AND m.price > 0")
+    List<MenuItem> findAllActiveApprovedWithRestaurant();
+
     @Query("SELECT m.restaurant.placeId, MIN(m.price), MAX(m.price) " +
             "FROM MenuItem m " +
             "WHERE m.restaurant.placeId IN :placeIds " +
@@ -61,4 +66,10 @@ public interface MenuItemRepository extends JpaRepository<MenuItem, String> {
             "WHERE m.restaurant.placeId = :placeId " +
             "AND m.active = true AND m.available = true AND m.price > 0")
     List<Object[]> findPriceRangeByPlaceId(@Param("placeId") String placeId);
+
+    @Query("SELECT m FROM MenuItem m " +
+            "WHERE m.restaurant.placeId IN :placeIds " +
+            "AND m.active = true AND m.available = true " +
+            "ORDER BY m.signature DESC, m.recommendCount DESC, m.sortOrder ASC")
+    List<MenuItem> findFeaturedByPlaceIds(@Param("placeIds") Collection<String> placeIds);
 }

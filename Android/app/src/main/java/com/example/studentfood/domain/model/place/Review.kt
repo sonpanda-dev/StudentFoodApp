@@ -52,6 +52,48 @@ class Review : Serializable {
     @JvmField
     var rating: Float = 0f
     @JvmField
+    var tasteRating: Float? = null
+    @JvmField
+    var portionRating: Float? = null
+    @JvmField
+    var hygieneRating: Float? = null
+    @JvmField
+    var priceRating: Float? = null
+    @JvmField
+    var spaceRating: Float? = null
+    @JvmField
+    var serviceRating: Float? = null
+    @JvmField
+    var spentAmount: Long? = null
+    @JvmField
+    var orderedItems: MutableList<String>? = null
+    @JvmField
+    var diningMode: String? = null
+    @JvmField
+    var visitTimeSlot: String? = null
+    @JvmField
+    var visitedAt: String? = null
+    @JvmField
+    var authorUniversity: String? = null
+    @JvmField
+    var authorBadge: String? = null
+    @JvmField
+    var isVerifiedCheckin: Boolean = false
+    @JvmField
+    var helpfulCount: Int = 0
+    @JvmField
+    var isHelpful: Boolean = false
+    @JvmField
+    var trustScore: Int = 0
+    @JvmField
+    var trustLevel: String? = null
+    @JvmField
+    var trustBadges: MutableList<String>? = null
+    @JvmField
+    var reportCount: Int = 0
+    @JvmField
+    var isReportedByMe: Boolean = false
+    @JvmField
     var ownerReply: String? = null
     var ownerReplyTime: Long = 0
     @JvmField
@@ -115,6 +157,11 @@ class Review : Serializable {
     fun toggleSave() {
         this.isSaved = !this.isSaved
         saveCount = max(0, saveCount + (if (this.isSaved) 1 else -1))
+    }
+
+    fun toggleHelpful() {
+        this.isHelpful = !this.isHelpful
+        helpfulCount = max(0, helpfulCount + (if (this.isHelpful) 1 else -1))
     }
 
     val displayTitle: String

@@ -8,6 +8,7 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.studentfood.core.utils.FileUtils
+import com.example.studentfood.data.remote.api.ReportApiService
 import com.example.studentfood.data.remote.datasource.StorageDataSource
 import com.example.studentfood.domain.model.common.Image
 import com.example.studentfood.domain.model.common.Notification
@@ -29,6 +30,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.rx3.await
 import kotlinx.coroutines.withContext
 
+data class StructuredReviewSummaryUi(
+    val avgTaste: Float = 0f,
+    val avgPortion: Float = 0f,
+    val avgHygiene: Float = 0f,
+    val avgPrice: Float = 0f,
+    val avgService: Float = 0f,
+    val avgSpace: Float = 0f,
+    val avgSpentAmount: Long = 0L,
+    val verifiedCount: Int = 0,
+    val withPhotoCount: Int = 0
+)
+
 @HiltViewModel
 class ReviewViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context?,
@@ -36,16 +49,21 @@ class ReviewViewModel @Inject constructor(
     private val placeRepository: PlaceRepository?,
     private val notificationRepository: NotificationRepository,
     private val storageDataSource: StorageDataSource,
-    private val userRepository: UserRepository?
+    private val userRepository: UserRepository?,
+    private val reportApiService: ReportApiService?
 ) : ViewModel() {
 
     private val reviews = MutableLiveData<MutableList<Review?>?>(ArrayList())
     private val starCounts = MutableLiveData<IntArray?>(IntArray(6))
     private val ratingStats = MutableLiveData<FloatArray?>(floatArrayOf(0f, 0f))
+    private val structuredSummary = MutableLiveData(StructuredReviewSummaryUi())
     private val isLoading = MutableLiveData<Boolean?>(false)
     private val isSubmitting = MutableLiveData<Boolean?>(false)
+    private val isReporting = MutableLiveData(false)
     private val reviewSubmitted = MutableLiveData<Boolean?>(false)
     private val errorMessage = MutableLiveData<String?>()
+    private val reportSuccessMessage = MutableLiveData<String?>()
+    private val reportedReviewIds = MutableLiveData<Set<String>>(emptySet())
     private val userExistingReview = MutableLiveData<Review?>(null)
 
     private var currentTargetId: String? = null
@@ -122,6 +140,7 @@ class ReviewViewModel @Inject constructor(
         reviews.value = ArrayList()
         starCounts.value = IntArray(6)
         ratingStats.value = floatArrayOf(0f, 0f)
+        structuredSummary.value = StructuredReviewSummaryUi()
     }
 
     private fun checkCurrentUserReview(targetId: String?) {
@@ -218,6 +237,17 @@ class ReviewViewModel @Inject constructor(
                     reviews.value = loaded.mapTo(ArrayList()) { it }
                     starCounts.value = data.starCounts ?: IntArray(6)
                     ratingStats.value = floatArrayOf(data.averageRating, total.toFloat())
+                    structuredSummary.value = StructuredReviewSummaryUi(
+                        avgTaste = data.avgTaste,
+                        avgPortion = data.avgPortion,
+                        avgHygiene = data.avgHygiene,
+                        avgPrice = data.avgPrice,
+                        avgService = data.avgService,
+                        avgSpace = data.avgSpace,
+                        avgSpentAmount = data.avgSpentAmount,
+                        verifiedCount = data.verifiedCount,
+                        withPhotoCount = data.withPhotoCount
+                    )
 
                     val user = userRepository?.getCurrentUser()
                     if (user?.userId != null) {
@@ -251,6 +281,16 @@ class ReviewViewModel @Inject constructor(
     fun addNewReview(review: Review?) {
         if (review == null || isSubmitting.value == true) return
         if (!canSubmitReview()) return
+
+        val validationErr = ReviewStructuredMeta.validateReviewDraft(
+            review.title,
+            review.getReviewText().orEmpty(),
+            review.spentAmount
+        )
+        if (validationErr != null) {
+            errorMessage.value = validationErr
+            return
+        }
 
         isSubmitting.value = true
         reviewSubmitted.value = false
@@ -287,7 +327,8 @@ class ReviewViewModel @Inject constructor(
                 isSubmitting.value = false
                 isLoading.value = false
                 Log.e(TAG, "Lỗi gửi Review", throwable)
-                errorMessage.value = "Lỗi gửi đánh giá: ${throwable.message.orEmpty()}"
+                errorMessage.value = throwable.message?.takeIf { it.isNotBlank() }
+                    ?: "Lỗi gửi đánh giá, vui lòng thử lại"
             }
         }
     }
@@ -295,6 +336,16 @@ class ReviewViewModel @Inject constructor(
     fun updateExistingReview(review: Review?) {
         if (review == null || isSubmitting.value == true) return
         if (!canSubmitReview()) return
+
+        val validationErr = ReviewStructuredMeta.validateReviewDraft(
+            review.title,
+            review.getReviewText().orEmpty(),
+            review.spentAmount
+        )
+        if (validationErr != null) {
+            errorMessage.value = validationErr
+            return
+        }
 
         isSubmitting.value = true
         reviewSubmitted.value = false
@@ -331,7 +382,66 @@ class ReviewViewModel @Inject constructor(
                 isSubmitting.value = false
                 isLoading.value = false
                 Log.e(TAG, "Lỗi cập nhật Review", throwable)
-                errorMessage.value = "Lỗi cập nhật đánh giá: ${throwable.message.orEmpty()}"
+                errorMessage.value = throwable.message?.takeIf { it.isNotBlank() }
+                    ?: "Lỗi cập nhật đánh giá, vui lòng thử lại"
+            }
+        }
+    }
+
+    fun toggleHelpful(reviewId: String?) {
+        if (reviewId.isNullOrBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                repository.toggleHelpful(reviewId).await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (err: Exception) {
+                Log.w(TAG, "toggleHelpful failed: ${err.message}")
+            }
+        }
+    }
+
+    fun reportReview(
+        reviewId: String,
+        reportType: String,
+        reportTypeCustom: String,
+        description: String
+    ) {
+        if (reviewId.isBlank() || isReporting.value == true) return
+        val service = reportApiService
+        if (service == null) {
+            errorMessage.value = "Dịch vụ báo cáo tạm thời không khả dụng."
+            return
+        }
+        isReporting.value = true
+        viewModelScope.launch {
+            try {
+                val payload = HashMap<String, Any>().apply {
+                    put("targetType", "REVIEW")
+                    put("targetId", reviewId)
+                    put("reportType", reportType)
+                    if (reportTypeCustom.isNotBlank()) put("reportTypeCustom", reportTypeCustom)
+                    if (description.isNotBlank()) put("description", description)
+                }
+                val res = withContext(Dispatchers.IO) {
+                    service.createReport(payload).await()
+                }
+                isReporting.value = false
+                if (res != null && res.isSuccess()) {
+                    reportedReviewIds.value = reportedReviewIds.value.orEmpty() + reviewId
+                    reportSuccessMessage.value =
+                        "Đã gửi báo cáo đánh giá tới Ban Quản trị. Cảm ơn bạn đã góp phần giữ cộng đồng minh bạch!"
+                } else {
+                    errorMessage.value = res?.getMessage()?.takeIf { it.isNotBlank() }
+                        ?: "Không thể gửi báo cáo đánh giá."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (err: Exception) {
+                isReporting.value = false
+                Log.w(TAG, "reportReview failed", err)
+                errorMessage.value = err.message?.takeIf { it.isNotBlank() }
+                    ?: "Gửi báo cáo thất bại, vui lòng thử lại."
             }
         }
     }
@@ -343,8 +453,8 @@ class ReviewViewModel @Inject constructor(
             val noti = Notification(
                 UUID.randomUUID().toString(),
                 userId,
-                "Đánh giá quán ăn thành công ⭐",
-                "Cảm ơn bạn đã gửi đánh giá ${review.rating.toInt()} sao cho cộng đồng StudentFood!",
+                "Đánh giá quán ăn thành công",
+                "Cảm ơn bạn đã chia sẻ đánh giá thực tế ${ReviewStructuredMeta.formatScore(review.rating)}/5 cho cộng đồng SFood!",
                 Notification.NotificationType.REVIEW
             )
             noti.setRefId(review.targetId)
@@ -361,11 +471,6 @@ class ReviewViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Xử lý media trước khi lưu và upload:
-     * 1. Sao chép URI tạm (content://) vào bộ nhớ trong vĩnh viễn (file://).
-     * 2. Thử upload lên Storage lấy URL công khai; fallback local URI nếu offline.
-     */
     private suspend fun processAndUploadMedia(review: Review, image: Image?, index: Int): Image {
         if (image == null) return Image()
 
@@ -459,18 +564,30 @@ class ReviewViewModel @Inject constructor(
 
     fun getRatingStats(): LiveData<FloatArray?> = ratingStats
 
+    fun getStructuredSummary(): LiveData<StructuredReviewSummaryUi> = structuredSummary
+
     fun getIsLoading(): LiveData<Boolean?> = isLoading
 
     fun getIsSubmitting(): LiveData<Boolean?> = isSubmitting
+
+    fun getIsReporting(): LiveData<Boolean> = isReporting
 
     fun getReviewSubmitted(): LiveData<Boolean?> = reviewSubmitted
 
     fun getErrorMessage(): LiveData<String?> = errorMessage
 
+    fun getReportSuccessMessage(): LiveData<String?> = reportSuccessMessage
+
+    fun getReportedReviewIds(): LiveData<Set<String>> = reportedReviewIds
+
     fun getUserExistingReview(): LiveData<Review?> = userExistingReview
 
     fun consumeReviewSubmitted() {
         reviewSubmitted.value = false
+    }
+
+    fun consumeReportSuccessMessage() {
+        reportSuccessMessage.value = null
     }
 
     fun clearErrorMessage() {

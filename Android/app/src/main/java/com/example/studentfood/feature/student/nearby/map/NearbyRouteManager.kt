@@ -1,23 +1,23 @@
 package com.example.studentfood.feature.student.nearby.map
 
 import android.content.Context
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.GoogleMap
-import com.google.android.gms.maps.model.BitmapDescriptorFactory
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.LatLngBounds
-import com.google.android.gms.maps.model.Marker
-import com.google.android.gms.maps.model.MarkerOptions
+import com.example.studentfood.core.media.image.MapBitmapUtils
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Point
 
-class NearbyRouteManager(// Bạn có thể đổi tên thành NearbyMapManager nếu muốn
-    private val context: Context, private val googleMap: GoogleMap?
+class NearbyRouteManager(
+    private val context: Context,
+    private val mapLibreMap: MapLibreMap?
 ) {
-    private var startMarker: Marker? = null
-    private var destinationMarker: Marker? = null
-
-    /**
-     * Hiển thị Marker điểm xuất phát và điểm đến trên bản đồ.
-     */
     fun displayMarkers(
         origin: LatLng?,
         destination: LatLng?,
@@ -25,62 +25,57 @@ class NearbyRouteManager(// Bạn có thể đổi tên thành NearbyMapManager 
         destSnippet: String?,
         markerHue: Float
     ) {
-        if (googleMap == null || origin == null || destination == null) return
-        clear()
+        val map = mapLibreMap ?: return
+        if (origin == null || destination == null) return
+        val style = map.style ?: return
+        if (!style.isFullyLoaded) return
 
-        // 1. Start Marker (Vị trí hiện tại)
-        startMarker = googleMap.addMarker(
-            MarkerOptions()
-                .position(origin)
-                .title("Vị trí của bạn")
-                .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE))
-        )
-
-        // 2. Destination Marker (Quán ăn / Điểm đến)
-        destinationMarker = googleMap.addMarker(
-            MarkerOptions()
-                .position(destination)
-                .title(destTitle)
-                .snippet(destSnippet)
-                .icon(BitmapDescriptorFactory.defaultMarker(markerHue))
-        )
-
-        if (destinationMarker != null) {
-            destinationMarker!!.showInfoWindow()
+        val pinId = "sfood_route_dest_pin"
+        if (style.getImage(pinId) == null) {
+            style.addImage(pinId, MapBitmapUtils.getBrandPinBitmap(context))
         }
 
-        // 3. Giữ camera bao trọn cả 2 vị trí
+        val destFeature = Feature.fromGeometry(Point.fromLngLat(destination.longitude, destination.latitude))
+        val collection = FeatureCollection.fromFeature(destFeature)
+        val existing = style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE_ID)
+        if (existing != null) {
+            existing.setGeoJson(collection)
+        } else {
+            style.addSource(GeoJsonSource(ROUTE_SOURCE_ID, collection))
+            style.addLayer(
+                SymbolLayer(ROUTE_LAYER_ID, ROUTE_SOURCE_ID).withProperties(
+                    PropertyFactory.iconImage(pinId),
+                    PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+                    PropertyFactory.iconAllowOverlap(true)
+                )
+            )
+        }
+
         zoomToFitPoints(origin, destination)
     }
 
-    /**
-     * Tự động căn chỉnh Camera để nhìn thấy rõ cả vị trí người dùng và quán ăn
-     */
     private fun zoomToFitPoints(origin: LatLng, destination: LatLng) {
         val bounds = LatLngBounds.Builder()
             .include(origin)
             .include(destination)
             .build()
-
-        val padding = (context.getResources().getDisplayMetrics().density * 100).toInt()
-        googleMap!!.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, padding))
+        val padding = (context.resources.displayMetrics.density * 100).toInt()
+        mapLibreMap?.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, padding))
     }
 
-    /**
-     * Xóa các marker hiện tại
-     */
     fun clear() {
-        if (startMarker != null) {
-            startMarker!!.remove()
-            startMarker = null
-        }
-        if (destinationMarker != null) {
-            destinationMarker!!.remove()
-            destinationMarker = null
-        }
+        val style = mapLibreMap?.style ?: return
+        if (!style.isFullyLoaded) return
+        style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE_ID)
+            ?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
     }
 
     fun shutdown() {
         clear()
+    }
+
+    companion object {
+        private const val ROUTE_SOURCE_ID = "sfood-route-markers-src"
+        private const val ROUTE_LAYER_ID = "sfood-route-markers-layer"
     }
 }

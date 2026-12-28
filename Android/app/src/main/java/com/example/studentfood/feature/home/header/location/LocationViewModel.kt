@@ -13,7 +13,7 @@ import com.example.studentfood.domain.model.user.University
 import com.example.studentfood.domain.repository.common.LocationHistoryRepository
 import com.example.studentfood.domain.repository.common.LocationRepository
 import com.example.studentfood.domain.repository.common.UniversityRepository
-import com.google.android.gms.maps.model.LatLng
+import org.maplibre.android.geometry.LatLng
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException

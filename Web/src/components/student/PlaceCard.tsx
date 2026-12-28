@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Bookmark,
@@ -112,33 +112,49 @@ export function getLiveStatusBadge(place: Pick<RestaurantSummary, 'liveStatus' |
 }
 
 /**
- * Android-style Section Header: vertical 4px primary bar + bold title + optional action link
+ * Section Header: signature vertical accent bar + bold editorial title + optional subtitle & action link
  */
 export const AndroidSectionHeader: React.FC<{
   title: string;
+  subtitle?: string;
   actionLabel?: string;
   actionTo?: string;
   onActionClick?: () => void;
-}> = ({ title, actionLabel, actionTo, onActionClick }) => (
-  <div className="flex items-center justify-between gap-2">
-    <h2 className="flex items-center gap-2 text-[15px] sm:text-base font-extrabold text-sf-on-surface tracking-tight">
-      <span aria-hidden="true" className="sf-section-bar" />
-      <span>{title}</span>
-    </h2>
+}> = ({ title, subtitle, actionLabel, actionTo, onActionClick }) => (
+  <div className="flex items-end justify-between gap-3">
+    <div className="min-w-0 space-y-0.5">
+      <h2 className="flex items-center gap-2.5 text-base sm:text-lg lg:text-[20px] font-extrabold text-sf-on-surface tracking-[-0.015em] leading-snug">
+        <span aria-hidden="true" className="sf-section-bar" />
+        <span>{title}</span>
+      </h2>
+      {subtitle && (
+        <p className="text-xs sm:text-[13px] text-sf-on-surface-variant pl-[14px] leading-relaxed">
+          {subtitle}
+        </p>
+      )}
+    </div>
     {actionLabel && actionTo ? (
       <Link
         to={actionTo}
-        className="inline-flex items-center gap-0.5 text-xs font-bold text-sf-primary hover:underline shrink-0"
+        className="group inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold text-sf-primary bg-sf-soft/75 hover:bg-sf-primary-container/80 border border-sf-card-border/70 shrink-0 transition"
       >
-        {actionLabel} <ChevronRight aria-hidden="true" className="w-3.5 h-3.5" />
+        <span>{actionLabel}</span>
+        <ChevronRight
+          aria-hidden="true"
+          className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform"
+        />
       </Link>
     ) : actionLabel && onActionClick ? (
       <button
         type="button"
         onClick={onActionClick}
-        className="inline-flex items-center gap-0.5 text-xs font-bold text-sf-primary hover:underline shrink-0"
+        className="group inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold text-sf-primary bg-sf-soft/75 hover:bg-sf-primary-container/80 border border-sf-card-border/70 shrink-0 transition"
       >
-        {actionLabel} <ChevronRight aria-hidden="true" className="w-3.5 h-3.5" />
+        <span>{actionLabel}</span>
+        <ChevronRight
+          aria-hidden="true"
+          className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform"
+        />
       </button>
     ) : null}
   </div>
@@ -183,27 +199,52 @@ export const CategoryIcon: React.FC<{ name: string; className?: string }> = ({
 };
 
 /**
- * Placeholder storefront illustration matching Android's green storefront card when place has no photo
+ * Refined, theme-harmonized storefront placeholder when a restaurant has no photo or image fails to load
  */
 export const PlaceNoPhotoArtwork: React.FC<{ compact?: boolean }> = ({ compact = false }) => (
-  <div className="w-full h-full bg-gradient-to-br from-[#65C431] via-[#4EA926] to-[#3B8B1E] flex flex-col items-center justify-center text-white/95 select-none p-2">
+  <div className="w-full h-full relative bg-gradient-to-br from-sf-soft via-sf-surface-variant to-sf-primary-container/65 flex flex-col items-center justify-center select-none p-3 overflow-hidden">
     <div
-      className={`rounded-2xl bg-white/95 text-[#2E7D32] flex items-center justify-center shadow-sm ${
+      aria-hidden="true"
+      className="pointer-events-none absolute -right-6 -bottom-6 w-24 h-24 rounded-full bg-sf-primary/10"
+    />
+    <div
+      className={`relative rounded-2xl bg-sf-surface/95 border border-sf-card-border/80 text-sf-primary flex items-center justify-center shadow-sm ${
         compact ? 'w-11 h-11' : 'w-14 h-14'
       }`}
     >
-      <Store aria-hidden="true" className={compact ? 'w-6 h-6' : 'w-8 h-8'} />
+      <Store aria-hidden="true" className={compact ? 'w-5 h-5' : 'w-7 h-7'} />
     </div>
     {!compact && (
-      <span className="mt-1.5 px-2 py-0.5 rounded-full bg-white/90 text-[#1F4E22] text-[10px] font-bold">
-        Chưa có hình ảnh
+      <span className="relative mt-2 px-2.5 py-0.5 rounded-full bg-sf-surface/90 border border-sf-outline-variant/60 text-sf-on-surface-variant text-[11px] font-semibold">
+        Chưa có ảnh quán
       </span>
     )}
   </div>
 );
 
+const SafePlaceImage: React.FC<{
+  src: string;
+  alt: string;
+  compact?: boolean;
+  className?: string;
+}> = ({ src, alt, compact = false, className = 'w-full h-full object-cover' }) => {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) {
+    return <PlaceNoPhotoArtwork compact={compact} />;
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className={className}
+    />
+  );
+};
+
 /**
- * Exact Android Horizontal Place Card (matching nearby.png & home vertical list!)
+ * Horizontal Place Card (used on mobile lists & Nearby split panel)
  */
 export const StudentPlaceHorizontalCard: React.FC<{
   place: RestaurantSummary;
@@ -217,26 +258,22 @@ export const StudentPlaceHorizontalCard: React.FC<{
 
   const inner = (
     <div
-      className={`flex items-center gap-3 p-2.5 rounded-[20px] bg-sf-surface border transition ${
+      className={`group flex items-center gap-3.5 p-3 rounded-2xl bg-sf-surface border transition-all duration-200 ${
         selected
-          ? 'border-sf-primary bg-sf-soft/45'
-          : 'border-sf-outline-variant/75 hover:border-sf-primary/45'
+          ? 'border-sf-primary bg-sf-soft/45 shadow-sm'
+          : 'border-sf-outline-variant/75 hover:border-sf-primary/45 hover:shadow-md'
       }`}
     >
-      {/* Left Square Thumbnail with green status pill & check-in badge */}
-      <div className="relative w-[92px] h-[92px] rounded-[16px] overflow-hidden shrink-0 bg-sf-surface-variant">
-        {img ? (
-          <img
-            src={img}
-            alt={place.name}
-            loading="lazy"
-            className="w-full h-full object-cover"
-          />
-        ) : (
-          <PlaceNoPhotoArtwork compact />
-        )}
+      {/* Left Square Thumbnail with live status pill & check-in badge */}
+      <div className="relative w-[96px] h-[96px] rounded-xl overflow-hidden shrink-0 bg-sf-surface-variant">
+        <SafePlaceImage
+          src={img}
+          alt={place.name}
+          compact
+          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+        />
         <span
-          className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold shadow-sm max-w-[80px] truncate"
+          className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold shadow-sm max-w-[84px] truncate"
           style={{ backgroundColor: status.bg, color: status.color }}
         >
           <span
@@ -246,16 +283,18 @@ export const StudentPlaceHorizontalCard: React.FC<{
           />
           <span className="truncate">{status.label}</span>
         </span>
-        <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-black/70 text-white text-[10px] font-bold tabular-nums">
-          <Check aria-hidden="true" className="w-2.5 h-2.5" />
-          {place.checkInCount || 0}
-        </span>
+        {(place.checkInCount ?? 0) > 0 && (
+          <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-black/70 backdrop-blur-sm text-white text-[10px] font-bold tabular-nums">
+            <Check aria-hidden="true" className="w-2.5 h-2.5" />
+            {place.checkInCount}
+          </span>
+        )}
       </div>
 
       {/* Right Content */}
-      <div className="min-w-0 flex-1 space-y-1">
+      <div className="min-w-0 flex-1 space-y-1.5">
         <div className="flex items-start justify-between gap-1.5">
-          <h3 className="text-[14px] font-extrabold text-sf-on-surface line-clamp-1">
+          <h3 className="text-sm font-bold text-sf-on-surface line-clamp-1 group-hover:text-sf-primary transition-colors">
             {place.name}
           </h3>
           {place.isVerified && (
@@ -271,11 +310,11 @@ export const StudentPlaceHorizontalCard: React.FC<{
         </p>
 
         <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-          <span className="inline-flex items-center gap-1 font-extrabold text-sf-on-surface">
+          <span className="inline-flex items-center gap-1 font-bold text-sf-on-surface">
             <Star aria-hidden="true" className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
             {Number(place.rating || 4.0).toFixed(1).replace('.', ',')}
-            <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-              ({place.totalReviews || 0}+)
+            <span className="font-medium text-sf-on-surface-variant">
+              ({place.totalReviews || 0})
             </span>
           </span>
           {distText && (
@@ -309,7 +348,7 @@ export const StudentPlaceHorizontalCard: React.FC<{
 };
 
 /**
- * Vertical Grid Place Card (used in horizontal carousels & desktop grids)
+ * Editorial Vertical Place Card (used in carousels & desktop grids)
  */
 export const StudentPlaceCard: React.FC<{
   place: RestaurantSummary;
@@ -323,25 +362,33 @@ export const StudentPlaceCard: React.FC<{
   const distText = formatDistance(place.distanceKm);
 
   return (
-    <article className="group rounded-[20px] bg-sf-surface border border-sf-outline-variant/75 overflow-hidden hover:border-sf-primary/45 transition flex flex-col">
-      <div className={`relative overflow-hidden bg-sf-surface-variant ${compact ? 'h-32' : 'h-40'}`}>
+    <article className="group h-full rounded-[22px] bg-sf-surface border border-sf-outline-variant/75 overflow-hidden hover:border-sf-primary/45 hover:shadow-[0_14px_30px_-14px_rgba(0,0,0,0.18)] dark:hover:shadow-[0_14px_30px_-14px_rgba(0,0,0,0.65)] transition-all duration-200 flex flex-col">
+      <div
+        className={`relative overflow-hidden bg-sf-surface-variant ${
+          compact ? 'aspect-[16/10]' : 'aspect-[16/10]'
+        }`}
+      >
         <Link to={`/student/place/${place.placeId}`} className="block w-full h-full">
-          {img ? (
-            <img
-              src={img}
-              alt={place.name}
-              loading="lazy"
-              className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-            />
-          ) : (
-            <PlaceNoPhotoArtwork compact={compact} />
-          )}
+          <SafePlaceImage
+            src={img}
+            alt={place.name}
+            compact={compact}
+            className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
+          />
         </Link>
 
-        {/* Top-left status pill */}
-        <div className="absolute top-2 left-2 flex flex-wrap gap-1 pointer-events-none">
+        {/* Subtle bottom scrim for legibility when active deal ribbon or photo overlays exist */}
+        {img && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/55 via-black/15 to-transparent"
+          />
+        )}
+
+        {/* Top-left status & spot type pills */}
+        <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5 pointer-events-none">
           <span
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold shadow-sm"
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold shadow-sm"
             style={{ backgroundColor: status.bg, color: status.color }}
           >
             <span
@@ -352,13 +399,13 @@ export const StudentPlaceCard: React.FC<{
             {status.label}
           </span>
           {(place.spotType === 'STREET_STALL' || place.spotType === 'MOBILE_CART') && (
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white shadow-sm">
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-sm">
               Vỉa hè
             </span>
           )}
         </div>
 
-        {/* Favorite button */}
+        {/* Favorite button (accessible >= 36px hit target) */}
         {onFavoriteToggle && (
           <button
             type="button"
@@ -369,12 +416,12 @@ export const StudentPlaceCard: React.FC<{
               e.stopPropagation();
               onFavoriteToggle(place);
             }}
-            className="absolute top-2 right-2 w-8 h-8 rounded-full bg-sf-surface/90 backdrop-blur flex items-center justify-center text-sf-on-surface hover:scale-105 transition shadow-sm"
+            className="absolute top-2.5 right-2.5 w-9 h-9 rounded-full bg-sf-surface/92 backdrop-blur-md border border-black/5 dark:border-white/10 flex items-center justify-center text-sf-on-surface hover:scale-105 active:scale-95 transition shadow-sm"
           >
             <Heart
               aria-hidden="true"
-              className={`w-4 h-4 ${
-                isFavorited ? 'fill-red-600 text-red-600' : 'text-sf-on-surface-variant'
+              className={`w-4 h-4 transition-colors ${
+                isFavorited ? 'fill-rose-500 text-rose-500' : 'text-sf-on-surface-variant'
               }`}
             />
           </button>
@@ -382,8 +429,8 @@ export const StudentPlaceCard: React.FC<{
 
         {/* Active Deal Ribbon */}
         {place.activeDeal && (
-          <div className="absolute bottom-2 left-2 right-2 pointer-events-none">
-            <div className="inline-flex items-center gap-1 max-w-full px-2.5 py-0.5 rounded-full bg-sf-primary text-sf-on-primary text-[10px] font-bold shadow-sm">
+          <div className="absolute bottom-2.5 left-2.5 right-2.5 pointer-events-none">
+            <div className="inline-flex items-center gap-1.5 max-w-full px-2.5 py-1 rounded-full sf-gradient-btn text-white text-[11px] font-bold shadow-sm">
               <Tag aria-hidden="true" className="w-3 h-3 shrink-0" />
               <span className="truncate">{place.activeDeal.title}</span>
             </div>
@@ -393,56 +440,56 @@ export const StudentPlaceCard: React.FC<{
 
       <Link
         to={`/student/place/${place.placeId}`}
-        className="p-3 flex-1 flex flex-col justify-between gap-1.5"
+        className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-3"
       >
-        <div className="space-y-0.5">
+        <div className="space-y-1">
           <div className="flex items-start justify-between gap-1.5">
-            <h3 className="text-[13.5px] font-extrabold text-sf-on-surface line-clamp-1 group-hover:text-sf-primary transition">
+            <h3 className="text-[15px] font-bold text-sf-on-surface line-clamp-1 group-hover:text-sf-primary transition-colors leading-snug">
               {place.name}
             </h3>
             {place.isVerified && (
               <CheckCircle2
                 aria-label="Quán đã xác minh"
-                className="w-3.5 h-3.5 text-sf-primary shrink-0 mt-0.5"
+                className="w-4 h-4 text-sf-primary shrink-0 mt-0.5"
               />
             )}
           </div>
-          <p className="text-[11px] text-sf-on-surface-variant line-clamp-1">
+          <p className="text-xs text-sf-on-surface-variant line-clamp-1 leading-relaxed">
             {place.address || place.landmarkHint || place.district || 'Đang cập nhật địa chỉ'}
           </p>
         </div>
 
-        <div className="space-y-1.5 pt-1">
+        <div className="space-y-2.5 pt-2.5 border-t border-sf-outline-variant/55">
           <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-            <span className="inline-flex items-center gap-1 font-extrabold text-sf-on-surface">
+            <span className="inline-flex items-center gap-1 font-bold text-sf-on-surface">
               <Star aria-hidden="true" className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-              {Number(place.rating || 4.0).toFixed(1).replace('.', ',')}
-              <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                ({place.totalReviews || 0}+)
+              <span>{Number(place.rating || 4.0).toFixed(1).replace('.', ',')}</span>
+              <span className="font-medium text-sf-on-surface-variant">
+                ({place.totalReviews || 0})
               </span>
             </span>
             {distText && (
-              <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-sf-on-surface-variant">
-                <MapPin aria-hidden="true" className="w-3 h-3 text-sf-primary" />
+              <span className="inline-flex items-center gap-1 font-semibold text-sf-on-surface-variant">
+                <MapPin aria-hidden="true" className="w-3.5 h-3.5 text-sf-primary" />
                 {distText}
               </span>
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-1.5">
-            <span className="text-xs font-extrabold text-sf-primary truncate tabular-nums">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[13px] font-extrabold text-sf-primary truncate tabular-nums">
               {priceText}
             </span>
             <div className="flex items-center gap-1 shrink-0">
               {place.universityShortName && (
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-sf-soft text-sf-primary text-[10px] font-bold">
-                  <GraduationCap aria-hidden="true" className="w-2.5 h-2.5" />
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sf-soft text-sf-primary text-[11px] font-bold">
+                  <GraduationCap aria-hidden="true" className="w-3 h-3" />
                   {place.universityShortName}
                 </span>
               )}
               {place.is24h && (
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-sf-surface-variant text-[10px] font-semibold">
-                  <Clock aria-hidden="true" className="w-2.5 h-2.5" /> 24h
+                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-sf-surface-variant text-sf-on-surface-variant text-[11px] font-semibold">
+                  <Clock aria-hidden="true" className="w-3 h-3" /> 24h
                 </span>
               )}
             </div>

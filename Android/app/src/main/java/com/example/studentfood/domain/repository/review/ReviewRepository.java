@@ -36,6 +36,8 @@ public interface ReviewRepository {
 
     Completable toggleLike(String reviewId, boolean isLiked);
 
+    Completable toggleHelpful(String reviewId);
+
     Completable toggleSave(String reviewId, boolean isSaved);
 
     Completable increaseShare(String reviewId);
@@ -71,6 +73,15 @@ public interface ReviewRepository {
         public int totalCount;
         public float averageRating;
         public int[] starCounts = new int[6];
+        public float avgTaste;
+        public float avgPortion;
+        public float avgHygiene;
+        public float avgPrice;
+        public float avgService;
+        public float avgSpace;
+        public long avgSpentAmount;
+        public int verifiedCount;
+        public int withPhotoCount;
 
         public ReviewDataPackage(List<Review> reviews, int totalCount, float averageRating) {
             this.reviews = reviews;

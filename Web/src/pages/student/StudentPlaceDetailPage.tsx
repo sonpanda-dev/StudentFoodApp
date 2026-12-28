@@ -1,7 +1,9 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  BadgeCheck,
+  Banknote,
   Bookmark,
   Camera,
   CheckCircle2,
@@ -15,7 +17,6 @@ import {
   Globe,
   GraduationCap,
   Heart,
-  ImagePlus,
   Loader2,
   MapPin,
   MessageSquare,
@@ -24,8 +25,10 @@ import {
   Play,
   Plus,
   Radio,
+  Scale,
   Send,
   Share2,
+  ShieldCheck,
   Sparkles,
   Star,
   Tag,
@@ -33,7 +36,6 @@ import {
   ThumbsUp,
   Trash2,
   Utensils,
-  X,
 } from 'lucide-react';
 import { studentApi } from '../../api/studentApi';
 import { extractErrorMessage } from '../../api/client';
@@ -62,6 +64,19 @@ import {
   useToast,
 } from '../../components/UiPrimitives';
 import { formatPriceRange, formatVnd, getLiveStatusBadge } from '../../components/student/PlaceCard';
+import { StructuredReviewCard } from '../../components/student/StructuredReviewCard';
+import {
+  WriteStructuredReviewModal,
+  type StructuredReviewSubmitPayload,
+} from '../../components/student/WriteStructuredReviewModal';
+import { ReportReviewModal } from '../../components/student/ReportReviewModal';
+import {
+  computeAggregateReviewMetrics,
+  formatScoreValue,
+  hydrateStructuredReview,
+  REVIEW_CRITERIA,
+  type HydratedReview,
+} from '../../utils/studentReviewMeta';
 
 const REPORT_REASONS = [
   { value: 'CLOSED', label: 'Quán đã đóng cửa vĩnh viễn' },
@@ -87,6 +102,7 @@ const MENU_CATEGORY_PRESETS = ['Món chính', 'Đồ uống', 'Ăn vặt', 'Comb
 
 export const StudentPlaceDetailPage: React.FC = () => {
   const { placeId = '' } = useParams();
+  const [searchParams] = useSearchParams();
   const { user, isAuthenticated } = useAuth();
   const { showSuccess, showError } = useToast();
   const navigate = useNavigate();
@@ -108,12 +124,19 @@ export const StudentPlaceDetailPage: React.FC = () => {
   const [reviewTotalElements, setReviewTotalElements] = useState(0);
   const [reviewStar, setReviewStar] = useState<number | undefined>(undefined);
   const [reviewWithMedia, setReviewWithMedia] = useState(false);
+  const [reviewVerifiedOnly, setReviewVerifiedOnly] = useState(false);
+  const [reviewWithPrice, setReviewWithPrice] = useState(false);
   const [reviewSort, setReviewSort] = useState('newest');
   const [reviewsLoading, setReviewsLoading] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [activeSection, setActiveSection] = useState<'overview' | 'menu' | 'deals' | 'reviews' | 'photos'>('overview');
+  const initialTab = searchParams.get('tab');
+  const [activeSection, setActiveSection] = useState<'overview' | 'menu' | 'deals' | 'reviews' | 'photos'>(
+    initialTab === 'menu' || initialTab === 'deals' || initialTab === 'reviews' || initialTab === 'photos'
+      ? initialTab
+      : 'overview'
+  );
 
   // Gallery / Lightbox / Story viewer
   const [photoIdx, setPhotoIdx] = useState(0);
@@ -128,22 +151,14 @@ export const StudentPlaceDetailPage: React.FC = () => {
   const [checkInBusy, setCheckInBusy] = useState(false);
   const [liveStatusBusy, setLiveStatusBusy] = useState(false);
 
-  // Modals: Write/Edit Review
+  // Modals: Write/Edit/Report Review
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
-  const [editingReview, setEditingReview] = useState<ReviewItem | null>(null);
-  const [revRating, setRevRating] = useState(5);
-  const [revTaste, setRevTaste] = useState(5);
-  const [revPrice, setRevPrice] = useState(5);
-  const [revSpace, setRevSpace] = useState(4);
-  const [revService, setRevService] = useState(5);
-  const [revSpent, setRevSpent] = useState('');
-  const [revTitle, setRevTitle] = useState('');
-  const [revContent, setRevContent] = useState('');
-  const [revTags, setRevTags] = useState<string[]>([]);
-  const [revMedia, setRevMedia] = useState<string[]>([]);
-  const [revUploading, setRevUploading] = useState(false);
+  const [editingReview, setEditingReview] = useState<HydratedReview | null>(null);
   const [revSubmitting, setRevSubmitting] = useState(false);
   const [deleteReviewTarget, setDeleteReviewTarget] = useState<ReviewItem | null>(null);
+  const [reportReviewTarget, setReportReviewTarget] = useState<HydratedReview | null>(null);
+  const [reportReviewSaving, setReportReviewSaving] = useState(false);
+  const [reportedReviewIds, setReportedReviewIds] = useState<string[]>([]);
 
   // Review Comments modal
   const [commentReview, setCommentReview] = useState<ReviewItem | null>(null);
@@ -194,7 +209,6 @@ export const StudentPlaceDetailPage: React.FC = () => {
   const [editReason, setEditReason] = useState('');
   const [editSaving, setEditSaving] = useState(false);
 
-  const revUploadId = useId();
   const photoUploadId = useId();
   const reportUploadId = useId();
 
@@ -252,10 +266,20 @@ export const StudentPlaceDetailPage: React.FC = () => {
     if (!placeId) return;
     setReviewsLoading(true);
     try {
+      const apiSortBy =
+        reviewSort === 'highest'
+          ? 'highest_rating'
+          : reviewSort === 'helpful'
+          ? 'most_helpful'
+          : reviewSort === 'trusted'
+          ? 'most_trusted'
+          : 'newest';
       const res = await studentApi.getPlaceReviews(placeId, {
         rating: reviewStar,
         withMedia: reviewWithMedia || undefined,
-        sortBy: reviewSort,
+        verifiedOnly: reviewVerifiedOnly || undefined,
+        withPrice: reviewWithPrice || undefined,
+        sortBy: apiSortBy,
         page: reviewPage,
         size: 10,
       });
@@ -277,7 +301,61 @@ export const StudentPlaceDetailPage: React.FC = () => {
   useEffect(() => {
     loadReviews();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [placeId, reviewStar, reviewWithMedia, reviewSort, reviewPage]);
+  }, [placeId, reviewStar, reviewWithMedia, reviewVerifiedOnly, reviewWithPrice, reviewSort, reviewPage]);
+
+  const hydratedReviews = useMemo(
+    () => reviews.map((rev) => hydrateStructuredReview(rev)),
+    [reviews]
+  );
+
+  const displayedReviews = useMemo(() => {
+    let list = hydratedReviews;
+    if (reviewWithPrice) {
+      list = list.filter((r) => Boolean(r.spentAmount && r.spentAmount >= 5000));
+    }
+    if (reviewVerifiedOnly) {
+      list = list.filter(
+        (r) =>
+          Boolean(r.isVerifiedCheckin) ||
+          r.resolvedTrustBadges.includes('VERIFIED_EXPERIENCE')
+      );
+    }
+    if (reviewSort === 'trusted') {
+      list = [...list].sort(
+        (a, b) =>
+          b.resolvedTrustScore - a.resolvedTrustScore ||
+          (b.helpfulCount || 0) - (a.helpfulCount || 0)
+      );
+    }
+    return list;
+  }, [hydratedReviews, reviewWithPrice, reviewVerifiedOnly, reviewSort]);
+
+  const aggregateReviewMetrics = useMemo(
+    () =>
+      computeAggregateReviewMetrics(
+        hydratedReviews,
+        reviewSummary,
+        place?.ratingAverage ?? 0,
+        place?.reviewCount ?? 0
+      ),
+    [hydratedReviews, reviewSummary, place?.ratingAverage, place?.reviewCount]
+  );
+
+  const menuDishSuggestions = useMemo(() => {
+    const dishes: Array<{ name: string; price?: number }> = [];
+    const seen = new Set<string>();
+    const add = (name?: string, price?: number) => {
+      if (!name) return;
+      const clean = name.trim();
+      if (!clean || seen.has(clean.toLowerCase())) return;
+      seen.add(clean.toLowerCase());
+      dishes.push({ name: clean, price });
+    };
+    place?.featuredMenuItems?.forEach((it) => add(it.name, it.price));
+    menu?.categories?.forEach((cat) => cat.items.forEach((it) => add(it.name, it.price)));
+    menu?.uncategorizedItems?.forEach((it) => add(it.name, it.price));
+    return dishes;
+  }, [place?.featuredMenuItems, menu]);
 
   const galleryPhotos = useMemo(() => {
     const urls: string[] = [];
@@ -457,92 +535,63 @@ export const StudentPlaceDetailPage: React.FC = () => {
   };
 
   // Review helpers
-  const openWriteReview = (existing?: ReviewItem) => {
+  const openWriteReview = (existing?: HydratedReview) => {
     if (!requireLogin()) return;
-    if (existing) {
-      setEditingReview(existing);
-      setRevRating(existing.rating || 5);
-      setRevTaste(existing.tasteRating || 5);
-      setRevPrice(existing.priceRating || 5);
-      setRevSpace(existing.spaceRating || 4);
-      setRevService(existing.serviceRating || 5);
-      setRevSpent(existing.spentAmount ? String(existing.spentAmount) : '');
-      setRevTitle(existing.title || '');
-      setRevContent(existing.content || '');
-      setRevTags(existing.tags || []);
-      setRevMedia(existing.mediaUrls || []);
-    } else {
-      setEditingReview(null);
-      setRevRating(5);
-      setRevTaste(5);
-      setRevPrice(5);
-      setRevSpace(4);
-      setRevService(5);
-      setRevSpent('');
-      setRevTitle('');
-      setRevContent('');
-      setRevTags([]);
-      setRevMedia([]);
-    }
+    setEditingReview(existing || null);
     setReviewModalOpen(true);
   };
 
-  const handleUploadReviewMedia = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
-    const allowed = files.slice(0, Math.max(0, 6 - revMedia.length));
-    setRevUploading(true);
-    try {
-      for (const f of allowed) {
-        const url = await studentApi.uploadMedia(f, 'reviews');
-        setRevMedia((prev) => [...prev, url]);
-      }
-    } catch (err) {
-      showError(extractErrorMessage(err));
-    } finally {
-      setRevUploading(false);
-      e.target.value = '';
-    }
-  };
-
-  const handleSubmitReview = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!place || revContent.trim().length < 5) {
-      showError('Nội dung đánh giá cần tối thiểu 5 ký tự.');
-      return;
-    }
+  const handleSubmitStructuredReview = async (payload: StructuredReviewSubmitPayload) => {
+    if (!place) return;
     setRevSubmitting(true);
     try {
-      const payload = {
-        rating: revRating,
-        tasteRating: revTaste,
-        priceRating: revPrice,
-        spaceRating: revSpace,
-        serviceRating: revService,
-        spentAmount: revSpent ? Number(revSpent) : undefined,
-        title: revTitle.trim() || undefined,
-        content: revContent.trim(),
-        tags: revTags,
-        mediaUrls: revMedia,
-      };
       if (editingReview) {
         await studentApi.updateReview(editingReview.reviewId, payload);
-        showSuccess('Đã cập nhật đánh giá của bạn.');
+        showSuccess('Đã cập nhật bài đánh giá thực tế của bạn.');
       } else {
         const res = await studentApi.createReview(place.placeId, payload);
         showSuccess(
-          `Đăng đánh giá thành công!${
+          `Đăng đánh giá thực tế thành công!${
             res?.rewardPointsAdded ? ` (+${res.rewardPointsAdded} điểm thưởng)` : ''
           }`
         );
       }
       setReviewModalOpen(false);
+      setEditingReview(null);
       setReviewPage(0);
       await Promise.all([loadReviews(), loadAll()]);
     } catch (err) {
       showError(extractErrorMessage(err));
     } finally {
       setRevSubmitting(false);
+    }
+  };
+
+  const handleSubmitReviewReport = async (payload: {
+    reviewId: string;
+    reportType: string;
+    reportTypeCustom: string;
+    description?: string;
+  }) => {
+    if (!requireLogin()) return;
+    setReportReviewSaving(true);
+    try {
+      await studentApi.createReport({
+        targetType: 'REVIEW',
+        targetId: payload.reviewId,
+        reportType: payload.reportType,
+        reportTypeCustom: payload.reportTypeCustom,
+        description: payload.description,
+      });
+      setReportedReviewIds((prev) =>
+        prev.includes(payload.reviewId) ? prev : [...prev, payload.reviewId]
+      );
+      setReportReviewTarget(null);
+      showSuccess('Đã gửi báo cáo đánh giá tới Ban Quản trị. Cảm ơn bạn giúp giữ cộng đồng minh bạch!');
+    } catch (err) {
+      showError(extractErrorMessage(err));
+    } finally {
+      setReportReviewSaving(false);
     }
   };
 
@@ -1526,19 +1575,29 @@ export const StudentPlaceDetailPage: React.FC = () => {
                                   </span>
                                 )}
                               </div>
-                              <button
-                                type="button"
-                                aria-pressed={Boolean(item.isRecommended)}
-                                onClick={() => handleRecommendDish(item.itemId)}
-                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition tabular-nums ${
-                                  item.isRecommended
-                                    ? 'bg-sf-primary text-sf-on-primary'
-                                    : 'bg-sf-surface border border-sf-outline-variant text-sf-on-surface-variant hover:text-sf-primary'
-                                }`}
-                              >
-                                <ThumbsUp aria-hidden="true" className="w-3 h-3" />
-                                {item.recommendCount || 0}
-                              </button>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <Link
+                                  to={`/student/compare?q=${encodeURIComponent(item.name)}`}
+                                  title="So sánh giá & khẩu phần món này quanh khu vực"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sf-surface border border-sf-card-border text-[11px] font-bold text-sf-primary hover:border-sf-primary transition"
+                                >
+                                  <Scale aria-hidden="true" className="w-3 h-3" />
+                                  So sánh
+                                </Link>
+                                <button
+                                  type="button"
+                                  aria-pressed={Boolean(item.isRecommended)}
+                                  onClick={() => handleRecommendDish(item.itemId)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition tabular-nums ${
+                                    item.isRecommended
+                                      ? 'bg-sf-primary text-sf-on-primary'
+                                      : 'bg-sf-surface border border-sf-outline-variant text-sf-on-surface-variant hover:text-sf-primary'
+                                  }`}
+                                >
+                                  <ThumbsUp aria-hidden="true" className="w-3 h-3" />
+                                  {item.recommendCount || 0}
+                                </button>
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -1673,65 +1732,171 @@ export const StudentPlaceDetailPage: React.FC = () => {
         </AdminCard>
       )}
 
-      {/* TAB 4: REVIEWS & COMMENTS */}
+      {/* TAB 4: STRUCTURED STUDENT REVIEWS & TRUST */}
       {activeSection === 'reviews' && (
         <div className="space-y-4">
-          {/* Summary + Write CTA */}
-          <AdminCard className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-5">
-            <div className="flex flex-wrap items-center gap-6">
-              <div className="text-center">
-                <p className="text-4xl font-extrabold text-sf-on-surface tabular-nums">
-                  {Number(reviewSummary?.avgRating ?? place.ratingAverage ?? 0).toFixed(1)}
-                </p>
-                <p className="text-xs text-sf-on-surface-variant tabular-nums">
-                  {reviewSummary?.totalReviews ?? place.reviewCount ?? 0} đánh giá
-                </p>
-              </div>
-              {reviewSummary && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs tabular-nums">
-                  <div className="px-3 py-2 rounded-xl bg-sf-soft">
-                    <p className="text-sf-on-surface-variant">Hương vị</p>
-                    <p className="font-bold text-sf-on-surface">
-                      {Number(reviewSummary.avgTasteRating || 0).toFixed(1)}/5
-                    </p>
+          {/* Aggregate Structured Review Dashboard */}
+          <AdminCard className="p-5 sm:p-6 space-y-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+              {/* Left: Overall Score + Real Student Spend + Trust Signals */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5 flex-1">
+                <div className="w-full sm:w-auto sm:min-w-[116px] text-center p-4 rounded-2xl bg-sf-soft/75 border border-sf-card-border space-y-1">
+                  <p className="text-4xl font-extrabold text-sf-on-surface tabular-nums leading-none">
+                    {aggregateReviewMetrics.avgRating.toFixed(1)}
+                  </p>
+                  <div className="flex items-center justify-center gap-0.5 pt-1">
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Star
+                        key={s}
+                        aria-hidden="true"
+                        className={`w-3.5 h-3.5 ${
+                          s <= Math.round(aggregateReviewMetrics.avgRating)
+                            ? 'fill-amber-400 text-amber-500'
+                            : 'text-sf-outline-variant'
+                        }`}
+                      />
+                    ))}
                   </div>
-                  <div className="px-3 py-2 rounded-xl bg-sf-soft">
-                    <p className="text-sf-on-surface-variant">Giá cả</p>
-                    <p className="font-bold text-sf-on-surface">
-                      {Number(reviewSummary.avgPriceRating || 0).toFixed(1)}/5
-                    </p>
+                  <p className="text-[11px] font-semibold text-sf-on-surface-variant tabular-nums">
+                    {aggregateReviewMetrics.totalReviews} đánh giá
+                  </p>
+                </div>
+
+                {/* 5 -> 1 Star Distribution + Real Avg Price */}
+                <div className="space-y-2 min-w-[200px] flex-1">
+                  <div className="space-y-1">
+                    {[5, 4, 3, 2, 1].map((star) => {
+                      const count = aggregateReviewMetrics.ratingDistribution[star] || 0;
+                      const totalDist = Math.max(
+                        1,
+                        Object.values(aggregateReviewMetrics.ratingDistribution).reduce(
+                          (a, b) => a + b,
+                          0
+                        )
+                      );
+                      const pct = Math.round((count / totalDist) * 100);
+                      return (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => {
+                            setReviewStar((prev) => (prev === star ? undefined : star));
+                            setReviewPage(0);
+                          }}
+                          className="w-full flex items-center gap-2 text-[11px] group tabular-nums"
+                        >
+                          <span className="w-6 font-bold text-sf-on-surface-variant group-hover:text-sf-primary text-left">
+                            {star}★
+                          </span>
+                          <div className="flex-1 h-2 rounded-full bg-sf-soft overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-amber-400 transition-all"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <span className="w-7 text-right font-semibold text-sf-on-surface-variant">
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div className="px-3 py-2 rounded-xl bg-sf-soft">
-                    <p className="text-sf-on-surface-variant">Không gian</p>
-                    <p className="font-bold text-sf-on-surface">
-                      {Number(reviewSummary.avgSpaceRating || 0).toFixed(1)}/5
-                    </p>
-                  </div>
-                  <div className="px-3 py-2 rounded-xl bg-sf-soft">
-                    <p className="text-sf-on-surface-variant">Phục vụ</p>
-                    <p className="font-bold text-sf-on-surface">
-                      {Number(reviewSummary.avgServiceRating || 0).toFixed(1)}/5
-                    </p>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] tabular-nums">
+                    {aggregateReviewMetrics.avgSpentAmount ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sf-primary-container text-sf-on-primary-container font-bold">
+                        <Banknote aria-hidden="true" className="w-3.5 h-3.5" />
+                        Chi TB sinh viên: ~{formatVnd(aggregateReviewMetrics.avgSpentAmount)}
+                      </span>
+                    ) : null}
+                    {aggregateReviewMetrics.verifiedCount > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 font-bold">
+                        <BadgeCheck aria-hidden="true" className="w-3.5 h-3.5" />
+                        {aggregateReviewMetrics.verifiedCount} đã trải nghiệm
+                      </span>
+                    )}
+                    {aggregateReviewMetrics.withPhotoCount > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sf-soft text-sf-on-surface-variant font-semibold">
+                        <Camera aria-hidden="true" className="w-3.5 h-3.5 text-sf-primary" />
+                        {aggregateReviewMetrics.withPhotoCount} có ảnh thật
+                      </span>
+                    )}
                   </div>
                 </div>
-              )}
+              </div>
+
+              {/* Right: Write Structured Review CTA */}
+              <div className="flex flex-col items-stretch sm:items-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openWriteReview()}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full sf-gradient-btn text-white text-xs font-extrabold shadow-sm"
+                >
+                  <Edit3 aria-hidden="true" className="w-3.5 h-3.5" />
+                  Viết review thực tế (+20 điểm)
+                </button>
+                <p className="inline-flex items-center gap-1 text-[11px] text-sf-on-surface-variant">
+                  <ShieldCheck aria-hidden="true" className="w-3.5 h-3.5 text-emerald-500" />
+                  Chống spam · Hạn chế seeding · Xác thực trải nghiệm
+                </p>
+              </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => openWriteReview()}
-              className="px-5 py-2.5 rounded-full sf-gradient-btn text-white text-xs font-bold shrink-0"
-            >
-              Viết đánh giá (+điểm thưởng)
-            </button>
+            {/* 6-Criterion Aggregate Breakdown Grid */}
+            <div className="pt-4 border-t border-sf-outline-variant/45 space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-sf-on-surface-variant">
+                  Điểm chi tiết 6 tiêu chí từ sinh viên
+                </h3>
+                <span className="text-[11px] text-sf-on-surface-variant">
+                  Hương vị · Khẩu phần · Vệ sinh · Giá cả · Phục vụ · Không gian
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                {REVIEW_CRITERIA.map((crit) => {
+                  const score = aggregateReviewMetrics.criteriaAverages[crit.key];
+                  const pct = score ? Math.max(0, Math.min(100, (score / 5) * 100)) : 0;
+                  return (
+                    <div
+                      key={crit.key}
+                      className="p-3 rounded-2xl bg-sf-soft/65 border border-sf-card-border space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-1 text-xs">
+                        <span className="font-semibold text-sf-on-surface-variant truncate">
+                          {crit.shortLabel}
+                        </span>
+                        <span className="font-extrabold text-sf-on-surface tabular-nums">
+                          {score ? `${formatScoreValue(score)}/5` : '—'}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-sf-surface overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            !score
+                              ? 'bg-sf-outline-variant'
+                              : score >= 4
+                              ? 'bg-emerald-500'
+                              : score >= 3
+                              ? 'bg-amber-500'
+                              : 'bg-rose-500'
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </AdminCard>
 
-          {/* Filters */}
+          {/* Filter & Sort Controls */}
           <div className="flex flex-wrap items-center gap-2">
             {[undefined, 5, 4, 3, 2, 1].map((s) => (
               <button
                 key={String(s)}
                 type="button"
+                aria-pressed={reviewStar === s}
                 onClick={() => {
                   setReviewStar(s);
                   setReviewPage(0);
@@ -1739,26 +1904,64 @@ export const StudentPlaceDetailPage: React.FC = () => {
                 className={`px-3 py-1.5 rounded-full text-xs font-bold tabular-nums transition ${
                   reviewStar === s
                     ? 'bg-sf-primary text-sf-on-primary'
-                    : 'bg-sf-surface border border-sf-card-border text-sf-on-surface-variant'
+                    : 'bg-sf-surface border border-sf-card-border text-sf-on-surface-variant hover:border-sf-primary/50'
                 }`}
               >
                 {s == null ? 'Tất cả sao' : `${s} ★`}
               </button>
             ))}
+
             <button
               type="button"
+              aria-pressed={reviewWithMedia}
               onClick={() => {
                 setReviewWithMedia((v) => !v);
                 setReviewPage(0);
               }}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold transition ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition ${
                 reviewWithMedia
                   ? 'bg-sf-primary text-sf-on-primary'
-                  : 'bg-sf-surface border border-sf-card-border text-sf-on-surface-variant'
+                  : 'bg-sf-surface border border-sf-card-border text-sf-on-surface-variant hover:border-sf-primary/50'
               }`}
             >
-              Có hình ảnh/video
+              <Camera aria-hidden="true" className="w-3.5 h-3.5" />
+              Có ảnh món thật
             </button>
+
+            <button
+              type="button"
+              aria-pressed={reviewVerifiedOnly}
+              onClick={() => {
+                setReviewVerifiedOnly((v) => !v);
+                setReviewPage(0);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition ${
+                reviewVerifiedOnly
+                  ? 'bg-sf-primary text-sf-on-primary'
+                  : 'bg-sf-surface border border-sf-card-border text-sf-on-surface-variant hover:border-sf-primary/50'
+              }`}
+            >
+              <BadgeCheck aria-hidden="true" className="w-3.5 h-3.5" />
+              Đã trải nghiệm
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={reviewWithPrice}
+              onClick={() => {
+                setReviewWithPrice((v) => !v);
+                setReviewPage(0);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition ${
+                reviewWithPrice
+                  ? 'bg-sf-primary text-sf-on-primary'
+                  : 'bg-sf-surface border border-sf-card-border text-sf-on-surface-variant hover:border-sf-primary/50'
+              }`}
+            >
+              <Banknote aria-hidden="true" className="w-3.5 h-3.5" />
+              Có giá thực trả
+            </button>
+
             <select
               aria-label="Sắp xếp đánh giá"
               value={reviewSort}
@@ -1766,188 +1969,44 @@ export const StudentPlaceDetailPage: React.FC = () => {
                 setReviewSort(e.target.value);
                 setReviewPage(0);
               }}
-              className="ml-auto px-3 py-1.5 rounded-full border border-sf-outline-variant bg-sf-surface text-xs font-bold"
+              className="ml-auto px-3.5 py-2 leading-tight rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface text-xs font-bold"
             >
               <option value="newest">Mới nhất</option>
-              <option value="highest">Điểm cao nhất</option>
+              <option value="trusted">Tin cậy nhất</option>
               <option value="helpful">Hữu ích nhất</option>
+              <option value="highest">Điểm cao nhất</option>
             </select>
           </div>
 
+          {/* Review List */}
           <AdminCard className="overflow-hidden">
             {reviewsLoading ? (
-              <LoadingSpinner label="Đang tải đánh giá..." />
-            ) : reviews.length === 0 ? (
+              <LoadingSpinner label="Đang tải đánh giá thực tế từ sinh viên..." />
+            ) : displayedReviews.length === 0 ? (
               <EmptyState
-                title="Chưa có đánh giá nào"
-                subtitle="Hãy là người đầu tiên review quán này cho sinh viên nhé!"
+                title="Chưa có đánh giá phù hợp"
+                subtitle="Hãy là người đầu tiên chia sẻ ảnh món ăn, giá thực trả và 6 tiêu chí đánh giá cho cộng đồng sinh viên!"
               />
             ) : (
               <div className="divide-y divide-sf-outline-variant/60">
-                {reviews.map((rev) => {
-                  const isMine = user?.userId && rev.author?.userId === user.userId;
+                {displayedReviews.map((rev) => {
+                  const isMine = Boolean(user?.userId && rev.author?.userId === user.userId);
                   return (
-                    <div key={rev.reviewId} className="p-5 space-y-3">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="flex items-center gap-3">
-                          {rev.author?.avatarUrl ? (
-                            <img
-                              src={rev.author.avatarUrl}
-                              alt={rev.author.fullName}
-                              loading="lazy"
-                              className="w-10 h-10 rounded-full object-cover border border-sf-card-border"
-                            />
-                          ) : (
-                            <div className="w-10 h-10 rounded-full bg-sf-primary-container text-sf-on-primary-container font-bold text-xs flex items-center justify-center">
-                              {(rev.author?.fullName || 'S').charAt(0).toUpperCase()}
-                            </div>
-                          )}
-                          <div>
-                            <div className="flex items-center gap-2">
-                              {rev.author?.userId ? (
-                                <Link
-                                  to={`/student/user/${rev.author.userId}`}
-                                  className="text-sm font-bold text-sf-on-surface hover:text-sf-primary"
-                                >
-                                  {rev.author.fullName}
-                                </Link>
-                              ) : (
-                                <span className="text-sm font-bold text-sf-on-surface">Sinh viên</span>
-                              )}
-                              {rev.author?.reviewerBadge && (
-                                <span className="px-2 py-0.5 rounded-full bg-sf-primary-container text-sf-on-primary-container text-[10px] font-bold">
-                                  {rev.author.reviewerBadge}
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-2 text-[11px] text-sf-on-surface-variant tabular-nums">
-                              <span className="inline-flex items-center gap-0.5 font-bold text-amber-700 dark:text-amber-400">
-                                <Star aria-hidden="true" className="w-3 h-3 fill-amber-400 text-amber-500" />
-                                {rev.rating}/5
-                              </span>
-                              <span>· {formatDateTime(rev.createdAt)}</span>
-                              {rev.spentAmount ? <span>· Chi ~{formatVnd(rev.spentAmount)}</span> : null}
-                            </div>
-                          </div>
-                        </div>
-
-                        {isMine && (
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openWriteReview(rev)}
-                              className="px-2.5 py-1 rounded-full bg-sf-soft text-sf-primary text-[11px] font-bold"
-                            >
-                              Sửa
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteReviewTarget(rev)}
-                              className="px-2.5 py-1 rounded-full text-[11px] font-bold"
-                              style={{ color: 'var(--sf-status-closed)' }}
-                            >
-                              Xóa
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      {rev.title && <p className="text-sm font-bold text-sf-on-surface">{rev.title}</p>}
-                      <p className="text-sm text-sf-on-surface leading-relaxed whitespace-pre-wrap">
-                        {rev.content}
-                      </p>
-
-                      {rev.tags && rev.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {rev.tags.map((t) => (
-                            <span
-                              key={t}
-                              className="px-2.5 py-0.5 rounded-full bg-sf-soft text-sf-primary text-[11px] font-semibold"
-                            >
-                              #{t}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      {rev.mediaUrls && rev.mediaUrls.length > 0 && (
-                        <div className="flex flex-wrap gap-2">
-                          {rev.mediaUrls.map((url, idx) => (
-                            <button
-                              key={idx}
-                              type="button"
-                              onClick={() => setLightboxUrl(url)}
-                              className="rounded-xl overflow-hidden border border-sf-outline-variant"
-                            >
-                              <img
-                                src={url}
-                                alt={`Ảnh đánh giá ${idx + 1}`}
-                                loading="lazy"
-                                className="w-20 h-20 object-cover hover:opacity-90"
-                              />
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      {rev.ownerReply && (
-                        <div className="rounded-2xl bg-sf-soft/80 border border-sf-card-border px-4 py-3 text-xs space-y-1">
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-sf-primary">Phản hồi từ Chủ quán</span>
-                            {rev.ownerReplyAt && (
-                              <span className="text-[11px] text-sf-on-surface-variant tabular-nums">
-                                {formatDateTime(rev.ownerReplyAt)}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-sf-on-surface">{rev.ownerReply}</p>
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap items-center gap-2 pt-1 text-xs tabular-nums">
-                        <button
-                          type="button"
-                          onClick={() => handleReviewAction(rev, 'like')}
-                          className={`inline-flex items-center gap-1 px-3 py-1 rounded-full border font-semibold transition ${
-                            rev.isLiked
-                              ? 'bg-red-600 border-red-600 text-white'
-                              : 'bg-sf-surface border-sf-outline-variant text-sf-on-surface-variant'
-                          }`}
-                        >
-                          <Heart aria-hidden="true" className="w-3.5 h-3.5" /> {rev.likeCount || 0}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleReviewAction(rev, 'helpful')}
-                          className={`inline-flex items-center gap-1 px-3 py-1 rounded-full border font-semibold transition ${
-                            rev.isHelpful
-                              ? 'bg-sf-primary border-sf-primary text-sf-on-primary'
-                              : 'bg-sf-surface border-sf-outline-variant text-sf-on-surface-variant'
-                          }`}
-                        >
-                          <ThumbsUp aria-hidden="true" className="w-3.5 h-3.5" /> Hữu ích ({rev.helpfulCount || 0})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenComments(rev)}
-                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-sf-outline-variant bg-sf-surface text-sf-on-surface-variant font-semibold hover:text-sf-primary"
-                        >
-                          <MessageSquare aria-hidden="true" className="w-3.5 h-3.5" /> Bình luận (
-                          {rev.commentCount || 0})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleReviewAction(rev, 'save')}
-                          className={`inline-flex items-center gap-1 px-3 py-1 rounded-full border font-semibold transition ${
-                            rev.isSaved
-                              ? 'bg-sf-primary-container border-sf-primary/40 text-sf-on-primary-container'
-                              : 'bg-sf-surface border-sf-outline-variant text-sf-on-surface-variant'
-                          }`}
-                        >
-                          <Bookmark aria-hidden="true" className="w-3.5 h-3.5" /> Lưu
-                        </button>
-                      </div>
-                    </div>
+                    <StructuredReviewCard
+                      key={rev.reviewId}
+                      review={rev}
+                      placeName={place.name}
+                      isMine={isMine}
+                      isReportedLocally={reportedReviewIds.includes(rev.reviewId)}
+                      onEdit={() => openWriteReview(rev)}
+                      onDelete={() => setDeleteReviewTarget(rev)}
+                      onReport={() => {
+                        if (requireLogin()) setReportReviewTarget(rev);
+                      }}
+                      onAction={(action) => handleReviewAction(rev, action)}
+                      onOpenComments={() => handleOpenComments(rev)}
+                      onOpenLightbox={(url) => setLightboxUrl(url)}
+                    />
                   );
                 })}
               </div>
@@ -2068,200 +2127,33 @@ export const StudentPlaceDetailPage: React.FC = () => {
         )}
       </AccessibleModal>
 
-      {/* Write / Edit Review Modal */}
-      <AccessibleModal
+      {/* Write / Edit Structured Review Modal */}
+      <WriteStructuredReviewModal
         open={reviewModalOpen}
+        placeName={place.name}
+        editingReview={editingReview}
+        menuDishSuggestions={menuDishSuggestions}
+        tagPool={reviewTagPool}
+        submitting={revSubmitting}
         onClose={() => {
-          if (!revSubmitting) setReviewModalOpen(false);
+          if (!revSubmitting) {
+            setReviewModalOpen(false);
+            setEditingReview(null);
+          }
         }}
-        title={editingReview ? 'Chỉnh sửa đánh giá' : `Đánh giá ${place.name}`}
-        maxWidthClass="max-w-xl"
-      >
-        <form onSubmit={handleSubmitReview} className="space-y-4">
-          {/* Overall Stars */}
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-bold text-sf-on-surface">Đánh giá chung:</span>
-            <div className="flex items-center gap-1">
-              {[1, 2, 3, 4, 5].map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-label={`${s} sao`}
-                  onClick={() => setRevRating(s)}
-                  className="p-1"
-                >
-                  <Star
-                    aria-hidden="true"
-                    className={`w-7 h-7 transition ${
-                      s <= revRating
-                        ? 'fill-amber-400 text-amber-500'
-                        : 'text-sf-outline-variant'
-                    }`}
-                  />
-                </button>
-              ))}
-            </div>
-          </div>
+        onUploadMedia={(file) => studentApi.uploadMedia(file, 'reviews')}
+        onSubmit={handleSubmitStructuredReview}
+      />
 
-          {/* Sub-ratings */}
-          <div className="grid grid-cols-2 gap-2.5 text-xs">
-            {[
-              { label: 'Hương vị', val: revTaste, set: setRevTaste },
-              { label: 'Giá cả', val: revPrice, set: setRevPrice },
-              { label: 'Không gian', val: revSpace, set: setRevSpace },
-              { label: 'Phục vụ', val: revService, set: setRevService },
-            ].map((item) => (
-              <div
-                key={item.label}
-                className="flex items-center justify-between px-3 py-2 rounded-xl bg-sf-soft/60"
-              >
-                <span className="font-semibold text-sf-on-surface">{item.label}</span>
-                <select
-                  aria-label={`Điểm ${item.label}`}
-                  value={item.val}
-                  onChange={(e) => item.set(Number(e.target.value))}
-                  className="bg-sf-surface border border-sf-outline-variant rounded-lg px-2 py-0.5 text-xs font-bold"
-                >
-                  {[5, 4, 3, 2, 1].map((n) => (
-                    <option key={n} value={n}>
-                      {n} ★
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ))}
-          </div>
-
-          {/* Dynamic Tag chips */}
-          <div className="space-y-1.5">
-            <span className="block text-xs font-semibold text-sf-on-surface-variant">
-              Nhãn cảm nhận nhanh:
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {reviewTagPool.slice(0, 12).map((tag) => {
-                const active = revTags.includes(tag);
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      setRevTags((prev) =>
-                        prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag]
-                      )
-                    }
-                    className={`px-2.5 py-1 rounded-full text-xs font-bold transition ${
-                      active
-                        ? 'bg-sf-primary text-sf-on-primary'
-                        : 'bg-sf-soft text-sf-on-surface-variant'
-                    }`}
-                  >
-                    #{tag}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <input aria-label="Nhập thông tin"
-              value={revTitle}
-              onChange={(e) => setRevTitle(e.target.value)}
-              placeholder="Tiêu đề ngắn (tùy chọn)"
-              className="px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface"
-            />
-            <input aria-label="Nhập thông tin"
-              type="number"
-              min={0}
-              step={1000}
-              value={revSpent}
-              onChange={(e) => setRevSpent(e.target.value)}
-              placeholder="Chi phí trung bình / người (VNĐ)"
-              className="px-3.5 py-2 text-base sm:text-xs rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface tabular-nums"
-            />
-          </div>
-
-          <textarea aria-label="Nhập thông tin"
-            required
-            minLength={5}
-            rows={4}
-            value={revContent}
-            onChange={(e) => setRevContent(e.target.value)}
-            placeholder="Chia sẻ trải nghiệm thực tế về đồ ăn, giá cả, thái độ phục vụ (tối thiểu 5 ký tự)..."
-            className="w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface"
-          />
-
-          {/* Media upload */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-sf-on-surface-variant">
-                Ảnh / Video thực tế ({revMedia.length}/6)
-              </span>
-              {revMedia.length < 6 && (
-                <label
-                  htmlFor={revUploadId}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sf-primary-container text-sf-on-primary-container text-xs font-bold cursor-pointer"
-                >
-                  {revUploading ? (
-                    <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <ImagePlus aria-hidden="true" className="w-3.5 h-3.5" />
-                  )}
-                  Thêm ảnh
-                  <input
-                    id={revUploadId}
-                    type="file"
-                    accept="image/*,video/*"
-                    multiple
-                    disabled={revUploading}
-                    onChange={handleUploadReviewMedia}
-                    className="sr-only"
-                  />
-                </label>
-              )}
-            </div>
-            {revMedia.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {revMedia.map((u, idx) => (
-                  <div key={idx} className="relative">
-                    <img
-                      src={u}
-                      alt=""
-                      className="w-16 h-16 rounded-xl object-cover border border-sf-outline-variant"
-                    />
-                    <button
-                      type="button"
-                      aria-label="Xóa ảnh"
-                      onClick={() => setRevMedia((prev) => prev.filter((_, i) => i !== idx))}
-                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-700 text-white flex items-center justify-center"
-                    >
-                      <X aria-hidden="true" className="w-3 h-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setReviewModalOpen(false)}
-              className="px-4 py-2 rounded-full bg-sf-surface-variant text-xs font-semibold"
-            >
-              Hủy
-            </button>
-            <button
-              type="submit"
-              disabled={revSubmitting}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full sf-gradient-btn text-white text-xs font-bold disabled:opacity-50"
-            >
-              {revSubmitting && <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />}
-              {editingReview ? 'Lưu chỉnh sửa' : 'Đăng đánh giá'}
-            </button>
-          </div>
-        </form>
-      </AccessibleModal>
+      {/* Report Review Modal */}
+      <ReportReviewModal
+        review={reportReviewTarget}
+        submitting={reportReviewSaving}
+        onClose={() => {
+          if (!reportReviewSaving) setReportReviewTarget(null);
+        }}
+        onSubmit={handleSubmitReviewReport}
+      />
 
       {/* Review Comments Modal */}
       <AccessibleModal

@@ -78,6 +78,8 @@ import com.example.studentfood.feature.home.category.CategoryDetailRoute
 import com.example.studentfood.feature.home.category.CategoryDetailViewModel
 import com.example.studentfood.feature.home.category.FilterCategoryScreen
 import com.example.studentfood.feature.home.category.copyFilter
+import com.example.studentfood.feature.home.compare.DishComparisonRoute
+import com.example.studentfood.feature.home.compare.DishComparisonViewModel
 import com.example.studentfood.feature.home.header.location.LocationRoute
 import com.example.studentfood.feature.home.header.location.LocationViewModel
 import com.example.studentfood.feature.home.header.map.MapRoute
@@ -131,7 +133,7 @@ import com.example.studentfood.feature.home.weather.WeatherFoodSuggestionRoute
 import com.example.studentfood.feature.home.weather.WeatherSuggestionViewModel
 import com.example.studentfood.feature.home.weather.WeatherViewModel
 import com.example.studentfood.core.ui.components.FullScreenImageViewer
-import com.google.android.gms.maps.model.LatLng
+import org.maplibre.android.geometry.LatLng
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
@@ -377,14 +379,28 @@ private fun NavGraphBuilder.homeNestedGraph(
                 onNavigateToPlaceDetailById = { placeId ->
                     navigateToPlaceDetail(null, placeId, 0.0, 0.0, null)
                 },
-                onNavigateToBudgetFiltered = { maxPrice ->
-                    val label = if (maxPrice >= 1000) "Ăn ngon dưới ${maxPrice / 1000}K" else "Lọc theo ngân sách"
+                onNavigateToBudgetFiltered = { budgetCode ->
+                    val budgetOpt = com.example.studentfood.feature.home.budget.resolveBudgetOption(budgetCode)
+                    val label = budgetOpt?.let { "Quán ngon ${it.label}" }
+                        ?: if (budgetCode >= 1000) "Ăn ngon dưới ${budgetCode / 1000}K" else "Lọc theo ngân sách"
                     navController.navigate(
                         HomeNavRoute.CategoryDetail.createRoute(
                             categoryName = label,
-                            maxPrice = maxPrice
+                            minPrice = budgetOpt?.minPrice,
+                            maxPrice = budgetOpt?.maxPrice ?: budgetCode.takeIf { budgetOpt == null }
                         )
                     )
+                },
+                onNavigateToScenario = { scenarioItem ->
+                    navController.navigate(
+                        HomeNavRoute.CategoryDetail.createRoute(
+                            categoryName = scenarioItem.title,
+                            scenario = scenarioItem.id
+                        )
+                    )
+                },
+                onNavigateToDishCompare = { dishQuery ->
+                    navController.navigate(HomeNavRoute.DishCompare.createRoute(dishQuery))
                 },
                 onNavigateToCategoryById = { categoryId ->
                     navController.navigate(
@@ -392,6 +408,45 @@ private fun NavGraphBuilder.homeNestedGraph(
                             categoryId = categoryId,
                             categoryName = "Khám phá danh mục"
                         )
+                    )
+                }
+            )
+        }
+
+        // 1.15 DISH PRICE & PORTION COMPARISON (Priority #3 — Feature 1.3)
+        composable(
+            route = HomeNavRoute.DishCompare.route,
+            arguments = listOf(
+                navArgument(HomeNavRoute.DishCompare.ARG_QUERY) {
+                    type = NavType.StringType
+                    defaultValue = "Cơm gà"
+                }
+            )
+        ) { entry ->
+            val compareVm: DishComparisonViewModel = viewModel(
+                viewModelStoreOwner = entry,
+                factory = hiltFactory
+            )
+            val queryArg = entry.arguments?.getString(HomeNavRoute.DishCompare.ARG_QUERY)
+                ?.let(Uri::decode)
+                ?.takeIf { it.isNotBlank() }
+                ?: "Cơm gà"
+            val latLng = locationViewModel.getSelectedLatLng().value ?: locationViewModel.currentLatLng
+            val address = locationViewModel.getSelectedAddress().value
+            DishComparisonRoute(
+                viewModel = compareVm,
+                initialQuery = queryArg,
+                userLat = latLng?.latitude,
+                userLng = latLng?.longitude,
+                areaLabel = address,
+                onBack = { navController.popBackStack() },
+                onOpenPlaceDetail = { pid ->
+                    navigateToPlaceDetail(
+                        null,
+                        pid,
+                        latLng?.latitude ?: 0.0,
+                        latLng?.longitude ?: 0.0,
+                        null
                     )
                 }
             )
@@ -507,6 +562,14 @@ private fun NavGraphBuilder.homeNestedGraph(
                 navArgument(HomeNavRoute.CategoryDetail.ARG_MAX_PRICE) {
                     type = NavType.IntType
                     defaultValue = -1
+                },
+                navArgument(HomeNavRoute.CategoryDetail.ARG_MIN_PRICE) {
+                    type = NavType.IntType
+                    defaultValue = -1
+                },
+                navArgument(HomeNavRoute.CategoryDetail.ARG_SCENARIO) {
+                    type = NavType.StringType
+                    defaultValue = ""
                 }
             )
         ) { entry ->
@@ -519,11 +582,23 @@ private fun NavGraphBuilder.homeNestedGraph(
             val searchQuery = args?.getString(HomeNavRoute.CategoryDetail.ARG_SEARCH_QUERY)
                 ?.let(Uri::decode)?.takeIf { it.isNotBlank() }
             val initialMaxPrice = args?.getInt(HomeNavRoute.CategoryDetail.ARG_MAX_PRICE, -1) ?: -1
+            val initialMinPrice = args?.getInt(HomeNavRoute.CategoryDetail.ARG_MIN_PRICE, -1) ?: -1
+            val initialScenario = args?.getString(HomeNavRoute.CategoryDetail.ARG_SCENARIO)
+                ?.let(Uri::decode)?.takeIf { it.isNotBlank() }
 
-            LaunchedEffect(initialMaxPrice) {
-                if (initialMaxPrice > 0) {
-                    val f = CategoryFilter().apply { maxPrice = initialMaxPrice.toFloat() }
-                    detailVm.updateFilters(f)
+            LaunchedEffect(initialScenario, initialMinPrice, initialMaxPrice) {
+                when {
+                    !initialScenario.isNullOrBlank() -> {
+                        val f = CategoryFilter().apply { applyScenario(initialScenario) }
+                        detailVm.updateFilters(f)
+                    }
+                    initialMinPrice > 0 || initialMaxPrice > 0 -> {
+                        val f = CategoryFilter().apply {
+                            if (initialMinPrice > 0) minPrice = initialMinPrice.toFloat()
+                            if (initialMaxPrice > 0) maxPrice = initialMaxPrice.toFloat()
+                        }
+                        detailVm.updateFilters(f)
+                    }
                 }
             }
 

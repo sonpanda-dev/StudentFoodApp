@@ -57,10 +57,6 @@
         android:theme="@style/Theme.StudentFood"
         tools:targetApi="33">
 
-        <meta-data
-            android:name="com.google.android.geo.API_KEY"
-            android:value="${GOOGLE_MAPS_API_KEY}" />
-
         <!-- Disable SemanticLocationHistory API to prevent errors -->
         <meta-data
             android:name="com.google.android.gms.version"

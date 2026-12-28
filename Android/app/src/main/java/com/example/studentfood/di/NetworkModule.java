@@ -12,6 +12,7 @@ import com.example.studentfood.data.remote.api.CategoryApiService;
 import com.example.studentfood.data.remote.api.ChatApiService;
 import com.example.studentfood.data.remote.api.CheckInApiService;
 import com.example.studentfood.data.remote.api.CommunityApiService;
+import com.example.studentfood.data.remote.api.CompareApiService;
 import com.example.studentfood.data.remote.api.FavoriteApiService;
 import com.example.studentfood.data.remote.api.FollowApiService;
 import com.example.studentfood.data.remote.api.FoodBuddyApiService;
@@ -403,5 +404,11 @@ public class NetworkModule {
     @Singleton
     public TrendingApiService provideTrendingApiService(@Named("Studentfood") Retrofit retrofit) {
         return retrofit.create(TrendingApiService.class);
+    }
+
+    @Provides
+    @Singleton
+    public CompareApiService provideCompareApiService(@Named("Studentfood") Retrofit retrofit) {
+        return retrofit.create(CompareApiService.class);
     }
 }

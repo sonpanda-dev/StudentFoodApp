@@ -74,6 +74,14 @@
       }
     ]
   },
+  {
+    "featureType": "poi.business",
+    "stylers": [
+      {
+        "visibility": "off"
+      }
+    ]
+  },
 
   {
     "featureType": "poi.park",

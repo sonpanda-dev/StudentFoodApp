@@ -1,10 +1,6 @@
 package com.example.studentfood.feature.home.header.map
 
 import android.Manifest
-import android.content.Context
-import android.content.res.Configuration
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,26 +17,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.asFlow
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.studentfood.R
 import com.example.studentfood.core.location.GeocodingHelper
 import com.example.studentfood.core.location.LocationHelper
+import com.example.studentfood.core.map.MapLibreConfig
+import com.example.studentfood.core.media.image.MapBitmapUtils
 import com.example.studentfood.feature.home.header.location.LocationViewModel
-import com.example.studentfood.feature.place.PlaceViewModel
 import com.example.studentfood.feature.home.weather.WeatherViewModel
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.GoogleMap
-import com.google.android.gms.maps.MapView
-import com.google.android.gms.maps.model.BitmapDescriptor
-import com.google.android.gms.maps.model.BitmapDescriptorFactory
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.MapStyleOptions
-import com.google.android.gms.maps.model.Marker
-import com.google.android.gms.maps.model.MarkerOptions
+import com.example.studentfood.feature.place.PlaceViewModel
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Point
+
+private const val MANUAL_PIN_SOURCE_ID = "sfood-map-route-manual-pin-src"
+private const val MANUAL_PIN_LAYER_ID = "sfood-map-route-manual-pin-layer"
+private const val MANUAL_PIN_IMAGE_ID = "sfood-map-route-manual-pin-img"
 
 @Composable
 fun MapRoute(
@@ -54,8 +58,7 @@ fun MapRoute(
     val lifecycleOwner = LocalLifecycleOwner.current
     val geocodingHelper = remember(context) { GeocodingHelper(context) }
 
-    var googleMap by remember { mutableStateOf<GoogleMap?>(null) }
-    var manualMarker by remember { mutableStateOf<Marker?>(null) }
+    var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var waitingForFix by remember { mutableStateOf(false) }
 
     var uiState by remember {
@@ -74,6 +77,31 @@ fun MapRoute(
     val isLocating by remember(locationViewModel) {
         locationViewModel.getCurrentLocationRequestInProgress().asFlow()
     }.collectAsState(initial = false)
+
+    fun updateManualPin(style: Style?, latLng: LatLng?) {
+        if (style == null || !style.isFullyLoaded) return
+        val collection = if (latLng != null) {
+            FeatureCollection.fromFeature(
+                Feature.fromGeometry(Point.fromLngLat(latLng.longitude, latLng.latitude))
+            )
+        } else {
+            FeatureCollection.fromFeatures(emptyArray())
+        }
+        val existing = style.getSourceAs<GeoJsonSource>(MANUAL_PIN_SOURCE_ID)
+        if (existing != null) {
+            existing.setGeoJson(collection)
+            return
+        }
+        style.addImage(MANUAL_PIN_IMAGE_ID, MapBitmapUtils.getBrandPinBitmap(context))
+        style.addSource(GeoJsonSource(MANUAL_PIN_SOURCE_ID, collection))
+        style.addLayer(
+            SymbolLayer(MANUAL_PIN_LAYER_ID, MANUAL_PIN_SOURCE_ID).withProperties(
+                PropertyFactory.iconImage(MANUAL_PIN_IMAGE_ID),
+                PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+                PropertyFactory.iconAllowOverlap(true)
+            )
+        )
+    }
 
     fun reverseGeocode(latLng: LatLng) {
         uiState = uiState.copy(selectedLatLng = latLng, address = "Đang tìm địa chỉ...")
@@ -95,16 +123,15 @@ fun MapRoute(
     }
 
     fun moveToLocation(latLng: LatLng) {
-        manualMarker?.remove()
-        manualMarker = null
+        updateManualPin(mapLibreMap?.style, null)
         uiState = uiState.copy(isManualPinMode = false, selectedLatLng = latLng)
-        googleMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(latLng, 16f))
+        mapLibreMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(latLng, 15.5))
         reverseGeocode(latLng)
     }
 
     LaunchedEffect(currentLocationFix) {
         val fix = currentLocationFix ?: return@LaunchedEffect
-        if (waitingForFix && googleMap != null) {
+        if (waitingForFix && mapLibreMap != null) {
             waitingForFix = false
             moveToLocation(fix)
         }
@@ -125,13 +152,28 @@ fun MapRoute(
         }
     }
 
-    val mapView = remember { MapView(context) }
+    val mapView = remember {
+        MapLibre.getInstance(context)
+        MapView(context)
+    }
 
     DisposableEffect(lifecycleOwner, mapView) {
+        var created = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_CREATE -> mapView.onCreate(Bundle())
-                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_CREATE -> {
+                    if (!created) {
+                        mapView.onCreate(Bundle())
+                        created = true
+                    }
+                }
+                Lifecycle.Event.ON_START -> {
+                    if (!created) {
+                        mapView.onCreate(Bundle())
+                        created = true
+                    }
+                    mapView.onStart()
+                }
                 Lifecycle.Event.ON_RESUME -> mapView.onResume()
                 Lifecycle.Event.ON_PAUSE -> mapView.onPause()
                 Lifecycle.Event.ON_STOP -> mapView.onStop()
@@ -143,6 +185,9 @@ fun MapRoute(
         onDispose {
             geocodingHelper.clear()
             lifecycleOwner.lifecycle.removeObserver(observer)
+            runCatching { mapView.onPause() }
+            runCatching { mapView.onStop() }
+            runCatching { mapView.onDestroy() }
         }
     }
 
@@ -176,75 +221,46 @@ fun MapRoute(
             factory = { mapView },
             modifier = Modifier.fillMaxSize(),
             update = { view ->
-                if (googleMap == null) {
+                if (mapLibreMap == null) {
                     view.getMapAsync { map ->
-                        googleMap = map
-                        val isNight = (context.resources.configuration.uiMode and
-                            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-                        if (isNight) {
-                            runCatching {
-                                map.setMapStyle(MapStyleOptions.loadRawResourceStyle(context, R.raw.map_dark_style))
-                            }
-                        }
-
+                        mapLibreMap = map
                         map.uiSettings.apply {
-                            isZoomControlsEnabled = false
-                            isMyLocationButtonEnabled = false
                             isCompassEnabled = true
+                            isLogoEnabled = false
+                            isAttributionEnabled = true
                         }
 
-                        val startLatLng = uiState.selectedLatLng ?: LatLng(21.0285, 105.8542)
-                        map.moveCamera(CameraUpdateFactory.newLatLngZoom(startLatLng, 16f))
-                        reverseGeocode(startLatLng)
+                        map.setStyle(MapLibreConfig.styleUrlForContext(context)) { style ->
+                            MapLibreConfig.enableLocationComponentSafely(context, map, style)
+                            val startLatLng = uiState.selectedLatLng ?: LatLng(21.0285, 105.8542)
+                            map.moveCamera(CameraUpdateFactory.newLatLngZoom(startLatLng, 15.5))
+                            reverseGeocode(startLatLng)
+                        }
 
-                        map.setOnCameraMoveStartedListener {
+                        map.addOnCameraMoveStartedListener {
                             if (!uiState.isManualPinMode) {
                                 uiState = uiState.copy(isMovingCamera = true)
                             }
                         }
 
-                        map.setOnCameraIdleListener {
+                        map.addOnCameraIdleListener {
                             if (!uiState.isManualPinMode) {
                                 uiState = uiState.copy(isMovingCamera = false)
-                                val center = map.cameraPosition.target
+                                val center = map.cameraPosition.target ?: return@addOnCameraIdleListener
                                 reverseGeocode(center)
                             }
                         }
 
-                        map.setOnMapClickListener { clickedLatLng ->
-                            manualMarker?.remove()
-                            val icon = createMarkerDescriptor(context, R.drawable.ic_maker)
-                            val opts = MarkerOptions()
-                                .position(clickedLatLng)
-                                .draggable(true)
-                                .apply { if (icon != null) icon(icon) }
-                            manualMarker = map.addMarker(opts)
+                        map.addOnMapClickListener { clickedLatLng ->
+                            updateManualPin(map.style, clickedLatLng)
                             uiState = uiState.copy(isManualPinMode = true)
                             map.animateCamera(CameraUpdateFactory.newLatLng(clickedLatLng))
                             reverseGeocode(clickedLatLng)
+                            true
                         }
-
-                        map.setOnMarkerDragListener(object : GoogleMap.OnMarkerDragListener {
-                            override fun onMarkerDragStart(marker: Marker) = Unit
-                            override fun onMarkerDrag(marker: Marker) = Unit
-                            override fun onMarkerDragEnd(marker: Marker) {
-                                reverseGeocode(marker.position)
-                            }
-                        })
                     }
                 }
             }
         )
     }
-}
-
-private fun createMarkerDescriptor(context: Context, resId: Int): BitmapDescriptor? {
-    val drawable = ContextCompat.getDrawable(context, resId) ?: return null
-    val width = drawable.intrinsicWidth.coerceAtLeast(72)
-    val height = drawable.intrinsicHeight.coerceAtLeast(72)
-    drawable.setBounds(0, 0, width, height)
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    drawable.draw(canvas)
-    return BitmapDescriptorFactory.fromBitmap(bitmap)
 }

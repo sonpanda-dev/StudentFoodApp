@@ -24,28 +24,41 @@ sealed class HomeNavRoute(val route: String) {
     }
 
     data object CategoryDetail : HomeNavRoute(
-        "home_category_detail?categoryId={categoryId}&categoryName={categoryName}&searchQuery={searchQuery}&maxPrice={maxPrice}"
+        "home_category_detail?categoryId={categoryId}&categoryName={categoryName}&searchQuery={searchQuery}&maxPrice={maxPrice}&minPrice={minPrice}&scenario={scenario}"
     ) {
         const val ARG_CATEGORY_ID = "categoryId"
         const val ARG_CATEGORY_NAME = "categoryName"
         const val ARG_SEARCH_QUERY = "searchQuery"
         const val ARG_MAX_PRICE = "maxPrice"
+        const val ARG_MIN_PRICE = "minPrice"
+        const val ARG_SCENARIO = "scenario"
 
         fun createRoute(
             categoryId: String? = null,
             categoryName: String? = null,
             searchQuery: String? = null,
-            maxPrice: Int? = null
+            maxPrice: Int? = null,
+            minPrice: Int? = null,
+            scenario: String? = null
         ): String {
             val id = Uri.encode(categoryId.orEmpty())
             val name = Uri.encode(categoryName.orEmpty())
             val query = Uri.encode(searchQuery.orEmpty())
-            val budget = maxPrice ?: -1
-            return "home_category_detail?categoryId=$id&categoryName=$name&searchQuery=$query&maxPrice=$budget"
+            val maxBudget = maxPrice ?: -1
+            val minBudget = minPrice ?: -1
+            val scenarioCode = Uri.encode(scenario.orEmpty())
+            return "home_category_detail?categoryId=$id&categoryName=$name&searchQuery=$query&maxPrice=$maxBudget&minPrice=$minBudget&scenario=$scenarioCode"
         }
     }
 
     data object FilterCategory : HomeNavRoute("home_filter_category")
+
+    data object DishCompare : HomeNavRoute("home_dish_compare?q={q}") {
+        const val ARG_QUERY = "q"
+
+        fun createRoute(query: String = "Cơm gà"): String =
+            "home_dish_compare?q=${Uri.encode(query)}"
+    }
 
     data object Leaderboard : HomeNavRoute("home_leaderboard")
 

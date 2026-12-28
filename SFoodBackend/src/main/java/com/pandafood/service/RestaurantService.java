@@ -6,6 +6,7 @@ import com.pandafood.common.AppException;
 import com.pandafood.common.ErrorCode;
 import com.pandafood.common.PageResponse;
 import com.pandafood.dto.restaurant.*;
+import com.pandafood.dto.review.StructuredReviewMeta;
 import com.pandafood.entity.*;
 import com.pandafood.infrastructure.weather.WeatherClient;
 import com.pandafood.infrastructure.weather.WeatherData;
@@ -38,6 +39,7 @@ public class RestaurantService {
     private final InteractionRepository interactionRepository;
     private final ReportRepository reportRepository;
     private final MenuItemRepository menuItemRepository;
+    private final ReviewRepository reviewRepository;
     private final PromotionRepository promotionRepository;
     private final FavoriteRepository favoriteRepository;
     private final PlaceContributionRepository placeContributionRepository;
@@ -63,15 +65,42 @@ public class RestaurantService {
             int page,
             int size
     ) {
-        if (latitude == null || longitude == null ||
-                latitude.compareTo(new BigDecimal("-90")) < 0 || latitude.compareTo(new BigDecimal("90")) > 0 ||
-                longitude.compareTo(new BigDecimal("-180")) < 0 || longitude.compareTo(new BigDecimal("180")) > 0) {
+        return getNearbyRestaurants(latitude, longitude, radiusKm, type, null, null, null, null, sortBy, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<RestaurantSummaryResponse> getNearbyRestaurants(
+            BigDecimal latitude,
+            BigDecimal longitude,
+            Double radiusKm,
+            String type,
+            String universityId,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            Boolean openNow,
+            String sortBy,
+            int page,
+            int size
+    ) {
+        BigDecimal anchorLat = latitude;
+        BigDecimal anchorLng = longitude;
+        if (StringUtils.hasText(universityId)) {
+            University university = universityRepository.findById(universityId.trim()).orElse(null);
+            if (university != null && university.getLatitude() != null && university.getLongitude() != null) {
+                anchorLat = university.getLatitude();
+                anchorLng = university.getLongitude();
+            }
+        }
+
+        if (anchorLat == null || anchorLng == null ||
+                anchorLat.compareTo(new BigDecimal("-90")) < 0 || anchorLat.compareTo(new BigDecimal("90")) > 0 ||
+                anchorLng.compareTo(new BigDecimal("-180")) < 0 || anchorLng.compareTo(new BigDecimal("180")) > 0) {
             throw new AppException(ErrorCode.INVALID_COORDINATES);
         }
 
-        double radius = (radiusKm != null && radiusKm > 0) ? Math.min(radiusKm, 15.0) : 3.0;
+        double radius = (radiusKm != null && radiusKm > 0) ? Math.max(0.2, Math.min(radiusKm, 15.0)) : 3.0;
 
-        List<Restaurant> nearbyList = restaurantRepository.findNearbyRestaurants(latitude, longitude, radius);
+        List<Restaurant> nearbyList = restaurantRepository.findNearbyRestaurants(anchorLat, anchorLng, radius);
 
         // Lọc theo loại hình nếu có
         if (StringUtils.hasText(type)) {
@@ -80,36 +109,233 @@ public class RestaurantService {
                     .collect(Collectors.toList());
         }
 
-        // Chuyển đổi sang Response kèm tính khoảng cách
+        // Chuyển đổi sang Response kèm tính khoảng cách & giờ mở cửa tin cậy
+        final BigDecimal refLat = anchorLat;
+        final BigDecimal refLng = anchorLng;
         List<RestaurantSummaryResponse> summaries = nearbyList.stream()
-                .map(r -> toSummaryResponse(r, latitude, longitude))
+                .map(r -> toSummaryResponse(r, refLat, refLng))
                 .collect(Collectors.toList());
+
+        // Bổ sung khoảng giá thực tế từ thực đơn trước khi lọc ngân sách
+        attachMenuPriceRangeToSummaries(
+                summaries,
+                summaries.stream().map(RestaurantSummaryResponse::getPlaceId).filter(Objects::nonNull).distinct().collect(Collectors.toList())
+        );
+
+        // Lọc theo ngân sách sinh viên (nếu có)
+        if (minPrice != null || maxPrice != null) {
+            summaries = summaries.stream().filter(s -> {
+                BigDecimal effectiveAvg = resolveEffectiveAveragePrice(s.getAvgPricePerPerson(), s.getPriceMin(), s.getPriceMax());
+                if (effectiveAvg == null) return false;
+                if (minPrice != null && effectiveAvg.compareTo(minPrice) < 0) {
+                    if (s.getPriceMax() == null || s.getPriceMax().compareTo(minPrice) < 0) return false;
+                }
+                if (maxPrice != null && effectiveAvg.compareTo(maxPrice) > 0) {
+                    if (s.getPriceMin() == null || s.getPriceMin().compareTo(maxPrice) > 0) return false;
+                }
+                return true;
+            }).collect(Collectors.toList());
+        }
+
+        // Lọc "Đang mở" CHỈ với những quán có dữ liệu giờ hoạt động đáng tin cậy & xác nhận đang mở
+        if (Boolean.TRUE.equals(openNow)) {
+            summaries = summaries.stream()
+                    .filter(s -> Boolean.TRUE.equals(s.getHasReliableHours()) && "OPEN".equalsIgnoreCase(s.getOpenStatus()))
+                    .collect(Collectors.toList());
+        }
 
         // Sắp xếp
         if ("rating".equalsIgnoreCase(sortBy)) {
-            summaries.sort((a, b) -> b.getRating().compareTo(a.getRating()));
+            summaries.sort((a, b) -> {
+                BigDecimal ra = a.getRating() != null ? a.getRating() : BigDecimal.ZERO;
+                BigDecimal rb = b.getRating() != null ? b.getRating() : BigDecimal.ZERO;
+                return rb.compareTo(ra);
+            });
         } else if ("popular".equalsIgnoreCase(sortBy)) {
-            summaries.sort((a, b) -> b.getTotalReviews().compareTo(a.getTotalReviews()));
+            summaries.sort((a, b) -> Integer.compare(
+                    b.getTotalReviews() != null ? b.getTotalReviews() : 0,
+                    a.getTotalReviews() != null ? a.getTotalReviews() : 0
+            ));
+        } else if ("price_asc".equalsIgnoreCase(sortBy)) {
+            summaries.sort(Comparator.comparing(
+                    s -> {
+                        BigDecimal p = resolveEffectiveAveragePrice(s.getAvgPricePerPerson(), s.getPriceMin(), s.getPriceMax());
+                        return p != null ? p : new BigDecimal("999999999");
+                    }
+            ));
         } else {
             // default: distance
-            summaries.sort(Comparator.comparingDouble(s -> s.getDistanceKm() != null ? s.getDistanceKm() : 0.0));
+            summaries.sort(Comparator.comparingDouble(s -> s.getDistanceKm() != null ? s.getDistanceKm() : Double.MAX_VALUE));
         }
 
         // Phân trang thủ công trên tập kết quả
         int totalElements = summaries.size();
-        int fromIndex = Math.min(page * size, totalElements);
-        int toIndex = Math.min(fromIndex + size, totalElements);
-        List<RestaurantSummaryResponse> pagedList = summaries.subList(fromIndex, toIndex);
+        int safeSize = Math.max(1, size);
+        int fromIndex = Math.min(page * safeSize, totalElements);
+        int toIndex = Math.min(fromIndex + safeSize, totalElements);
+        List<RestaurantSummaryResponse> pagedList = new ArrayList<>(summaries.subList(fromIndex, toIndex));
         attachPlaceMeta(pagedList);
+        attachMapPreviewMeta(pagedList);
 
-        int totalPages = (int) Math.ceil((double) totalElements / size);
+        int totalPages = (int) Math.ceil((double) totalElements / safeSize);
         return PageResponse.<RestaurantSummaryResponse>builder()
                 .content(pagedList)
                 .page(page)
-                .size(size)
+                .size(safeSize)
                 .totalElements(totalElements)
                 .totalPages(totalPages)
                 .last(page >= totalPages - 1)
+                .build();
+    }
+
+    // ==========================================
+    // API 1B: GET /api/v1/restaurants/{id}/map-preview
+    // ==========================================
+    @Transactional(readOnly = true)
+    public MapPlacePreviewResponse getMapPlacePreview(String placeId, Double refLat, Double refLng) {
+        if (placeId != null && placeId.startsWith("osm_")) {
+            RestaurantDetailResponse osm = osmOverpassService.getOsmPlaceDetail(placeId);
+            if (osm != null) {
+                Double dist = null;
+                if (refLat != null && refLng != null && osm.getLatitude() != null && osm.getLongitude() != null) {
+                    dist = Math.round(calculateDistanceKm(refLat, refLng, osm.getLatitude().doubleValue(), osm.getLongitude().doubleValue()) * 100.0) / 100.0;
+                }
+                ReliableOpenResult openEval = evaluateReliableOpenStatusFromStrings(osm.getOpeningHours(), osm.getLiveStatus());
+                return MapPlacePreviewResponse.builder()
+                        .placeId(osm.getPlaceId())
+                        .name(osm.getName())
+                        .address(osm.getAddress())
+                        .district(osm.getDistrict())
+                        .spotType(osm.getSpotType())
+                        .cuisine(osm.getCuisine())
+                        .latitude(osm.getLatitude())
+                        .longitude(osm.getLongitude())
+                        .distanceKm(dist)
+                        .priceMin(osm.getPriceMin())
+                        .priceMax(osm.getPriceMax())
+                        .avgPricePerPerson(resolveEffectiveAveragePrice(osm.getAvgPricePerPerson(), osm.getPriceMin(), osm.getPriceMax()))
+                        .rating(osm.getRatingAverage())
+                        .totalReviews(osm.getReviewCount() != null ? osm.getReviewCount() : 0)
+                        .openingHours(osm.getOpeningHours())
+                        .openTime(osm.getOpenTime())
+                        .closeTime(osm.getCloseTime())
+                        .is24h(osm.getIs24h())
+                        .isOpenNow(openEval.isOpenNow)
+                        .hasReliableHours(openEval.hasReliableHours)
+                        .openStatus(openEval.openStatus)
+                        .openStatusLabel(openEval.openStatusLabel)
+                        .coverPhotoUrl(osm.getCoverUrl())
+                        .foodPhotos(osm.getPhotos() != null ? osm.getPhotos() : Collections.emptyList())
+                        .featuredDishes(Collections.emptyList())
+                        .recentReviews(Collections.emptyList())
+                        .build();
+            }
+        }
+
+        Restaurant restaurant = restaurantRepository.findById(placeId)
+                .filter(r -> r.isActive() && "APPROVED".equalsIgnoreCase(r.getVerificationStatus()))
+                .orElseThrow(() -> new AppException(ErrorCode.PLACE_NOT_FOUND));
+
+        Double dist = null;
+        if (refLat != null && refLng != null && restaurant.getLatitude() != null && restaurant.getLongitude() != null) {
+            dist = Math.round(calculateDistanceKm(
+                    refLat, refLng,
+                    restaurant.getLatitude().doubleValue(),
+                    restaurant.getLongitude().doubleValue()
+            ) * 100.0) / 100.0;
+        }
+
+        // Lấy thực đơn nổi bật
+        List<MenuItem> menuItems = menuItemRepository.findFeaturedByPlaceIds(Collections.singletonList(placeId));
+        List<RestaurantSummaryResponse.FeaturedDishSummary> featuredDishes = menuItems.stream()
+                .limit(6)
+                .map(this::toFeaturedDishSummary)
+                .collect(Collectors.toList());
+
+        // Tính khoảng giá chính xác từ thực đơn (fallback về quán)
+        BigDecimal priceMin = restaurant.getMinPrice();
+        BigDecimal priceMax = restaurant.getMaxPrice();
+        List<BigDecimal> menuPrices = menuItems.stream()
+                .map(MenuItem::getPrice)
+                .filter(p -> p != null && p.compareTo(BigDecimal.ZERO) > 0)
+                .collect(Collectors.toList());
+        if (!menuPrices.isEmpty()) {
+            priceMin = menuPrices.stream().min(Comparator.naturalOrder()).orElse(priceMin);
+            priceMax = menuPrices.stream().max(Comparator.naturalOrder()).orElse(priceMax);
+        }
+
+        // Lấy top 3 review thực tế gần nhất (ưu tiên đã check-in)
+        List<Review> topReviews = reviewRepository.findTopPreviewReviewsByPlaceId(placeId, PageRequest.of(0, 3));
+        List<RestaurantSummaryResponse.ReviewSnippetSummary> reviewSnippets = topReviews.stream()
+                .map(this::toReviewSnippetSummary)
+                .collect(Collectors.toList());
+
+        Double avgSpentVal = reviewRepository.calculateAverageSpentAmount(placeId);
+        BigDecimal avgSpentFromReviews = avgSpentVal != null && avgSpentVal > 0
+                ? BigDecimal.valueOf(Math.round(avgSpentVal / 1000.0) * 1000L)
+                : null;
+
+        // Gom bộ ảnh món ăn & quán (ưu tiên ảnh món thực tế & ảnh review sinh viên)
+        LinkedHashSet<String> foodPhotos = new LinkedHashSet<>();
+        for (MenuItem m : menuItems) {
+            String url = resolveMenuItemPhoto(m);
+            if (StringUtils.hasText(url)) foodPhotos.add(url);
+            if (foodPhotos.size() >= 8) break;
+        }
+        for (RestaurantSummaryResponse.ReviewSnippetSummary rv : reviewSnippets) {
+            if (StringUtils.hasText(rv.getPhotoUrl())) foodPhotos.add(rv.getPhotoUrl());
+            if (foodPhotos.size() >= 10) break;
+        }
+        if (StringUtils.hasText(restaurant.getCoverUrl())) {
+            foodPhotos.add(restaurant.getCoverUrl().trim());
+        }
+        for (String photo : parseJsonArray(restaurant.getPhotos())) {
+            if (StringUtils.hasText(photo)) foodPhotos.add(photo.trim());
+            if (foodPhotos.size() >= 10) break;
+        }
+
+        String cover = StringUtils.hasText(restaurant.getCoverUrl())
+                ? restaurant.getCoverUrl().trim()
+                : foodPhotos.stream().findFirst().orElse(null);
+
+        ReliableOpenResult openEval = evaluateReliableOpenStatus(restaurant);
+        String[] openClose = parseOpenClose(restaurant.getOpeningHours());
+
+        return MapPlacePreviewResponse.builder()
+                .placeId(restaurant.getPlaceId())
+                .name(restaurant.getName())
+                .address(restaurant.getAddress())
+                .district(restaurant.getDistrict())
+                .landmarkHint(restaurant.getLandmarkHint())
+                .spotType(StringUtils.hasText(restaurant.getSpotType()) ? restaurant.getSpotType() : "FIXED_SHOP")
+                .cuisine(restaurant.getCuisine())
+                .universityId(restaurant.getUniversity() != null ? restaurant.getUniversity().getId() : null)
+                .universityShortName(restaurant.getUniversity() != null ? restaurant.getUniversity().getShortName() : null)
+                .latitude(restaurant.getLatitude())
+                .longitude(restaurant.getLongitude())
+                .distanceKm(dist)
+                .priceMin(priceMin)
+                .priceMax(priceMax)
+                .avgPricePerPerson(resolveEffectiveAveragePrice(restaurant.getAvgPricePerPerson(), priceMin, priceMax))
+                .avgSpentFromReviews(avgSpentFromReviews)
+                .rating(restaurant.getRating())
+                .totalReviews(restaurant.getTotalReviews() != null ? restaurant.getTotalReviews() : 0)
+                .openingHours(restaurant.getOpeningHours())
+                .openTime(openClose[0])
+                .closeTime(openClose[1])
+                .is24h(is24hHours(restaurant.getOpeningHours()))
+                .isOpenNow(openEval.isOpenNow)
+                .hasReliableHours(openEval.hasReliableHours)
+                .openStatus(openEval.openStatus)
+                .openStatusLabel(openEval.openStatusLabel)
+                .liveStatus(restaurant.getEffectiveLiveStatus())
+                .liveStatusUpdatedAt(restaurant.getEffectiveLiveStatus() != null ? restaurant.getLiveStatusUpdatedAt() : null)
+                .liveStatusReporterName(restaurant.getEffectiveLiveStatus() != null ? restaurant.getLiveStatusReporterName() : null)
+                .coverPhotoUrl(cover)
+                .foodPhotos(new ArrayList<>(foodPhotos))
+                .featuredDishes(featuredDishes)
+                .recentReviews(reviewSnippets)
+                .activeDeal(activeDealForPlace(placeId))
                 .build();
     }
 
@@ -248,6 +474,8 @@ public class RestaurantService {
                     : (maxObj instanceof BigDecimal ? (BigDecimal) maxObj : new BigDecimal(maxObj.toString()));
         }
 
+        ReliableOpenResult detailOpenEval = evaluateReliableOpenStatus(restaurant);
+
         return RestaurantDetailResponse.builder()
                 .placeId(restaurant.getPlaceId())
                 .name(restaurant.getName())
@@ -265,7 +493,10 @@ public class RestaurantService {
                 .priceMax(resolvedPriceMax)
                 .avgPricePerPerson(restaurant.getAvgPricePerPerson())
                 .openingHours(restaurant.getOpeningHours())
-                .isOpenNow(isEffectivelyOpen(restaurant))
+                .isOpenNow(detailOpenEval.isOpenNow)
+                .hasReliableHours(detailOpenEval.hasReliableHours)
+                .openStatus(detailOpenEval.openStatus)
+                .openStatusLabel(detailOpenEval.openStatusLabel)
                 .type(restaurant.getType())
                 .spotType(StringUtils.hasText(restaurant.getSpotType()) ? restaurant.getSpotType() : "FIXED_SHOP")
                 .landmarkHint(restaurant.getLandmarkHint())
@@ -352,26 +583,91 @@ public class RestaurantService {
             int page,
             int size
     ) {
+        return searchRestaurants(
+                keyword, type, minPrice, maxPrice, minRating, universityId, openNow,
+                amenity, null, null, null, null, null, null, null,
+                studentPreset, sortBy, page, size
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<RestaurantSummaryResponse> searchRestaurants(
+            String keyword,
+            String type,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            BigDecimal minRating,
+            String universityId,
+            Boolean openNow,
+            String amenity,
+            String amenitiesCsv,
+            Double latitude,
+            Double longitude,
+            Double radiusKm,
+            String timeSlot,
+            String mealNeed,
+            String groupSize,
+            String studentPreset,
+            String sortBy,
+            int page,
+            int size
+    ) {
         String preset = StringUtils.hasText(studentPreset) ? studentPreset.trim().toUpperCase(Locale.ROOT) : null;
         BigDecimal resolvedMinPrice = minPrice;
         BigDecimal resolvedMaxPrice = maxPrice;
         BigDecimal resolvedMinRating = minRating;
         Boolean resolvedOpenNow = openNow;
-        String resolvedAmenity = amenity;
+        Double resolvedRadiusKm = radiusKm;
+        String resolvedTimeSlot = StringUtils.hasText(timeSlot) ? timeSlot.trim().toUpperCase(Locale.ROOT) : null;
+        String resolvedMealNeed = StringUtils.hasText(mealNeed) ? mealNeed.trim().toUpperCase(Locale.ROOT) : null;
+        String resolvedGroupSize = StringUtils.hasText(groupSize) ? groupSize.trim().toUpperCase(Locale.ROOT) : null;
         String resolvedSortBy = sortBy;
 
-        if ("END_OF_MONTH".equals(preset)) {
+        Set<String> amenityTokens = new LinkedHashSet<>();
+        if (StringUtils.hasText(amenity)) {
+            amenityTokens.add(amenity.trim());
+        }
+        if (StringUtils.hasText(amenitiesCsv)) {
+            for (String token : amenitiesCsv.split(",")) {
+                if (StringUtils.hasText(token)) {
+                    amenityTokens.add(token.trim());
+                }
+            }
+        }
+
+        // Apply canonical student scenario presets cleanly without overriding explicit user choices
+        if ("END_OF_MONTH".equals(preset) || "BUDGET_25K".equals(preset)) {
             if (resolvedMaxPrice == null) resolvedMaxPrice = BigDecimal.valueOf(25000);
             if (!StringUtils.hasText(resolvedSortBy) || "rating".equalsIgnoreCase(resolvedSortBy)) {
                 resolvedSortBy = "price_asc";
             }
         } else if ("DAILY_LUNCH".equals(preset)) {
-            if (resolvedMinPrice == null) resolvedMinPrice = BigDecimal.valueOf(25000);
-            if (resolvedMaxPrice == null) resolvedMaxPrice = BigDecimal.valueOf(40000);
-        } else if ("STUDY_DEADLINE".equals(preset)) {
-            if (!StringUtils.hasText(resolvedAmenity)) resolvedAmenity = "wifi";
-        } else if ("GROUP_BILL".equals(preset)) {
+            if (resolvedMinPrice == null) resolvedMinPrice = BigDecimal.valueOf(20000);
+            if (resolvedMaxPrice == null) resolvedMaxPrice = BigDecimal.valueOf(35000);
+            if (resolvedTimeSlot == null) resolvedTimeSlot = "NOON";
+            if (resolvedMealNeed == null) resolvedMealNeed = "FILLING";
+        } else if ("NEAR_CAMPUS".equals(preset)) {
+            if (resolvedRadiusKm == null && latitude != null && longitude != null) resolvedRadiusKm = 1.0;
             if (resolvedMinRating == null) resolvedMinRating = BigDecimal.valueOf(4.0);
+            if (!StringUtils.hasText(resolvedSortBy) || "rating".equalsIgnoreCase(resolvedSortBy)) {
+                resolvedSortBy = "distance";
+            }
+        } else if ("GOOD_AND_CHEAP".equals(preset)) {
+            if (resolvedMaxPrice == null) resolvedMaxPrice = BigDecimal.valueOf(35000);
+            if (resolvedMinRating == null) resolvedMinRating = BigDecimal.valueOf(4.0);
+            if (!StringUtils.hasText(resolvedSortBy) || "rating".equalsIgnoreCase(resolvedSortBy)) {
+                resolvedSortBy = "value";
+            }
+        } else if ("STUDY_DEADLINE".equals(preset)) {
+            if (amenityTokens.isEmpty()) {
+                amenityTokens.add("WIFI");
+                amenityTokens.add("SEATING");
+            }
+        } else if ("GROUP_BILL".equals(preset)) {
+            if (resolvedGroupSize == null) resolvedGroupSize = "GROUP";
+            if (resolvedMinRating == null) resolvedMinRating = BigDecimal.valueOf(4.0);
+        } else if ("LATE_NIGHT".equals(preset)) {
+            if (resolvedTimeSlot == null) resolvedTimeSlot = "LATE_NIGHT";
         }
 
         Sort sort = Sort.by(Sort.Direction.DESC, "rating");
@@ -390,26 +686,52 @@ public class RestaurantService {
         String cleanKeyword = StringUtils.hasText(keyword) ? keyword.trim() : null;
         String cleanType = StringUtils.hasText(type) ? type.trim() : null;
         String cleanUniId = StringUtils.hasText(universityId) ? universityId.trim() : null;
-        String cleanAmenity = StringUtils.hasText(resolvedAmenity) ? resolvedAmenity.trim() : null;
+        BigDecimal userLat = latitude != null ? BigDecimal.valueOf(latitude) : null;
+        BigDecimal userLng = longitude != null ? BigDecimal.valueOf(longitude) : null;
 
         boolean requiresPostFilter = Boolean.TRUE.equals(resolvedOpenNow)
+                || (resolvedRadiusKm != null && resolvedRadiusKm > 0 && latitude != null && longitude != null)
+                || resolvedTimeSlot != null
+                || resolvedMealNeed != null
+                || resolvedGroupSize != null
+                || !amenityTokens.isEmpty()
                 || "LATE_NIGHT".equals(preset)
                 || "GROUP_BILL".equals(preset)
-                || "QUICK_BITE".equals(preset);
+                || "QUICK_BITE".equals(preset)
+                || "STUDY_DEADLINE".equals(preset)
+                || "distance".equalsIgnoreCase(resolvedSortBy)
+                || "value".equalsIgnoreCase(resolvedSortBy);
 
         if (requiresPostFilter) {
+            final Double finalRadiusKm = resolvedRadiusKm;
+            final String finalTimeSlot = resolvedTimeSlot;
+            final String finalMealNeed = resolvedMealNeed;
+            final String finalGroupSize = resolvedGroupSize;
+            final Set<String> finalAmenities = amenityTokens;
+
             List<Restaurant> matched = restaurantRepository.searchRestaurants(
-                            cleanKeyword, cleanType, resolvedMinPrice, resolvedMaxPrice, resolvedMinRating, cleanUniId, cleanAmenity,
-                            PageRequest.of(0, 200, sort)
+                            cleanKeyword, cleanType, resolvedMinPrice, resolvedMaxPrice, resolvedMinRating, cleanUniId, null,
+                            PageRequest.of(0, 300, sort)
                     ).getContent().stream()
                     .filter(r -> !Boolean.TRUE.equals(resolvedOpenNow) || isCurrentlyOpen(r.getOpeningHours()))
+                    .filter(r -> matchesRadius(r, latitude, longitude, finalRadiusKm))
+                    .filter(r -> matchesTimeSlot(r, finalTimeSlot))
+                    .filter(r -> matchesMealNeed(r, finalMealNeed))
+                    .filter(r -> matchesGroupSize(r, finalGroupSize))
+                    .filter(r -> matchesAmenities(r, finalAmenities))
                     .filter(r -> matchesStudentPreset(r, preset))
                     .collect(Collectors.toList());
+
+            if ("distance".equalsIgnoreCase(resolvedSortBy) && latitude != null && longitude != null) {
+                matched.sort(Comparator.comparingDouble(r -> computeSafeDistanceKm(r, latitude, longitude)));
+            } else if ("value".equalsIgnoreCase(resolvedSortBy)) {
+                matched.sort((a, b) -> Double.compare(computeValueScore(b), computeValueScore(a)));
+            }
 
             int from = Math.min(safePage * safeSize, matched.size());
             int to = Math.min(from + safeSize, matched.size());
             List<RestaurantSummaryResponse> slice = matched.subList(from, to).stream()
-                    .map(r -> toSummaryResponse(r, null, null))
+                    .map(r -> toSummaryResponse(r, userLat, userLng))
                     .collect(Collectors.toList());
             attachPlaceMeta(slice);
             int totalPages = (int) Math.ceil((double) matched.size() / safeSize);
@@ -432,12 +754,12 @@ public class RestaurantService {
                 resolvedMaxPrice,
                 resolvedMinRating,
                 cleanUniId,
-                cleanAmenity,
+                null,
                 pageable
         );
 
         List<RestaurantSummaryResponse> content = result.getContent().stream()
-                .map(r -> toSummaryResponse(r, null, null))
+                .map(r -> toSummaryResponse(r, userLat, userLng))
                 .collect(Collectors.toList());
         attachPlaceMeta(content);
 
@@ -451,20 +773,194 @@ public class RestaurantService {
                 .build();
     }
 
-    private boolean matchesStudentPreset(Restaurant r, String preset) {
-        if (preset == null) return true;
-        String text = (Objects.toString(r.getName(), "") + " "
+    private double computeSafeDistanceKm(Restaurant r, Double lat, Double lng) {
+        if (lat == null || lng == null || r.getLatitude() == null || r.getLongitude() == null) {
+            return Double.MAX_VALUE;
+        }
+        return calculateDistanceKm(lat, lng, r.getLatitude().doubleValue(), r.getLongitude().doubleValue());
+    }
+
+    private double computeValueScore(Restaurant r) {
+        double rating = r.getRating() != null ? r.getRating().doubleValue() : 3.5;
+        double effectivePrice = 35000.0;
+        if (r.getAvgPricePerPerson() != null && r.getAvgPricePerPerson().doubleValue() > 0) {
+            effectivePrice = r.getAvgPricePerPerson().doubleValue();
+        } else if (r.getMinPrice() != null && r.getMinPrice().doubleValue() > 0) {
+            effectivePrice = r.getMinPrice().doubleValue();
+        }
+        double priceBonus = Math.max(0.4, 60000.0 / Math.max(15000.0, effectivePrice));
+        return rating * 2.0 + Math.min(2.5, priceBonus);
+    }
+
+    private String buildPlaceSearchBlob(Restaurant r) {
+        return (Objects.toString(r.getName(), "") + " "
                 + Objects.toString(r.getCuisine(), "") + " "
                 + Objects.toString(r.getDescription(), "") + " "
                 + Objects.toString(r.getAmenities(), "") + " "
                 + Objects.toString(r.getBestForTags(), "") + " "
-                + Objects.toString(r.getType(), "")).toLowerCase(Locale.ROOT);
+                + Objects.toString(r.getType(), "") + " "
+                + Objects.toString(r.getSpotType(), "")).toLowerCase(Locale.ROOT);
+    }
+
+    private boolean matchesRadius(Restaurant r, Double lat, Double lng, Double radiusKm) {
+        if (radiusKm == null || radiusKm <= 0 || lat == null || lng == null) return true;
+        if (r.getLatitude() == null || r.getLongitude() == null) return false;
+        double dist = calculateDistanceKm(lat, lng, r.getLatitude().doubleValue(), r.getLongitude().doubleValue());
+        return dist <= radiusKm;
+    }
+
+    private boolean matchesTimeSlot(Restaurant r, String slot) {
+        if (!StringUtils.hasText(slot)) return true;
+        List<String> slots = parseTimeSlots(r.getTimeSlots());
+        String normalized = slot.toUpperCase(Locale.ROOT);
+        if (!slots.isEmpty()) {
+            if ("NOON".equals(normalized) || "LUNCH".equals(normalized)) {
+                if (slots.contains("NOON") || slots.contains("LUNCH") || slots.contains("AFTERNOON")) return true;
+            } else if (slots.contains(normalized)) {
+                return true;
+            }
+        }
+        String oh = Objects.toString(r.getOpeningHours(), "").trim();
+        String text = buildPlaceSearchBlob(r);
+        if ("LATE_NIGHT".equals(normalized)) {
+            return isLateNightOpen(oh) || text.contains("đêm") || text.contains("khuya") || text.contains("24/7") || text.contains("24h");
+        }
+        if (StringUtils.hasText(oh) && oh.contains("-")) {
+            try {
+                String[] parts = oh.split("-");
+                int openHour = Integer.parseInt(parts[0].trim().split(":")[0].trim());
+                int closeHour = Integer.parseInt(parts[1].trim().split(":")[0].trim());
+                boolean crossesMidnight = closeHour < openHour;
+                int effectiveClose = crossesMidnight ? closeHour + 24 : closeHour;
+                switch (normalized) {
+                    case "MORNING":
+                        return openHour <= 10 && effectiveClose >= 7;
+                    case "NOON":
+                    case "LUNCH":
+                        return openHour <= 13 && effectiveClose >= 11;
+                    case "EVENING":
+                        return openHour <= 21 && effectiveClose >= 18;
+                    default:
+                        return true;
+                }
+            } catch (Exception ignored) {
+                // fallback below
+            }
+        }
+        if ("MORNING".equals(normalized)) {
+            return text.contains("sáng") || text.contains("bánh mì") || text.contains("xôi") || text.contains("phở") || text.contains("bún") || text.contains("cháo");
+        }
+        return true;
+    }
+
+    private boolean matchesMealNeed(Restaurant r, String mealNeed) {
+        if (!StringUtils.hasText(mealNeed)) return true;
+        String text = buildPlaceSearchBlob(r);
+        String t = Objects.toString(r.getType(), "").toUpperCase(Locale.ROOT);
+        switch (mealNeed.toUpperCase(Locale.ROOT)) {
+            case "FILLING":
+                return "RESTAURANT".equals(t) || "CANTEEN".equals(t)
+                        || text.contains("cơm") || text.contains("bún") || text.contains("phở")
+                        || text.contains("mì") || text.contains("lẩu") || text.contains("nướng")
+                        || text.contains("xôi") || text.contains("cháo") || text.contains("buffet");
+            case "SNACK":
+                return "STREET_FOOD".equals(t) || "FAST_FOOD".equals(t) || "BAKERY".equals(t)
+                        || text.contains("ăn vặt") || text.contains("vỉa hè") || text.contains("bánh mì")
+                        || text.contains("chè") || text.contains("gà rán") || text.contains("xiên")
+                        || text.contains("nem") || text.contains("bánh tráng") || text.contains("kem");
+            case "DRINK":
+                return "CAFE".equals(t)
+                        || text.contains("trà sữa") || text.contains("cà phê") || text.contains("cafe")
+                        || text.contains("coffee") || text.contains("đồ uống") || text.contains("nước ép")
+                        || text.contains("sinh tố") || text.contains("trà chanh") || text.contains("matcha");
+            default:
+                return true;
+        }
+    }
+
+    private boolean matchesGroupSize(Restaurant r, String groupSize) {
+        if (!StringUtils.hasText(groupSize)) return true;
+        String text = buildPlaceSearchBlob(r);
+        String t = Objects.toString(r.getType(), "").toUpperCase(Locale.ROOT);
+        switch (groupSize.toUpperCase(Locale.ROOT)) {
+            case "SOLO":
+                return "CANTEEN".equals(t) || "FAST_FOOD".equals(t) || "STREET_FOOD".equals(t) || "CAFE".equals(t)
+                        || text.contains("cơm") || text.contains("bún") || text.contains("phở")
+                        || text.contains("bánh mì") || text.contains("xôi") || text.contains("một mình")
+                        || text.contains("nhanh") || r.isStudyFriendly();
+            case "COUPLE":
+                return "CAFE".equals(t) || "RESTAURANT".equals(t) || "BAKERY".equals(t)
+                        || text.contains("trà sữa") || text.contains("cà phê") || text.contains("cafe")
+                        || text.contains("lẩu") || text.contains("nướng") || text.contains("hẹn hò")
+                        || text.contains("view") || text.contains("chill");
+            case "GROUP":
+                return r.isGroupFriendly()
+                        || text.contains("lẩu") || text.contains("nướng") || text.contains("nhóm")
+                        || text.contains("bbq") || text.contains("buffet") || text.contains("rộng")
+                        || text.contains("bàn lớn") || text.contains("gà rán") || text.contains("pizza");
+            default:
+                return true;
+        }
+    }
+
+    private boolean matchesAmenities(Restaurant r, Set<String> amenities) {
+        if (amenities == null || amenities.isEmpty()) return true;
+        String text = (Objects.toString(r.getAmenities(), "") + " "
+                + Objects.toString(r.getBestForTags(), "") + " "
+                + Objects.toString(r.getDescription(), "")).toLowerCase(Locale.ROOT);
+        for (String raw : amenities) {
+            String token = raw.trim().toUpperCase(Locale.ROOT);
+            boolean matched;
+            switch (token) {
+                case "WIFI":
+                case "WI-FI":
+                    matched = text.contains("wi-fi") || text.contains("wifi") || r.isStudyFriendly();
+                    break;
+                case "AC":
+                case "AIR_CONDITIONING":
+                case "ĐIỀU HÒA":
+                case "MÁY LẠNH":
+                    matched = text.contains("điều hòa") || text.contains("máy lạnh") || text.contains("air_conditioning") || text.contains("ac");
+                    break;
+                case "SEATING":
+                case "CÓ CHỖ NGỒI":
+                    matched = !"MOBILE_CART".equalsIgnoreCase(r.getSpotType())
+                            || text.contains("chỗ ngồi") || text.contains("bàn") || text.contains("rộng");
+                    break;
+                case "STUDY":
+                case "HỌC BÀI":
+                    matched = r.isStudyFriendly() || "CAFE".equalsIgnoreCase(r.getType())
+                            || text.contains("học bài") || text.contains("ổ cắm") || text.contains("yên tĩnh") || text.contains("deadline");
+                    break;
+                case "PARKING":
+                case "CHỖ ĐẬU XE":
+                case "GỬI XE":
+                    matched = text.contains("đậu xe") || text.contains("đỗ xe") || text.contains("gửi xe") || text.contains("parking");
+                    break;
+                case "QR":
+                case "THANH TOÁN QR":
+                    matched = text.contains("qr") || text.contains("chuyển khoản") || text.contains("thẻ") || text.contains("momo");
+                    break;
+                default:
+                    matched = text.contains(raw.trim().toLowerCase(Locale.ROOT));
+                    break;
+            }
+            if (!matched) return false;
+        }
+        return true;
+    }
+
+    private boolean matchesStudentPreset(Restaurant r, String preset) {
+        if (preset == null) return true;
+        String text = buildPlaceSearchBlob(r);
         switch (preset) {
             case "LATE_NIGHT":
-                return isLateNightOpen(r.getOpeningHours()) || text.contains("đêm") || text.contains("24/7") || text.contains("24h");
+                return matchesTimeSlot(r, "LATE_NIGHT");
             case "GROUP_BILL":
-                return text.contains("lẩu") || text.contains("nướng") || text.contains("nhóm")
-                        || text.contains("bbq") || text.contains("buffet") || text.contains("rộng");
+                return matchesGroupSize(r, "GROUP");
+            case "STUDY_DEADLINE":
+                return r.isStudyFriendly() || "CAFE".equalsIgnoreCase(r.getType())
+                        || text.contains("wifi") || text.contains("wi-fi") || text.contains("học bài") || text.contains("ổ cắm");
             case "QUICK_BITE":
                 return "FAST_FOOD".equalsIgnoreCase(r.getType())
                         || "STREET_FOOD".equalsIgnoreCase(r.getType())
@@ -1404,27 +1900,192 @@ public class RestaurantService {
         return nearest;
     }
 
-    private boolean isEffectivelyOpen(Restaurant r) {
-        if (r == null) return true;
-        String live = r.getEffectiveLiveStatus();
-        if ("SELLING_NOW".equalsIgnoreCase(live)) return true;
-        if ("CLOSED_TODAY".equalsIgnoreCase(live) || "SOLD_OUT".equalsIgnoreCase(live)) return false;
-        if (StringUtils.hasText(r.getOpeningHours())) {
-            return isCurrentlyOpen(r.getOpeningHours());
+    private static class ReliableOpenResult {
+        final boolean hasReliableHours;
+        final Boolean isOpenNow;
+        final String openStatus;
+        final String openStatusLabel;
+
+        ReliableOpenResult(boolean hasReliableHours, Boolean isOpenNow, String openStatus, String openStatusLabel) {
+            this.hasReliableHours = hasReliableHours;
+            this.isOpenNow = isOpenNow;
+            this.openStatus = openStatus;
+            this.openStatusLabel = openStatusLabel;
         }
-        List<String> slots = parseTimeSlots(r.getTimeSlots());
-        if (!slots.isEmpty()) {
-            int hour = LocalTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).getHour();
-            for (String slot : slots) {
-                if ("MORNING".equals(slot) && hour >= 5 && hour < 10) return true;
-                if ("LUNCH".equals(slot) && hour >= 10 && hour < 14) return true;
-                if ("AFTERNOON".equals(slot) && hour >= 14 && hour < 18) return true;
-                if ("EVENING".equals(slot) && hour >= 18 && hour < 22) return true;
-                if ("LATE_NIGHT".equals(slot) && (hour >= 22 || hour < 4)) return true;
+    }
+
+    /**
+     * Trung thực hóa trạng thái mở cửa:
+     * CHỈ kết luận "Đang mở" hoặc "Đã đóng cửa" khi có dữ liệu giờ hoạt động đáng tin cậy
+     * (liveStatus cộng đồng còn hạn, 24/7, hoặc chuỗi giờ mở-đóng phân tích được rõ ràng).
+     * Nếu quán chưa khai báo giờ rõ ràng, trả về UNKNOWN ("Chưa rõ giờ mở") thay vì tự giả định đang mở.
+     */
+    private ReliableOpenResult evaluateReliableOpenStatus(Restaurant r) {
+        if (r == null) {
+            return new ReliableOpenResult(false, null, "UNKNOWN", "Chưa rõ giờ mở");
+        }
+        return evaluateReliableOpenStatusFromStrings(r.getOpeningHours(), r.getEffectiveLiveStatus());
+    }
+
+    private ReliableOpenResult evaluateReliableOpenStatusFromStrings(String openingHours, String liveStatus) {
+        if ("SELLING_NOW".equalsIgnoreCase(liveStatus)) {
+            return new ReliableOpenResult(true, true, "OPEN", "Đang bán");
+        }
+        if ("SOLD_OUT".equalsIgnoreCase(liveStatus)) {
+            return new ReliableOpenResult(true, false, "CLOSED", "Sắp hết hàng");
+        }
+        if ("CLOSED_TODAY".equalsIgnoreCase(liveStatus)) {
+            return new ReliableOpenResult(true, false, "CLOSED", "Hôm nay nghỉ");
+        }
+
+        if (is24hHours(openingHours)) {
+            return new ReliableOpenResult(true, true, "OPEN", "Mở 24/7");
+        }
+
+        String[] openClose = parseOpenClose(openingHours);
+        if (openClose[0] != null && openClose[1] != null) {
+            try {
+                LocalTime start = LocalTime.parse(openClose[0], DateTimeFormatter.ofPattern("H:mm"));
+                LocalTime end = LocalTime.parse(openClose[1], DateTimeFormatter.ofPattern("H:mm"));
+                LocalTime now = LocalTime.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+                boolean open;
+                if (start.equals(end)) {
+                    open = true;
+                } else if (start.isBefore(end)) {
+                    open = !now.isBefore(start) && now.isBefore(end);
+                } else {
+                    // Mở qua đêm (vd: 20:00 - 02:00)
+                    open = !now.isBefore(start) || now.isBefore(end);
+                }
+                return new ReliableOpenResult(
+                        true,
+                        open,
+                        open ? "OPEN" : "CLOSED",
+                        open ? "Đang mở" : "Đã đóng cửa"
+                );
+            } catch (Exception ignored) {
+                // Fall through to UNKNOWN
             }
-            return false;
         }
-        return true;
+
+        return new ReliableOpenResult(false, null, "UNKNOWN", "Chưa rõ giờ mở");
+    }
+
+    private boolean isEffectivelyOpen(Restaurant r) {
+        return Boolean.TRUE.equals(evaluateReliableOpenStatus(r).isOpenNow);
+    }
+
+    private BigDecimal resolveEffectiveAveragePrice(BigDecimal avgPricePerPerson, BigDecimal priceMin, BigDecimal priceMax) {
+        if (avgPricePerPerson != null && avgPricePerPerson.compareTo(BigDecimal.ZERO) > 0) {
+            return avgPricePerPerson;
+        }
+        if (priceMin != null && priceMin.compareTo(BigDecimal.ZERO) > 0 && priceMax != null && priceMax.compareTo(BigDecimal.ZERO) > 0) {
+            return priceMin.add(priceMax).divide(BigDecimal.valueOf(2), 0, RoundingMode.HALF_UP);
+        }
+        if (priceMin != null && priceMin.compareTo(BigDecimal.ZERO) > 0) {
+            return priceMin;
+        }
+        if (priceMax != null && priceMax.compareTo(BigDecimal.ZERO) > 0) {
+            return priceMax;
+        }
+        return null;
+    }
+
+    private String resolveMenuItemPhoto(MenuItem m) {
+        if (m == null) return null;
+        if (StringUtils.hasText(m.getPhotoUrl())) return m.getPhotoUrl().trim();
+        if (StringUtils.hasText(m.getImageUrl())) return m.getImageUrl().trim();
+        List<String> media = parseJsonArray(m.getMediaUrls());
+        return media.stream().filter(StringUtils::hasText).findFirst().orElse(null);
+    }
+
+    private RestaurantSummaryResponse.FeaturedDishSummary toFeaturedDishSummary(MenuItem m) {
+        return RestaurantSummaryResponse.FeaturedDishSummary.builder()
+                .itemId(m.getItemId())
+                .name(m.getName())
+                .price(m.getPrice())
+                .photoUrl(resolveMenuItemPhoto(m))
+                .isSignature(m.isSignature())
+                .recommendCount(m.getRecommendCount() != null ? m.getRecommendCount() : 0)
+                .build();
+    }
+
+    private RestaurantSummaryResponse.ReviewSnippetSummary toReviewSnippetSummary(Review rv) {
+        List<String> media = parseJsonArray(rv.getMediaUrls());
+        String firstPhoto = media.stream().filter(StringUtils::hasText).findFirst().orElse(null);
+        List<String> rawOrdered = parseJsonArray(rv.getOrderedItems());
+        StructuredReviewMeta.ParsedOrderedItems parsed = StructuredReviewMeta.extractFromOrderedItems(rawOrdered, objectMapper);
+        StructuredReviewMeta meta = parsed != null ? parsed.getMeta() : null;
+        User author = rv.getUser();
+        String authorName = author != null && StringUtils.hasText(author.getFullName())
+                ? author.getFullName()
+                : (author != null && StringUtils.hasText(author.getUsername()) ? author.getUsername() : "Sinh viên");
+        String uniShort = (author != null && author.getUniversity() != null)
+                ? author.getUniversity().getShortName()
+                : null;
+        return RestaurantSummaryResponse.ReviewSnippetSummary.builder()
+                .reviewId(rv.getReviewId())
+                .authorName(authorName)
+                .authorAvatarUrl(author != null ? author.getAvatarUrl() : null)
+                .universityShortName(uniShort)
+                .rating(rv.getRating())
+                .spentAmount(rv.getSpentAmount())
+                .portionRating(meta != null ? meta.getPortionRating() : null)
+                .tasteRating(rv.getTasteRating())
+                .diningMode(meta != null ? meta.getDiningMode() : null)
+                .content(rv.getContent())
+                .photoUrl(firstPhoto)
+                .verifiedCheckin(rv.isVerifiedCheckin())
+                .createdAt(rv.getCreatedAt())
+                .build();
+    }
+
+    private void attachMapPreviewMeta(List<RestaurantSummaryResponse> summaries) {
+        if (summaries == null || summaries.isEmpty()) return;
+        List<String> placeIds = summaries.stream()
+                .map(RestaurantSummaryResponse::getPlaceId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (placeIds.isEmpty()) return;
+
+        // Batch load món nổi bật (tối đa 3 món/quán)
+        List<MenuItem> allMenu = menuItemRepository.findFeaturedByPlaceIds(placeIds);
+        Map<String, List<RestaurantSummaryResponse.FeaturedDishSummary>> dishesByPlace = new HashMap<>();
+        for (MenuItem m : allMenu) {
+            String pid = m.getPlaceId();
+            if (pid == null) continue;
+            List<RestaurantSummaryResponse.FeaturedDishSummary> list = dishesByPlace.computeIfAbsent(pid, k -> new ArrayList<>());
+            if (list.size() < 3) {
+                list.add(toFeaturedDishSummary(m));
+            }
+        }
+
+        // Batch load review gần nhất (tối đa 2 review/quán)
+        List<Review> allReviews = reviewRepository.findRecentActiveByPlaceIds(placeIds);
+        Map<String, List<RestaurantSummaryResponse.ReviewSnippetSummary>> reviewsByPlace = new HashMap<>();
+        for (Review rv : allReviews) {
+            String pid = rv.getPlaceId();
+            if (pid == null) continue;
+            List<RestaurantSummaryResponse.ReviewSnippetSummary> list = reviewsByPlace.computeIfAbsent(pid, k -> new ArrayList<>());
+            if (list.size() < 2) {
+                list.add(toReviewSnippetSummary(rv));
+            }
+        }
+
+        for (RestaurantSummaryResponse s : summaries) {
+            List<RestaurantSummaryResponse.FeaturedDishSummary> dishes = dishesByPlace.get(s.getPlaceId());
+            if (dishes != null) {
+                s.setFeaturedDishes(dishes);
+            }
+            List<RestaurantSummaryResponse.ReviewSnippetSummary> snippets = reviewsByPlace.get(s.getPlaceId());
+            if (snippets != null) {
+                s.setRecentReviewSnippets(snippets);
+            }
+            if (s.getAvgPricePerPerson() == null) {
+                s.setAvgPricePerPerson(resolveEffectiveAveragePrice(null, s.getPriceMin(), s.getPriceMax()));
+            }
+        }
     }
 
     // ==========================================
@@ -1639,6 +2300,9 @@ public class RestaurantService {
                 ? r.getCoverUrl().trim()
                 : ((photos != null && !photos.isEmpty()) ? photos.get(0) : null);
 
+        ReliableOpenResult openEval = evaluateReliableOpenStatus(r);
+        String[] openClose = parseOpenClose(r.getOpeningHours());
+
         return RestaurantSummaryResponse.builder()
                 .placeId(r.getPlaceId())
                 .name(r.getName())
@@ -1659,13 +2323,16 @@ public class RestaurantService {
                 .cuisine(r.getCuisine())
                 .priceMin(r.getMinPrice())
                 .priceMax(r.getMaxPrice())
-                .avgPricePerPerson(r.getAvgPricePerPerson())
+                .avgPricePerPerson(resolveEffectiveAveragePrice(r.getAvgPricePerPerson(), r.getMinPrice(), r.getMaxPrice()))
                 .rating(r.getRating())
                 .totalReviews(r.getTotalReviews())
                 .coverPhotoUrl(cover)
                 .avatarUrl(r.getAvatarUrl())
                 .coverUrl(r.getCoverUrl())
-                .isOpenNow(isEffectivelyOpen(r))
+                .isOpenNow(openEval.isOpenNow)
+                .hasReliableHours(openEval.hasReliableHours)
+                .openStatus(openEval.openStatus)
+                .openStatusLabel(openEval.openStatusLabel)
                 .openingHours(r.getOpeningHours())
                 .isVerified(r.isVerified())
                 .isPartner(r.isPartner())
@@ -1680,8 +2347,8 @@ public class RestaurantService {
                 .universityShortName(r.getUniversity() != null ? r.getUniversity().getShortName() : null)
                 .groupFriendly(r.isGroupFriendly())
                 .studyFriendly(r.isStudyFriendly())
-                .openTime(parseOpenClose(r.getOpeningHours())[0])
-                .closeTime(parseOpenClose(r.getOpeningHours())[1])
+                .openTime(openClose[0])
+                .closeTime(openClose[1])
                 .is24h(is24hHours(r.getOpeningHours()))
                 .build();
     }

@@ -29,6 +29,9 @@ public class RestaurantDetailResponse {
     private BigDecimal avgPricePerPerson;
     private String openingHours;
     private Boolean isOpenNow;
+    private Boolean hasReliableHours;
+    private String openStatus;
+    private String openStatusLabel;
     private String type;
     private String cuisine;
     private String description;

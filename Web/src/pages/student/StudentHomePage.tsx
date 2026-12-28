@@ -2,22 +2,29 @@ import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
+  ArrowUpRight,
   Bell,
+  Check,
   CloudSun,
   Copy,
   Dice5,
+  Flame,
   GraduationCap,
   Loader2,
   MapPin,
   Pencil,
   PlusCircle,
+  RotateCcw,
+  Scale,
   Search,
   SlidersHorizontal,
   Sparkles,
   Star,
+  Store,
   Tag,
   Trophy,
   Utensils,
+  X,
 } from 'lucide-react';
 import { studentApi } from '../../api/studentApi';
 import { extractErrorMessage } from '../../api/client';
@@ -34,10 +41,8 @@ import type {
 } from '../../types/student';
 import {
   AccessibleModal,
-  AdminCard,
   AdminErrorBanner,
   EmptyState,
-  LoadingSpinner,
   useToast,
 } from '../../components/UiPrimitives';
 import { StudentBrandLogo } from '../../components/BrandLogo';
@@ -50,14 +55,21 @@ import {
   StudentPlaceCard,
   StudentPlaceHorizontalCard,
 } from '../../components/student/PlaceCard';
-
-const BUDGET_OPTIONS = [
-  { label: 'Tất cả', maxPrice: undefined },
-  { label: 'Dưới 20K', maxPrice: 20000 },
-  { label: 'Dưới 30K', maxPrice: 30000 },
-  { label: 'Dưới 50K', maxPrice: 50000 },
-  { label: 'Dưới 100K', maxPrice: 100000 },
-];
+import {
+  refinePlacesForStudentNeeds,
+  STUDENT_AMENITY_OPTIONS,
+  STUDENT_GROUP_SIZES,
+  STUDENT_MEAL_NEEDS,
+  STUDENT_SCENARIOS,
+  STUDENT_TIME_SLOTS,
+} from '../../utils/studentDiscoveryFilters';
+import {
+  buildExploreUrlFromHomeFilters,
+  countActiveHomeFilters,
+  EMPTY_HOME_FILTERS,
+  HomeFilterModal,
+  type HomeFilterState,
+} from '../../components/student/HomeFilterModal';
 
 const PLACEHOLDER_ROTATION = [
   'Cơm tấm sườn bì chả mỡ hành...',
@@ -68,11 +80,179 @@ const PLACEHOLDER_ROTATION = [
 
 function getTimeGreeting(): string {
   const h = new Date().getHours();
-  if (h < 11) return 'Chào buổi sáng';
-  if (h < 14) return 'Chào buổi trưa';
-  if (h < 18) return 'Chào buổi chiều';
+  if (h >= 5 && h < 11) return 'Chào buổi sáng';
+  if (h >= 11 && h < 14) return 'Chào buổi trưa';
+  if (h >= 14 && h < 18) return 'Chào buổi chiều';
   return 'Chào buổi tối';
 }
+
+function getCategoryAccentClass(name: string): string {
+  const n = name.toLowerCase();
+  if (n.includes('trà sữa') || n.includes('đồ uống') || n.includes('nước')) {
+    return 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/20';
+  }
+  if (n.includes('cafe') || n.includes('cà phê')) {
+    return 'bg-amber-600/12 text-amber-800 dark:text-amber-300 border-amber-500/20';
+  }
+  if (n.includes('lẩu') || n.includes('nướng')) {
+    return 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/20';
+  }
+  if (n.includes('gà') || n.includes('fast') || n.includes('pizza') || n.includes('burger')) {
+    return 'bg-orange-500/12 text-orange-700 dark:text-orange-300 border-orange-500/20';
+  }
+  if (n.includes('chè') || n.includes('tráng miệng') || n.includes('kem')) {
+    return 'bg-pink-500/12 text-pink-700 dark:text-pink-300 border-pink-500/20';
+  }
+  if (n.includes('bún') || n.includes('phở') || n.includes('mì') || n.includes('cháo')) {
+    return 'bg-sky-500/12 text-sky-700 dark:text-sky-300 border-sky-500/20';
+  }
+  if (n.includes('ăn vặt') || n.includes('vỉa hè')) {
+    return 'bg-violet-500/12 text-violet-700 dark:text-violet-300 border-violet-500/20';
+  }
+  return 'bg-sf-soft text-sf-primary border-sf-card-border/80';
+}
+
+function getWeatherMoodHint(temp?: number): string {
+  if (temp == null) return 'Gợi ý món ngon hợp thời tiết quanh trường';
+  if (temp >= 31) return 'Trời nóng · Hợp trà sữa, bún trộn & chè mát';
+  if (temp <= 21) return 'Trời se lạnh · Hợp lẩu nướng, phở nóng & xôi';
+  return 'Trời mát mẻ · Tuyệt vời để đi ăn cùng hội bạn';
+}
+
+function getRankBadgeClass(rank: number): string {
+  if (rank === 1) {
+    return 'bg-gradient-to-br from-amber-300 via-amber-400 to-yellow-500 text-amber-950 shadow-sm';
+  }
+  if (rank === 2) {
+    return 'bg-slate-200 dark:bg-slate-600 text-slate-900 dark:text-white';
+  }
+  if (rank === 3) {
+    return 'bg-orange-200 dark:bg-orange-900/80 text-orange-950 dark:text-orange-100';
+  }
+  return 'bg-sf-surface-variant text-sf-on-surface-variant';
+}
+
+const CategoryThumb: React.FC<{ iconUrl?: string | null; name: string }> = ({ iconUrl, name }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+  const hasValidUrl = Boolean(iconUrl && /^https?:\/\//i.test(iconUrl.trim()));
+
+  if (hasValidUrl && !imgFailed) {
+    return (
+      <img
+        src={iconUrl!}
+        alt=""
+        loading="lazy"
+        onError={() => setImgFailed(true)}
+        className="w-full h-full object-cover"
+      />
+    );
+  }
+  return <CategoryIcon name={name} className="w-6 h-6" />;
+};
+
+const DishThumb: React.FC<{ imageUrl?: string | null; name: string }> = ({ imageUrl, name }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+  const hasValidUrl = Boolean(imageUrl && /^https?:\/\//i.test(imageUrl.trim()));
+
+  if (hasValidUrl && !imgFailed) {
+    return (
+      <img
+        src={imageUrl!}
+        alt={name}
+        loading="lazy"
+        onError={() => setImgFailed(true)}
+        className="w-16 h-16 rounded-xl object-cover shrink-0 bg-sf-surface-variant"
+      />
+    );
+  }
+  return (
+    <div className="w-16 h-16 rounded-xl bg-sf-soft border border-sf-card-border/70 text-sf-primary flex items-center justify-center shrink-0">
+      <Utensils aria-hidden="true" className="w-6 h-6" />
+    </div>
+  );
+};
+
+const ModalPlaceCover: React.FC<{ place: RestaurantSummary }> = ({ place }) => {
+  const [failed, setFailed] = useState(false);
+  const src = getPlaceImage(place);
+  if (!src || failed) return <PlaceNoPhotoArtwork />;
+  return (
+    <img
+      src={src}
+      alt={place.name}
+      onError={() => setFailed(true)}
+      className="w-full h-full object-cover"
+    />
+  );
+};
+
+const BannerCover: React.FC<{ src?: string; alt: string; className?: string }> = ({
+  src,
+  alt,
+  className = 'w-full h-full object-cover',
+}) => {
+  const [failed, setFailed] = useState(false);
+  const hasValidUrl = Boolean(src && /^https?:\/\//i.test(src.trim()));
+  if (!hasValidUrl || failed) {
+    return <div className="w-full h-full sf-home-hero" />;
+  }
+  return (
+    <img
+      src={src!}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className={className}
+    />
+  );
+};
+
+const PlaceGridSkeleton: React.FC<{ count?: number }> = ({ count = 4 }) => (
+  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5" aria-busy="true">
+    {Array.from({ length: count }).map((_, i) => (
+      <div
+        key={i}
+        className="rounded-[22px] bg-sf-surface border border-sf-outline-variant/65 overflow-hidden"
+      >
+        <div className="aspect-[16/10] w-full sf-skeleton" />
+        <div className="p-4 space-y-2.5">
+          <div className="h-4 w-3/4 rounded-full sf-skeleton" />
+          <div className="h-3 w-full rounded-full sf-skeleton" />
+          <div className="pt-2 border-t border-sf-outline-variant/50 flex justify-between">
+            <div className="h-3.5 w-20 rounded-full sf-skeleton" />
+            <div className="h-3.5 w-14 rounded-full sf-skeleton" />
+          </div>
+        </div>
+      </div>
+    ))}
+  </div>
+);
+
+const HomeContentSkeleton: React.FC = () => (
+  <div className="space-y-8 lg:space-y-10" aria-label="Đang tải dữ liệu trang chủ" aria-busy="true">
+    {/* Category grid skeleton */}
+    <div className="space-y-3.5">
+      <div className="h-5 w-44 rounded-full sf-skeleton" />
+      <div className="grid grid-cols-4 lg:grid-cols-8 gap-3 lg:gap-4">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div
+            key={i}
+            className="rounded-2xl bg-sf-surface border border-sf-outline-variant/60 p-3 flex flex-col items-center gap-2.5"
+          >
+            <div className="w-12 h-12 rounded-2xl sf-skeleton" />
+            <div className="h-3 w-14 rounded-full sf-skeleton" />
+          </div>
+        ))}
+      </div>
+    </div>
+
+    {/* Places grid skeleton */}
+    <div className="space-y-3.5">
+      <div className="h-5 w-52 rounded-full sf-skeleton" />
+      <PlaceGridSkeleton count={4} />
+    </div>
+  </div>
+);
 
 export const StudentHomePage: React.FC = () => {
   const { isAuthenticated } = useAuth();
@@ -83,6 +263,7 @@ export const StudentHomePage: React.FC = () => {
   const mobileSearchId = useId();
   const desktopSearchId = useId();
   const [quickQuery, setQuickQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [phIdx, setPhIdx] = useState(0);
 
   const [banners, setBanners] = useState<BannerItem[]>([]);
@@ -95,9 +276,16 @@ export const StudentHomePage: React.FC = () => {
   const [trendingPlaces, setTrendingPlaces] = useState<RestaurantSummary[]>([]);
   const [feedPlaces, setFeedPlaces] = useState<RestaurantSummary[]>([]);
 
-  const [budgetMax, setBudgetMax] = useState<number | undefined>(undefined);
-  const [budgetPlaces, setBudgetPlaces] = useState<RestaurantSummary[]>([]);
-  const [budgetLoading, setBudgetLoading] = useState(false);
+  const [filterModalOpen, setFilterModalOpen] = useState(false);
+  const [homeFilters, setHomeFilters] = useState<HomeFilterState>(EMPTY_HOME_FILTERS);
+  const [filteredPlaces, setFilteredPlaces] = useState<RestaurantSummary[]>([]);
+  const [filteredLoading, setFilteredLoading] = useState(false);
+
+  const activeFilterCount = useMemo(() => countActiveHomeFilters(homeFilters), [homeFilters]);
+  const activeScenarioDef = useMemo(
+    () => STUDENT_SCENARIOS.find((s) => s.id === homeFilters.scenario),
+    [homeFilters.scenario]
+  );
 
   const [selectedCategory, setSelectedCategory] = useState('');
   const [feedLoading, setFeedLoading] = useState(false);
@@ -107,19 +295,31 @@ export const StudentHomePage: React.FC = () => {
   const [randomPlace, setRandomPlace] = useState<RestaurantSummary | null>(null);
   const [randomLoading, setRandomLoading] = useState(false);
   const [favoritedIds, setFavoritedIds] = useState<Record<string, boolean>>({});
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   const uniId = selectedUniversity?.id;
-  const uniShort = selectedUniversity?.shortName || selectedUniversity?.name || 'SFood';
+  const uniShort = selectedUniversity?.shortName || selectedUniversity?.name || '';
+  const heroAreaLabel = uniShort || location.label;
+  const refLat = selectedUniversity?.latitude ?? location.latitude;
+  const refLng = selectedUniversity?.longitude ?? location.longitude;
   const headerLocationText = selectedUniversity
     ? selectedUniversity.address || selectedUniversity.name
     : location.label;
 
+  // Rotate search placeholder smoothly; pause when input focused or prefers-reduced-motion
   useEffect(() => {
+    if (searchFocused) return;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
     const t = window.setInterval(() => {
       setPhIdx((i) => (i + 1) % PLACEHOLDER_ROTATION.length);
-    }, 3500);
+    }, 3800);
     return () => window.clearInterval(t);
-  }, []);
+  }, [searchFocused]);
 
   const loadHome = async () => {
     setLoading(true);
@@ -170,31 +370,151 @@ export const StudentHomePage: React.FC = () => {
   }, [uniId, location.latitude, location.longitude]);
 
   useEffect(() => {
-    if (budgetMax == null) {
-      setBudgetPlaces([]);
+    if (activeFilterCount === 0) {
+      setFilteredPlaces([]);
       return;
     }
     let active = true;
-    setBudgetLoading(true);
+    setFilteredLoading(true);
+    const hasClientRefinement = Boolean(
+      homeFilters.radiusKm ||
+        homeFilters.timeSlot ||
+        homeFilters.mealNeed ||
+        homeFilters.groupSize ||
+        homeFilters.amenities.length > 0 ||
+        homeFilters.sortBy === 'distance' ||
+        homeFilters.sortBy === 'value'
+    );
     studentApi
       .searchPlaces({
-        maxPrice: budgetMax,
+        minPrice:
+          homeFilters.minPrice != null && homeFilters.minPrice > 0
+            ? homeFilters.minPrice
+            : undefined,
+        maxPrice: homeFilters.maxPrice,
+        minRating: homeFilters.minRating > 0 ? homeFilters.minRating : undefined,
+        openNow: homeFilters.openNow ? true : undefined,
         universityId: uniId,
-        sortBy: 'rating',
+        latitude: refLat,
+        longitude: refLng,
+        sortBy: homeFilters.sortBy === 'value' ? 'rating' : homeFilters.sortBy,
         page: 0,
-        size: 8,
+        size: hasClientRefinement ? 40 : 16,
       })
       .then((res) => {
-        if (active) setBudgetPlaces(res?.content || []);
+        if (!active) return;
+        const refined = refinePlacesForStudentNeeds(res?.content || [], {
+          userLat: refLat,
+          userLng: refLng,
+          minPrice: homeFilters.minPrice,
+          maxPrice: homeFilters.maxPrice,
+          radiusKm: homeFilters.radiusKm ?? undefined,
+          timeSlot: homeFilters.timeSlot,
+          mealNeed: homeFilters.mealNeed,
+          groupSize: homeFilters.groupSize,
+          amenities: homeFilters.amenities,
+          sortBy: homeFilters.sortBy,
+        });
+        setFilteredPlaces(refined.slice(0, 8));
       })
       .catch(() => {})
       .finally(() => {
-        if (active) setBudgetLoading(false);
+        if (active) setFilteredLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [budgetMax, uniId]);
+  }, [activeFilterCount, homeFilters, uniId, refLat, refLng]);
+
+  const activeFilterChips = useMemo(() => {
+    const chips: Array<{ key: string; label: string; onRemove: () => void }> = [];
+    if (homeFilters.minPrice != null || homeFilters.maxPrice != null) {
+      const label =
+        homeFilters.minPrice && homeFilters.maxPrice
+          ? `${formatVnd(homeFilters.minPrice)} – ${formatVnd(homeFilters.maxPrice)}`
+          : homeFilters.maxPrice
+          ? `Dưới ${formatVnd(homeFilters.maxPrice)}`
+          : `Từ ${formatVnd(homeFilters.minPrice!)}`;
+      chips.push({
+        key: 'budget',
+        label,
+        onRemove: () =>
+          setHomeFilters((prev) => ({
+            ...prev,
+            scenario: '',
+            minPrice: undefined,
+            maxPrice: undefined,
+          })),
+      });
+    }
+    if (homeFilters.radiusKm != null) {
+      chips.push({
+        key: 'radius',
+        label: `≤ ${homeFilters.radiusKm < 1 ? `${homeFilters.radiusKm * 1000}m` : `${homeFilters.radiusKm}km`}`,
+        onRemove: () => setHomeFilters((prev) => ({ ...prev, scenario: '', radiusKm: null })),
+      });
+    }
+    if (homeFilters.timeSlot) {
+      const slot = STUDENT_TIME_SLOTS.find((t) => t.id === homeFilters.timeSlot);
+      if (slot) {
+        chips.push({
+          key: 'time',
+          label: `Buổi ${slot.label.toLowerCase()}`,
+          onRemove: () => setHomeFilters((prev) => ({ ...prev, scenario: '', timeSlot: '' })),
+        });
+      }
+    }
+    if (homeFilters.openNow) {
+      chips.push({
+        key: 'openNow',
+        label: 'Đang mở cửa',
+        onRemove: () => setHomeFilters((prev) => ({ ...prev, openNow: false })),
+      });
+    }
+    if (homeFilters.mealNeed) {
+      const need = STUDENT_MEAL_NEEDS.find((m) => m.id === homeFilters.mealNeed);
+      if (need) {
+        chips.push({
+          key: 'mealNeed',
+          label: need.label,
+          onRemove: () => setHomeFilters((prev) => ({ ...prev, scenario: '', mealNeed: '' })),
+        });
+      }
+    }
+    if (homeFilters.groupSize) {
+      const group = STUDENT_GROUP_SIZES.find((g) => g.id === homeFilters.groupSize);
+      if (group) {
+        chips.push({
+          key: 'groupSize',
+          label: group.label,
+          onRemove: () => setHomeFilters((prev) => ({ ...prev, scenario: '', groupSize: '' })),
+        });
+      }
+    }
+    for (const amId of homeFilters.amenities) {
+      const am = STUDENT_AMENITY_OPTIONS.find((a) => a.id === amId);
+      if (am) {
+        chips.push({
+          key: `am-${amId}`,
+          label: am.label,
+          onRemove: () =>
+            setHomeFilters((prev) => ({
+              ...prev,
+              scenario: '',
+              amenities: prev.amenities.filter((a) => a !== amId),
+            })),
+        });
+      }
+    }
+    if (homeFilters.minRating > 0) {
+      chips.push({
+        key: 'minRating',
+        label: `Đánh giá ≥ ${homeFilters.minRating}★`,
+        onRemove: () => setHomeFilters((prev) => ({ ...prev, scenario: '', minRating: 0 })),
+      });
+    }
+    return chips;
+  }, [homeFilters]);
 
   useEffect(() => {
     if (!selectedCategory) return;
@@ -228,7 +548,7 @@ export const StudentHomePage: React.FC = () => {
     if (q && isAuthenticated) {
       studentApi.addSearchHistory(q).catch(() => {});
     }
-    navigate(q ? `/student/explore?q=${encodeURIComponent(q)}` : '/student/explore');
+    navigate(buildExploreUrlFromHomeFilters(homeFilters, { q, universityId: uniId }));
   };
 
   const handlePickRandom = async () => {
@@ -237,7 +557,7 @@ export const StudentHomePage: React.FC = () => {
       const picked = await studentApi.getRandomPlace({
         latitude: location.latitude,
         longitude: location.longitude,
-        maxPrice: budgetMax,
+        maxPrice: homeFilters.maxPrice,
         universityId: uniId,
       });
       if (picked) {
@@ -270,15 +590,21 @@ export const StudentHomePage: React.FC = () => {
   const handleCopyCode = (code?: string) => {
     if (!code) return;
     navigator.clipboard?.writeText(code).then(
-      () => showSuccess(`Đã sao chép mã "${code}"`),
+      () => {
+        setCopiedCode(code);
+        showSuccess(`Đã sao chép mã "${code}"`);
+        window.setTimeout(() => {
+          setCopiedCode((curr) => (curr === code ? null : curr));
+        }, 2000);
+      },
       () => showError('Không thể sao chép mã ưu đãi.')
     );
   };
 
   return (
-    <div className="space-y-5 lg:space-y-9 pb-4">
+    <div className="space-y-6 lg:space-y-10 pb-6">
       {/* =====================================================================
-          MOBILE HEADER + SEARCH + HERO CAROUSEL (< 1024px) — 100% Android parity
+          MOBILE HEADER + SEARCH + HERO CAROUSEL (< 1024px) — Android parity
          ===================================================================== */}
       <div className="lg:hidden space-y-4">
         <div className="flex items-center justify-between gap-2 pt-1">
@@ -289,7 +615,7 @@ export const StudentHomePage: React.FC = () => {
           <button
             type="button"
             onClick={openUniPicker}
-            className="flex-1 min-w-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-sf-surface-variant/85 text-left hover:opacity-90 transition"
+            className="flex-1 min-w-0 flex items-center gap-1.5 h-10 px-2.5 rounded-full bg-sf-surface-variant/85 border border-sf-outline-variant/50 text-left hover:opacity-90 transition overflow-hidden"
             title="Đổi địa chỉ hoặc trường đại học"
           >
             <span className="w-6 h-6 rounded-full bg-sf-surface flex items-center justify-center shrink-0 shadow-sm">
@@ -301,13 +627,13 @@ export const StudentHomePage: React.FC = () => {
             <Pencil aria-hidden="true" className="w-3.5 h-3.5 text-sf-on-surface-variant shrink-0" />
           </button>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-0.5 shrink-0">
             <button
               type="button"
               disabled={randomLoading}
               onClick={handlePickRandom}
               aria-label="Quay ngẫu nhiên quán ăn"
-              className="p-2 rounded-full text-sf-primary hover:bg-sf-soft transition"
+              className="w-11 h-11 rounded-full text-sf-primary hover:bg-sf-soft flex items-center justify-center transition"
             >
               {randomLoading ? (
                 <Loader2 aria-hidden="true" className="w-5 h-5 animate-spin" />
@@ -318,11 +644,11 @@ export const StudentHomePage: React.FC = () => {
             <Link
               to="/student/notifications"
               aria-label="Thông báo"
-              className="relative p-2 rounded-full text-sf-primary hover:bg-sf-soft transition"
+              className="relative w-11 h-11 rounded-full text-sf-primary hover:bg-sf-soft flex items-center justify-center transition"
             >
               <Bell aria-hidden="true" className="w-5 h-5" />
               {unreadNotifications > 0 && (
-                <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-sf-primary text-white text-[10px] font-extrabold flex items-center justify-center tabular-nums">
+                <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full sf-gradient-btn text-white text-[10px] font-extrabold flex items-center justify-center tabular-nums">
                   {unreadNotifications > 9 ? '9+' : unreadNotifications}
                 </span>
               )}
@@ -331,7 +657,7 @@ export const StudentHomePage: React.FC = () => {
         </div>
 
         <form onSubmit={handleQuickSearch} className="flex items-center gap-2.5">
-          <div className="sf-rainbow-search flex-1 h-12 rounded-full flex items-center px-4 gap-2.5 shadow-sm">
+          <div className="sf-hero-search flex-1 h-12 rounded-full flex items-center px-4 gap-2.5">
             <Search aria-hidden="true" className="w-5 h-5 text-sf-primary shrink-0" />
             <label htmlFor={mobileSearchId} className="sr-only">
               Tìm kiếm món ăn, quán ngon
@@ -340,77 +666,98 @@ export const StudentHomePage: React.FC = () => {
               id={mobileSearchId}
               type="search"
               value={quickQuery}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
               onChange={(e) => setQuickQuery(e.target.value)}
               placeholder={PLACEHOLDER_ROTATION[phIdx]}
               className="w-full bg-transparent text-base sm:text-sm text-sf-on-surface placeholder:text-sf-on-surface-variant/75 focus:outline-none"
             />
           </div>
-          <Link
-            to="/student/explore"
-            aria-label="Mở bộ lọc quán ăn nâng cao"
-            className="w-12 h-12 rounded-full border border-sf-outline-variant/85 bg-sf-surface text-sf-primary flex items-center justify-center shrink-0 hover:bg-sf-soft transition"
+          <button
+            type="button"
+            onClick={() => setFilterModalOpen(true)}
+            aria-label={
+              activeFilterCount > 0
+                ? `Mở bộ lọc quán ăn (${activeFilterCount} tiêu chí đang áp dụng)`
+                : 'Mở bộ lọc quán ăn'
+            }
+            aria-haspopup="dialog"
+            aria-expanded={filterModalOpen}
+            className={`relative w-12 h-12 rounded-full border flex items-center justify-center shrink-0 transition shadow-sm ${
+              activeFilterCount > 0
+                ? 'sf-gradient-btn border-transparent text-white'
+                : 'border-sf-outline-variant/85 bg-sf-surface text-sf-primary hover:bg-sf-soft'
+            }`}
           >
             <SlidersHorizontal aria-hidden="true" className="w-5 h-5" />
-          </Link>
+            {activeFilterCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-amber-400 text-neutral-950 text-[10px] font-extrabold flex items-center justify-center tabular-nums shadow-sm">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
         </form>
 
         {/* Mobile Hero Carousel */}
-        <section aria-label="Thẻ nổi bật trang chủ" className="space-y-2.5">
-          <div className="relative overflow-hidden rounded-[24px]">
+        <section aria-label="Thẻ nổi bật trang chủ" className="space-y-2">
+          <div className="relative overflow-hidden rounded-[24px] shadow-md">
             {slideIdx === 0 ? (
-              <div className="relative rounded-[24px] bg-gradient-to-br from-[#0F766E] via-[#1E8E7E] to-[#49AA95] p-5 text-white overflow-hidden min-h-[178px] flex flex-col justify-between">
+              <div className="relative sf-home-hero rounded-[24px] p-5 text-white overflow-hidden min-h-[168px] flex flex-col justify-between">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -right-4 -top-4 w-44 h-44 rounded-full bg-white/10 flex items-center justify-center"
+                  className="pointer-events-none absolute inset-0 sf-home-hero-grid opacity-30"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-6 -top-6 w-40 h-40 rounded-full bg-white/10 flex items-center justify-center"
                 >
-                  <GraduationCap className="w-24 h-24 text-white/35" />
+                  <GraduationCap className="w-20 h-20 text-white/20" />
                 </div>
-                <div className="relative z-10 space-y-2 max-w-[78%]">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-sm text-xs font-bold">
-                    <GraduationCap aria-hidden="true" className="w-3.5 h-3.5" />
-                    {uniShort}
-                  </span>
-                  <h1 className="text-xl font-extrabold leading-tight line-clamp-1">
-                    {getTimeGreeting()}, sinh viên...
+                <div className="relative z-10 space-y-2 max-w-[82%]">
+                  <h1 className="text-xl font-extrabold leading-tight text-balance">
+                    {getTimeGreeting()}, sinh viên ơi!
                   </h1>
-                  <p className="text-xs text-white/90 leading-snug">
-                    Hôm nay bạn muốn ăn gì? Khám phá món ngon quanh {uniShort}.
+                  <p className="text-xs text-white/90 leading-relaxed">
+                    Khám phá quán ngon giá mềm{' '}
+                    {uniShort ? `quanh ${uniShort}` : 'quanh trường bạn'}.
                   </p>
                 </div>
                 <div className="relative z-10 pt-4 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={openUniPicker}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/15 border border-white/35 backdrop-blur-sm text-xs font-bold"
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white text-neutral-900 text-xs font-extrabold shadow-sm"
                   >
                     <MapPin aria-hidden="true" className="w-3.5 h-3.5" />
-                    Đổi khu vực · {uniShort}
+                    <span>{uniShort ? `Đổi trường · ${uniShort}` : 'Chọn trường'}</span>
                     <ArrowRight aria-hidden="true" className="w-3.5 h-3.5" />
                   </button>
                   <Link
                     to="/student/weather"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/15 text-xs font-bold tabular-nums"
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-black/22 border border-white/20 backdrop-blur-sm text-xs font-bold tabular-nums"
                   >
                     <CloudSun aria-hidden="true" className="w-3.5 h-3.5" />
-                    {weather ? `${Math.round(weather.temperature)}°C` : 'Thời tiết'}
+                    <span>{weather ? `${Math.round(weather.temperature)}°C` : 'Thời tiết'}</span>
                   </Link>
                 </div>
               </div>
             ) : slideIdx === 1 ? (
               <Link
                 to="/student/weather"
-                className="block relative rounded-[24px] bg-gradient-to-br from-[#1D4ED8] via-[#2563EB] to-[#38BDF8] p-5 text-white overflow-hidden min-h-[178px]"
+                className="block relative rounded-[24px] bg-gradient-to-br from-[#0F294A] via-[#1B4B82] to-[#2563EB] p-5 text-white overflow-hidden min-h-[184px]"
               >
                 <div className="flex flex-col justify-between h-full gap-4">
                   <div className="space-y-1.5">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-xs font-bold">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/18 text-xs font-bold">
                       <CloudSun aria-hidden="true" className="w-3.5 h-3.5" /> Gợi ý theo thời tiết
                     </span>
                     <p className="text-2xl font-extrabold tabular-nums">
-                      {weather ? `${Math.round(weather.temperature)}°C · ${weather.cityName || uniShort}` : 'Thời tiết hôm nay ăn gì?'}
+                      {weather
+                        ? `${Math.round(weather.temperature)}°C · ${weather.cityName || heroAreaLabel}`
+                        : 'Thời tiết hôm nay ăn gì?'}
                     </p>
                     <p className="text-xs text-white/90">
-                      {weather?.description || 'Xem các món ăn hợp nhiệt độ và thời tiết quanh bạn!'}
+                      {weather?.description || getWeatherMoodHint(weather?.temperature)}
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold">
@@ -423,13 +770,9 @@ export const StudentHomePage: React.FC = () => {
                 const b = banners[slideIdx - 2];
                 if (!b) return null;
                 return (
-                  <div className="relative rounded-[24px] overflow-hidden min-h-[178px] bg-sf-surface-variant">
-                    {b.imageUrl ? (
-                      <img src={b.imageUrl} alt={b.title} className="w-full h-[178px] object-cover" />
-                    ) : (
-                      <div className="w-full h-[178px] sf-gradient-btn" />
-                    )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent p-5 flex flex-col justify-end text-white">
+                  <div className="relative rounded-[24px] overflow-hidden h-[184px] bg-sf-surface-variant">
+                    <BannerCover src={b.imageUrl} alt={b.title} className="w-full h-full object-cover" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent p-5 flex flex-col justify-end text-white">
                       <p className="text-base font-extrabold line-clamp-1">{b.title}</p>
                       {b.subtitle && (
                         <p className="text-xs text-white/85 line-clamp-2 mt-0.5">{b.subtitle}</p>
@@ -440,67 +783,63 @@ export const StudentHomePage: React.FC = () => {
               })()
             )}
           </div>
-          <div className="flex items-center justify-center gap-1.5">
+          <div className="flex items-center justify-center gap-1">
             {Array.from({ length: totalSlides }).map((_, idx) => (
               <button
                 key={idx}
                 type="button"
                 aria-label={`Chuyển sang thẻ nổi bật ${idx + 1}`}
+                aria-current={idx === slideIdx ? 'true' : undefined}
                 onClick={() => setSlideIdx(idx)}
-                className={`h-1.5 rounded-full transition-all ${
-                  idx === slideIdx ? 'w-6 bg-sf-primary' : 'w-1.5 bg-sf-outline-variant'
-                }`}
-              />
+                className="p-2 flex items-center justify-center"
+              >
+                <span
+                  className={`block h-1.5 rounded-full transition-all ${
+                    idx === slideIdx ? 'w-6 bg-sf-primary' : 'w-1.5 bg-sf-outline-variant'
+                  }`}
+                />
+              </button>
             ))}
           </div>
         </section>
       </div>
 
       {/* =====================================================================
-          PREMIUM DESKTOP EDITORIAL HERO SHOWCASE (lg+)
+          FLAGSHIP DESKTOP EDITORIAL HERO + BENTO SHOWCASE (lg+)
          ===================================================================== */}
       <section className="hidden lg:grid lg:grid-cols-12 gap-5 items-stretch">
-        {/* Left 7 Cols: Flagship Campus Hero + Integrated Rainbow Search */}
-        <div className="lg:col-span-7 xl:col-span-8 relative rounded-[30px] bg-gradient-to-br from-[#0B665F] via-[#178577] to-[#3CA58F] p-8 xl:p-9 text-white overflow-hidden flex flex-col justify-between gap-6 shadow-sm">
+        {/* Left 8 Cols: Theme-Harmonized Editorial Hero + Elevated Search */}
+        <div className="lg:col-span-7 xl:col-span-8 relative sf-home-hero rounded-[28px] p-8 xl:p-10 text-white overflow-hidden flex flex-col justify-between gap-7 shadow-[0_20px_50px_-24px_rgba(0,0,0,0.45)] border border-white/10">
+          {/* Subtle Architectural Grid & Ambient Highlights */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-10 -top-10 w-64 h-64 rounded-full bg-white/10 flex items-center justify-center"
-          >
-            <GraduationCap className="w-36 h-36 text-white/25" />
-          </div>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute right-24 -bottom-16 w-44 h-44 rounded-full bg-black/10"
+            className="pointer-events-none absolute inset-0 sf-home-hero-grid opacity-30"
           />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-12 -top-12 w-72 h-72 rounded-full bg-white/10 blur-2xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-4 -top-4 w-44 h-44 rounded-full border border-white/10 flex items-center justify-center"
+          >
+            <GraduationCap className="w-24 h-24 text-white/12" />
+          </div>
 
           <div className="relative z-10 space-y-3 max-w-2xl">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={openUniPicker}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/20 hover:bg-white/25 backdrop-blur-sm text-xs font-bold transition"
-              >
-                <GraduationCap aria-hidden="true" className="w-3.5 h-3.5" />
-                Khu vực: {uniShort}
-                <ArrowRight aria-hidden="true" className="w-3.5 h-3.5" />
-              </button>
-              <span className="px-3 py-1.5 rounded-full bg-black/15 text-xs font-semibold text-white/90">
-                Ẩm thực chuẩn giá Sinh viên
-              </span>
-            </div>
-
-            <h1 className="text-3xl xl:text-4xl font-extrabold tracking-tight leading-tight">
-              {getTimeGreeting()}, hôm nay bạn muốn ăn gì quanh {uniShort}?
+            <h1 className="text-[30px] xl:text-[38px] font-extrabold tracking-[-0.025em] leading-[1.15] text-balance">
+              {getTimeGreeting()}, hôm nay bạn muốn ăn gì{' '}
+              {uniShort ? `quanh ${uniShort}` : 'quanh đây'}?
             </h1>
-            <p className="text-sm text-white/90 max-w-xl leading-relaxed">
-              Tìm nhanh quán cơm bình dân, bún phở, quán vỉa hè mở khuya, săn ưu đãi độc quyền và đọc đánh giá chân thực từ sinh viên cùng trường.
+            <p className="text-sm text-white/85 max-w-xl leading-relaxed">
+              Tìm nhanh quán cơm bình dân, bún phở, xe đẩy vỉa hè mở khuya, săn ưu đãi độc quyền và đọc đánh giá chân thực từ sinh viên cùng trường.
             </p>
           </div>
 
-          {/* Integrated Search + Filter Bar */}
-          <div className="relative z-10 space-y-3">
+          {/* Integrated Clean Search Bar + In-Place Filter Button + Quick Actions */}
+          <div className="relative z-10 space-y-3.5">
             <form onSubmit={handleQuickSearch} className="flex items-center gap-2.5 max-w-2xl">
-              <div className="sf-rainbow-search flex-1 h-[54px] rounded-full flex items-center px-5 gap-3 shadow-lg">
+              <div className="sf-hero-search flex-1 h-[56px] rounded-full flex items-center pl-5 pr-2 gap-3">
                 <Search aria-hidden="true" className="w-5 h-5 text-sf-primary shrink-0" />
                 <label htmlFor={desktopSearchId} className="sr-only">
                   Tìm món ăn, quán ngon, địa chỉ
@@ -509,101 +848,147 @@ export const StudentHomePage: React.FC = () => {
                   id={desktopSearchId}
                   type="search"
                   value={quickQuery}
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => setSearchFocused(false)}
                   onChange={(e) => setQuickQuery(e.target.value)}
                   placeholder={PLACEHOLDER_ROTATION[phIdx]}
                   className="w-full bg-transparent text-sm font-medium text-sf-on-surface placeholder:text-sf-on-surface-variant/75 focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-full sf-gradient-btn text-white text-xs font-extrabold shrink-0"
+                  className="h-10 px-5 rounded-full sf-gradient-btn text-white text-xs font-extrabold shrink-0 whitespace-nowrap"
                 >
                   Tìm kiếm
                 </button>
               </div>
-              <Link
-                to="/student/explore"
-                title="Bộ lọc nâng cao"
-                className="h-[54px] px-4 rounded-full bg-white/20 hover:bg-white/25 backdrop-blur border border-white/30 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition"
+              <button
+                type="button"
+                onClick={() => setFilterModalOpen(true)}
+                aria-haspopup="dialog"
+                aria-expanded={filterModalOpen}
+                title="Mở bộ lọc 6 tiêu chí sinh viên"
+                className={`h-[56px] px-5 rounded-full backdrop-blur-md border text-xs font-extrabold inline-flex items-center gap-2 shrink-0 whitespace-nowrap transition ${
+                  activeFilterCount > 0
+                    ? 'bg-white text-neutral-900 border-white shadow-md hover:bg-white/95'
+                    : 'bg-black/22 hover:bg-black/32 border-white/25 text-white'
+                }`}
               >
                 <SlidersHorizontal aria-hidden="true" className="w-4 h-4" />
-                Bộ lọc
-              </Link>
+                <span>Bộ lọc</span>
+                {activeFilterCount > 0 && (
+                  <span className="min-w-[20px] h-5 px-1.5 rounded-full sf-gradient-btn text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
             </form>
 
-            {/* Quick desktop pills */}
+            {/* Quick action pills */}
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <button
                 type="button"
                 disabled={randomLoading}
                 onClick={handlePickRandom}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white text-[#0B665F] font-extrabold hover:opacity-95 transition"
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-white text-neutral-900 font-extrabold hover:bg-white/92 shadow-sm transition whitespace-nowrap"
               >
                 {randomLoading ? (
                   <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
                 ) : (
                   <Dice5 aria-hidden="true" className="w-3.5 h-3.5" />
                 )}
-                Quay ngẫu nhiên quán ăn
+                <span>Quay ngẫu nhiên quán ăn</span>
               </button>
               <Link
+                to="/student/compare"
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white/15 hover:bg-white/24 border border-white/15 font-bold transition whitespace-nowrap"
+              >
+                <Scale aria-hidden="true" className="w-3.5 h-3.5" />
+                <span>So sánh giá &amp; khẩu phần</span>
+              </Link>
+              <Link
                 to="/student/nearby"
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 font-bold transition"
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white/15 hover:bg-white/24 border border-white/15 font-bold transition whitespace-nowrap"
               >
                 <MapPin aria-hidden="true" className="w-3.5 h-3.5" />
-                Bản đồ &amp; Ghim vỉa hè
+                <span>Bản đồ &amp; Ghim vỉa hè</span>
               </Link>
               <Link
                 to="/student/suggest-place"
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 font-bold transition"
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white/15 hover:bg-white/24 border border-white/15 font-bold transition whitespace-nowrap"
               >
                 <PlusCircle aria-hidden="true" className="w-3.5 h-3.5" />
-                Đề xuất quán mới (+20đ)
+                <span>Đề xuất quán mới (+20đ)</span>
               </Link>
             </div>
           </div>
         </div>
 
-        {/* Right 5 Cols: Bento Stack (Weather Widget + AI / Promo Spotlight) */}
+        {/* Right 4-5 Cols: Harmonized Atmospheric Weather Bento + 2 Interactive Utility Tiles */}
         <div className="lg:col-span-5 xl:col-span-4 flex flex-col gap-4">
-          {/* Weather Food Card */}
+          {/* Weather Food Mood Card */}
           <Link
             to="/student/weather"
-            className="flex-1 rounded-[26px] bg-gradient-to-br from-[#1D4ED8] via-[#2563EB] to-[#38BDF8] p-5 text-white flex flex-col justify-between hover:brightness-105 transition shadow-sm"
+            className="group relative flex-1 rounded-[26px] bg-gradient-to-br from-[#0F294A] via-[#1B4B82] to-[#2563EB] p-6 text-white flex flex-col justify-between overflow-hidden shadow-md border border-white/10 hover:brightness-[1.06] transition"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/20 text-[11px] font-bold">
-                  <CloudSun aria-hidden="true" className="w-3.5 h-3.5" /> Thời tiết hôm nay
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-10 -bottom-10 w-40 h-40 rounded-full bg-sky-300/20 blur-2xl"
+            />
+            <div className="relative z-10 flex items-start justify-between gap-3">
+              <div className="space-y-1.5">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/16 border border-white/15 text-xs font-bold">
+                  <CloudSun aria-hidden="true" className="w-3.5 h-3.5" />
+                  <span>Thời tiết hôm nay</span>
                 </span>
-                <p className="text-3xl font-extrabold tabular-nums pt-1">
-                  {weather ? `${Math.round(weather.temperature)}°C` : 'Xem gợi ý'}
-                </p>
-                <p className="text-xs text-white/90 capitalize">
-                  {weather?.description || 'Gợi ý món ăn hợp nhiệt độ quanh bạn'}
+                <div className="flex items-baseline gap-2.5 pt-1">
+                  <p className="text-4xl font-extrabold tabular-nums tracking-tight">
+                    {weather ? `${Math.round(weather.temperature)}°C` : '--°'}
+                  </p>
+                  {weather?.description && (
+                    <span className="text-xs font-semibold text-white/90 capitalize truncate">
+                      {weather.description}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-sky-100/90 leading-relaxed">
+                  {getWeatherMoodHint(weather?.temperature)}
                 </p>
               </div>
-              <div className="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
-                <CloudSun aria-hidden="true" className="w-6 h-6" />
+              <div className="w-12 h-12 rounded-2xl bg-white/16 border border-white/15 flex items-center justify-center shrink-0">
+                <CloudSun aria-hidden="true" className="w-6 h-6 text-sky-100" />
               </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold pt-3">
-              Khám phá món hợp thời tiết <ArrowRight aria-hidden="true" className="w-3.5 h-3.5" />
+
+            <span className="relative z-10 inline-flex items-center gap-1.5 text-xs font-extrabold pt-4 text-white">
+              <span>Khám phá món hợp thời tiết</span>
+              <ArrowRight
+                aria-hidden="true"
+                className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform"
+              />
             </span>
           </Link>
 
-          {/* Bottom Split: AI Assistant + Promo / Leaderboard */}
+          {/* Bottom Split: AI Assistant + Weekly Leaderboard */}
           <div className="grid grid-cols-2 gap-4">
             <button
               type="button"
               onClick={() => openAi('Tôi có 30K, ăn gì no bụng gần trường?')}
-              className="rounded-[24px] bg-sf-surface border border-sf-card-border p-4 text-left flex flex-col justify-between gap-3 hover:border-sf-primary/50 hover:shadow-sm transition"
+              className="group rounded-[24px] bg-sf-surface border border-sf-outline-variant/75 p-4 text-left flex flex-col justify-between gap-3.5 hover:border-sf-primary/45 hover:shadow-md transition-all"
             >
-              <span className="w-10 h-10 rounded-2xl bg-sf-soft text-sf-primary flex items-center justify-center">
-                <Sparkles aria-hidden="true" className="w-5 h-5" />
-              </span>
-              <div>
-                <p className="text-xs font-extrabold text-sf-on-surface">Trợ lý AI SFood</p>
-                <p className="text-[11px] text-sf-on-surface-variant mt-0.5">
+              <div className="flex items-center justify-between w-full">
+                <span className="w-11 h-11 rounded-2xl bg-sf-soft border border-sf-card-border text-sf-primary flex items-center justify-center group-hover:scale-105 transition-transform">
+                  <Sparkles aria-hidden="true" className="w-5 h-5" />
+                </span>
+                <ArrowUpRight
+                  aria-hidden="true"
+                  className="w-4 h-4 text-sf-on-surface-variant group-hover:text-sf-primary group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all"
+                />
+              </div>
+              <div className="space-y-1">
+                <p className="text-[13.5px] font-extrabold text-sf-on-surface group-hover:text-sf-primary transition-colors">
+                  Trợ lý AI SFood
+                </p>
+                <p className="text-xs text-sf-on-surface-variant leading-snug">
                   Hỏi 30K ăn gì, đi nhóm, mở khuya
                 </p>
               </div>
@@ -611,14 +996,22 @@ export const StudentHomePage: React.FC = () => {
 
             <Link
               to="/student/leaderboard"
-              className="rounded-[24px] bg-sf-surface border border-sf-card-border p-4 text-left flex flex-col justify-between gap-3 hover:border-sf-primary/50 hover:shadow-sm transition"
+              className="group rounded-[24px] bg-sf-surface border border-sf-outline-variant/75 p-4 text-left flex flex-col justify-between gap-3.5 hover:border-sf-primary/45 hover:shadow-md transition-all"
             >
-              <span className="w-10 h-10 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                <Trophy aria-hidden="true" className="w-5 h-5" />
-              </span>
-              <div>
-                <p className="text-xs font-extrabold text-sf-on-surface">BXH Tuần SFood</p>
-                <p className="text-[11px] text-sf-on-surface-variant mt-0.5">
+              <div className="flex items-center justify-between w-full">
+                <span className="w-11 h-11 rounded-2xl bg-amber-500/12 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+                  <Trophy aria-hidden="true" className="w-5 h-5" />
+                </span>
+                <ArrowUpRight
+                  aria-hidden="true"
+                  className="w-4 h-4 text-sf-on-surface-variant group-hover:text-sf-primary group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all"
+                />
+              </div>
+              <div className="space-y-1">
+                <p className="text-[13.5px] font-extrabold text-sf-on-surface group-hover:text-sf-primary transition-colors">
+                  BXH Tuần SFood
+                </p>
+                <p className="text-xs text-sf-on-surface-variant leading-snug">
                   Top quán ngon &amp; Thổ địa trường
                 </p>
               </div>
@@ -630,203 +1023,376 @@ export const StudentHomePage: React.FC = () => {
       {error && <AdminErrorBanner message={error} onRetry={loadHome} />}
 
       {loading ? (
-        <LoadingSpinner label="Đang tải quán ngon quanh trường..." />
+        <HomeContentSkeleton />
       ) : (
         <>
-          {/* 4. Budget Picker */}
-          <section className="space-y-3.5">
-            <AndroidSectionHeader
-              title="Hôm nay bạn có bao nhiêu tiền để ăn?"
-              actionLabel={budgetMax ? 'Xem tất cả' : undefined}
-              actionTo={budgetMax ? `/student/explore?maxPrice=${budgetMax}` : undefined}
-            />
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-              {BUDGET_OPTIONS.map((opt) => {
-                const active = budgetMax === opt.maxPrice;
-                return (
-                  <button
-                    key={opt.label}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setBudgetMax(opt.maxPrice)}
-                    className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold transition ${
-                      active
-                        ? 'bg-sf-primary-container text-sf-primary border border-transparent'
-                        : 'bg-sf-surface border border-sf-outline-variant/85 text-sf-on-surface hover:border-sf-primary/40'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {budgetMax != null && (
-              <div>
-                {budgetLoading ? (
-                  <LoadingSpinner label={`Đang lọc quán dưới ${formatVnd(budgetMax)}...`} />
-                ) : budgetPlaces.length === 0 ? (
-                  <p className="text-xs text-sf-on-surface-variant py-4 text-center">
-                    Chưa có quán nào dưới {formatVnd(budgetMax)} quanh khu vực này.
+          {/* Active In-Place Filter Results (only shown when filters are applied via the "Bộ lọc" button) */}
+          {activeFilterCount > 0 && (
+            <section
+              aria-label="Kết quả theo bộ lọc sinh viên"
+              className="rounded-[24px] bg-sf-surface border border-sf-outline-variant/75 p-5 sm:p-6 space-y-4 shadow-sm"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base sm:text-lg font-extrabold text-sf-on-surface tracking-tight">
+                      {activeScenarioDef
+                        ? activeScenarioDef.question
+                        : `Quán ăn phù hợp bộ lọc (${filteredPlaces.length})`}
+                    </h2>
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-sf-primary-container text-sf-on-primary-container text-[11px] font-extrabold tabular-nums">
+                      {activeFilterCount} tiêu chí
+                    </span>
+                  </div>
+                  <p className="text-xs text-sf-on-surface-variant">
+                    {activeScenarioDef
+                      ? activeScenarioDef.subtitle
+                      : `Đang lọc quanh ${heroAreaLabel} theo các tiêu chí bạn đã chọn`}
                   </p>
-                ) : (
-                  <>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 lg:hidden">
-                      {budgetPlaces.map((p) => (
-                        <StudentPlaceHorizontalCard key={p.placeId} place={p} />
-                      ))}
-                    </div>
-                    <div className="hidden lg:grid lg:grid-cols-4 gap-4">
-                      {budgetPlaces.slice(0, 8).map((p) => (
-                        <StudentPlaceCard
-                          key={p.placeId}
-                          place={p}
-                          compact
-                          isFavorited={favoritedIds[p.placeId]}
-                          onFavoriteToggle={handleFavoriteToggle}
-                        />
-                      ))}
-                    </div>
-                  </>
-                )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setFilterModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-sf-soft border border-sf-card-border text-sf-primary text-xs font-bold hover:bg-sf-primary-container transition"
+                  >
+                    <SlidersHorizontal aria-hidden="true" className="w-3.5 h-3.5" />
+                    <span>Chỉnh bộ lọc</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHomeFilters(EMPTY_HOME_FILTERS)}
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-sf-surface-variant/75 text-sf-on-surface-variant hover:text-sf-on-surface text-xs font-bold transition"
+                  >
+                    <RotateCcw aria-hidden="true" className="w-3.5 h-3.5" />
+                    <span>Xóa lọc</span>
+                  </button>
+                  <Link
+                    to={buildExploreUrlFromHomeFilters(homeFilters, {
+                      q: quickQuery,
+                      universityId: uniId,
+                    })}
+                    className="inline-flex items-center gap-1 h-9 px-3.5 rounded-full sf-gradient-btn text-white text-xs font-extrabold"
+                  >
+                    <span>Xem ở Khám phá</span>
+                    <ArrowRight aria-hidden="true" className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
               </div>
-            )}
+
+              {activeFilterChips.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {activeFilterChips.map((chip) => (
+                    <span
+                      key={chip.key}
+                      className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-sf-surface-variant/70 border border-sf-outline-variant/75 text-xs font-bold text-sf-on-surface"
+                    >
+                      <span>{chip.label}</span>
+                      <button
+                        type="button"
+                        aria-label={`Bỏ tiêu chí ${chip.label}`}
+                        onClick={chip.onRemove}
+                        className="w-5 h-5 rounded-full hover:bg-sf-surface flex items-center justify-center text-sf-on-surface-variant hover:text-sf-primary transition"
+                      >
+                        <X aria-hidden="true" className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {filteredLoading ? (
+                <PlaceGridSkeleton count={4} />
+              ) : filteredPlaces.length === 0 ? (
+                <div className="rounded-2xl bg-sf-surface-variant/35 border border-sf-outline-variant/65 p-6 text-center space-y-2.5">
+                  <p className="text-sm font-bold text-sf-on-surface">
+                    Chưa tìm thấy quán nào khớp toàn bộ tiêu chí quanh {heroAreaLabel}
+                  </p>
+                  <p className="text-xs text-sf-on-surface-variant">
+                    Thử nới lỏng khoảng cách hoặc giảm bớt tiêu chí trong bộ lọc để xem thêm quán ngon.
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setFilterModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full sf-gradient-btn text-white text-xs font-bold"
+                    >
+                      <SlidersHorizontal aria-hidden="true" className="w-3.5 h-3.5" />
+                      Đổi tiêu chí lọc
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHomeFilters(EMPTY_HOME_FILTERS)}
+                      className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-sf-soft text-sf-primary text-xs font-bold hover:bg-sf-primary-container transition"
+                    >
+                      Đặt lại bộ lọc
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:hidden">
+                    {filteredPlaces.map((p) => (
+                      <StudentPlaceHorizontalCard key={p.placeId} place={p} />
+                    ))}
+                  </div>
+                  <div className="hidden lg:grid lg:grid-cols-4 gap-5">
+                    {filteredPlaces.slice(0, 8).map((p) => (
+                      <StudentPlaceCard
+                        key={p.placeId}
+                        place={p}
+                        compact
+                        isFavorited={favoritedIds[p.placeId]}
+                        onFavoriteToggle={handleFavoriteToggle}
+                      />
+                    ))}
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+
+          {/* 4.5. Dish Price & Portion Comparison Spotlight (Priority #3 — Feature 1.3) */}
+          <section aria-label="So sánh giá và khẩu phần quanh khu vực">
+            <div className="rounded-[24px] bg-sf-surface border border-sf-outline-variant/75 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="space-y-2 max-w-2xl">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sf-primary-container text-sf-on-primary-container text-[11px] font-extrabold uppercase tracking-wider">
+                  <Scale aria-hidden="true" className="w-3.5 h-3.5" />
+                  So sánh giá &amp; khẩu phần
+                </div>
+                <h2 className="text-base sm:text-lg font-extrabold text-sf-on-surface">
+                  Cùng 1 món ăn — quán nào đáng tiền hơn quanh trường?
+                </h2>
+                <p className="text-xs text-sf-on-surface-variant leading-relaxed">
+                  Đối chiếu giá ghi nhận kèm thời điểm cập nhật, khẩu phần được sinh viên đánh giá và điểm giá trị/tiền bỏ ra.
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  {['Cơm gà', 'Bánh mì', 'Xôi', 'Bún bò', 'Phở', 'Trà sữa'].map((dish) => (
+                    <Link
+                      key={dish}
+                      to={`/student/compare?q=${encodeURIComponent(dish)}`}
+                      className="px-3 py-1.5 rounded-full bg-sf-soft border border-sf-card-border text-xs font-bold text-sf-on-surface hover:border-sf-primary hover:text-sf-primary transition"
+                    >
+                      {dish}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+
+              <Link
+                to="/student/compare"
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full sf-gradient-btn text-white text-xs font-extrabold shrink-0 shadow-sm"
+              >
+                <Scale aria-hidden="true" className="w-4 h-4" />
+                <span>Mở bảng so sánh</span>
+                <ArrowRight aria-hidden="true" className="w-3.5 h-3.5" />
+              </Link>
+            </div>
           </section>
 
-          {/* 5. Categories: 2-Row Horizontal Scroll on Mobile, Spacious 6-8 Col Grid on Desktop */}
+          {/* 5. Categories Grid — Curated Culinary Tints, Zero Broken Images */}
           {categories.length > 0 && (
-            <section className="space-y-3.5">
+            <section className="space-y-4">
               <AndroidSectionHeader
                 title="Danh mục món ăn"
+                subtitle="Khám phá nhanh theo đúng gu ăn uống hôm nay"
                 actionLabel="Xem tất cả"
                 actionTo="/student/explore"
               />
-              <div className="grid grid-rows-2 grid-flow-col auto-cols-[72px] sm:auto-cols-[88px] lg:grid-rows-none lg:grid-flow-row lg:grid-cols-6 xl:grid-cols-8 gap-x-2.5 gap-y-3 lg:gap-4 overflow-x-auto lg:overflow-visible no-scrollbar pb-1">
+              <div className="grid grid-rows-2 grid-flow-col auto-cols-[84px] sm:auto-cols-[96px] lg:grid-rows-none lg:grid-flow-row lg:grid-cols-6 xl:grid-cols-8 gap-3 lg:gap-4 overflow-x-auto lg:overflow-visible no-scrollbar pb-1">
                 {categories.slice(0, 16).map((cat) => (
                   <Link
                     key={cat.categoryId}
                     to={`/student/explore?type=${encodeURIComponent(cat.name)}`}
-                    className="flex flex-col items-center gap-2 lg:p-3 lg:rounded-2xl lg:bg-sf-surface lg:border lg:border-sf-outline-variant/65 lg:hover:border-sf-primary/45 lg:hover:shadow-sm text-center group transition"
+                    className="group flex flex-col items-center gap-2.5 p-2.5 lg:p-3.5 rounded-2xl bg-sf-surface border border-sf-outline-variant/65 hover:border-sf-primary/45 hover:shadow-[0_12px_26px_-14px_rgba(0,0,0,0.2)] dark:hover:shadow-[0_12px_26px_-14px_rgba(0,0,0,0.6)] text-center transition-all duration-200"
                   >
-                    <div className="w-14 h-14 rounded-[18px] bg-sf-soft border border-sf-card-border text-sf-primary flex items-center justify-center group-hover:scale-105 transition overflow-hidden">
-                      {cat.iconUrl ? (
-                        <img
-                          src={cat.iconUrl}
-                          alt=""
-                          loading="lazy"
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <CategoryIcon name={cat.name} className="w-6 h-6" />
-                      )}
+                    <div
+                      className={`w-12 h-12 lg:w-[52px] lg:h-[52px] rounded-2xl border flex items-center justify-center group-hover:scale-105 transition-transform overflow-hidden ${getCategoryAccentClass(
+                        cat.name
+                      )}`}
+                    >
+                      <CategoryThumb iconUrl={cat.iconUrl} name={cat.name} />
                     </div>
-                    <span className="text-[11px] lg:text-xs font-bold text-sf-on-surface leading-tight line-clamp-2 w-full">
+                    <span className="text-xs font-bold text-sf-on-surface group-hover:text-sf-primary transition-colors leading-snug line-clamp-2 w-full">
                       {cat.name}
                     </span>
                   </Link>
                 ))}
               </div>
-              <div className="flex justify-center lg:hidden">
-                <span className="w-12 h-1 rounded-full bg-sf-surface-variant overflow-hidden block">
-                  <span className="block w-5 h-full rounded-full bg-sf-primary" />
-                </span>
+            </section>
+          )}
+
+          {/* Optional Desktop Admin Promo Banners Showcase */}
+          {banners.length > 0 && (
+            <section aria-label="Chiến dịch nổi bật" className="hidden lg:block space-y-4">
+              <div
+                className={`grid gap-5 ${
+                  banners.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+                }`}
+              >
+                {banners.slice(0, 2).map((b) => (
+                  <div
+                    key={b.bannerId}
+                    className="group relative rounded-[24px] overflow-hidden h-44 bg-sf-surface-variant border border-sf-outline-variant/70 shadow-sm"
+                  >
+                    <BannerCover
+                      src={b.imageUrl}
+                      alt={b.title}
+                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-6 flex flex-col justify-end text-white">
+                      <h3 className="text-lg font-extrabold leading-snug line-clamp-1">
+                        {b.title}
+                      </h3>
+                      {b.subtitle && (
+                        <p className="text-xs text-white/85 line-clamp-2 mt-1 max-w-lg">
+                          {b.subtitle}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             </section>
           )}
 
-          {/* 6. Student Deals Today: Scrollable on Mobile, 4-Col Ticket Grid on Desktop */}
+          {/* 6. Student Deals Today — Authentic Perforated Voucher Tickets */}
           {deals.length > 0 && (
-            <section className="space-y-3.5">
+            <section className="space-y-4">
               <AndroidSectionHeader
                 title="Ưu đãi sinh viên hôm nay"
+                subtitle="Săn mã giảm giá độc quyền và combo tiết kiệm từ các quán quanh trường"
                 actionLabel="Xem tất cả"
                 actionTo="/student/saved?filter=deals"
               />
-              <div className="flex lg:grid lg:grid-cols-4 gap-3.5 overflow-x-auto lg:overflow-visible no-scrollbar pb-1">
-                {deals.slice(0, 8).map((deal) => (
-                  <AdminCard
-                    key={deal.promoId}
-                    className="shrink-0 w-64 lg:w-auto p-4 flex flex-col justify-between gap-3 hover:border-sf-primary/45 hover:shadow-sm transition"
-                  >
-                    <div className="space-y-1.5">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sf-primary text-white text-[11px] font-bold">
-                        <Tag aria-hidden="true" className="w-3 h-3" />
-                        {deal.discountType === 'PERCENT' || deal.discountType === 'PERCENTAGE'
-                          ? `Giảm ${deal.discountValue || 0}%`
-                          : deal.discountValue
-                          ? `Giảm ${formatVnd(deal.discountValue)}`
-                          : deal.dealTag || 'Ưu đãi SV'}
-                      </span>
-                      <Link
-                        to={`/student/place/${deal.placeId}`}
-                        className="block text-sm font-extrabold text-sf-on-surface line-clamp-2 hover:text-sf-primary transition"
-                      >
-                        {deal.title}
-                      </Link>
-                      {deal.placeName && (
-                        <p className="text-xs font-bold text-sf-primary truncate">
-                          {deal.placeName}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex items-center justify-between pt-2.5 border-t border-dashed border-sf-outline-variant/75">
-                      {deal.promoCode ? (
-                        <button
-                          type="button"
-                          onClick={() => handleCopyCode(deal.promoCode)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sf-soft text-sf-primary text-[11px] font-bold hover:bg-sf-primary-container transition"
+              <div className="flex lg:grid lg:grid-cols-4 gap-4 overflow-x-auto lg:overflow-visible no-scrollbar pb-1">
+                {deals.slice(0, 8).map((deal) => {
+                  const discountLabel =
+                    deal.discountType === 'PERCENT' || deal.discountType === 'PERCENTAGE'
+                      ? `Giảm ${deal.discountValue || 0}%`
+                      : deal.discountValue
+                      ? `Giảm ${formatVnd(deal.discountValue)}`
+                      : deal.dealTag || 'Ưu đãi SV';
+                  const isCopied = Boolean(deal.promoCode && copiedCode === deal.promoCode);
+
+                  return (
+                    <article
+                      key={deal.promoId}
+                      className="group relative shrink-0 w-72 lg:w-auto rounded-2xl bg-sf-surface border border-sf-outline-variant/75 hover:border-sf-primary/45 hover:shadow-md transition-all flex flex-col justify-between overflow-hidden"
+                    >
+                      {/* Top subtle accent stripe */}
+                      <div aria-hidden="true" className="h-1 w-full sf-hero-gradient" />
+
+                      <div className="p-4 space-y-2.5 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full sf-gradient-btn text-white text-xs font-extrabold tabular-nums">
+                            <Tag aria-hidden="true" className="w-3 h-3" />
+                            <span>{discountLabel}</span>
+                          </span>
+                          <span className="text-[11px] font-semibold text-sf-on-surface-variant">
+                            Dành cho SV
+                          </span>
+                        </div>
+
+                        <Link
+                          to={`/student/place/${deal.placeId}`}
+                          className="block text-sm font-bold text-sf-on-surface line-clamp-2 group-hover:text-sf-primary transition-colors leading-snug"
                         >
-                          <Copy aria-hidden="true" className="w-3 h-3" /> {deal.promoCode}
-                        </button>
-                      ) : (
-                        <span className="text-[11px] text-sf-on-surface-variant">Áp dụng tại quán</span>
-                      )}
-                      <Link
-                        to={`/student/place/${deal.placeId}`}
-                        className="text-xs font-bold text-sf-primary hover:underline"
-                      >
-                        Xem quán →
-                      </Link>
-                    </div>
-                  </AdminCard>
-                ))}
+                          {deal.title}
+                        </Link>
+
+                        {deal.placeName && (
+                          <p className="inline-flex items-center gap-1 text-xs font-semibold text-sf-on-surface-variant truncate max-w-full">
+                            <Store aria-hidden="true" className="w-3.5 h-3.5 text-sf-primary shrink-0" />
+                            <span className="truncate">{deal.placeName}</span>
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Perforated coupon divider with side cutout notches */}
+                      <div className="relative px-4 py-3 border-t border-dashed border-sf-outline-variant/85 bg-sf-surface-variant/35 flex items-center justify-between gap-2">
+                        <span
+                          aria-hidden="true"
+                          className="absolute -left-2 -top-2 w-4 h-4 rounded-full bg-sf-bg border-r border-sf-outline-variant/75"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="absolute -right-2 -top-2 w-4 h-4 rounded-full bg-sf-bg border-l border-sf-outline-variant/75"
+                        />
+
+                        {deal.promoCode ? (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyCode(deal.promoCode)}
+                            className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-bold transition ${
+                              isCopied
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-sf-soft border border-sf-card-border text-sf-primary hover:bg-sf-primary-container'
+                            }`}
+                          >
+                            {isCopied ? (
+                              <>
+                                <Check aria-hidden="true" className="w-3.5 h-3.5" />
+                                <span>Đã chép</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy aria-hidden="true" className="w-3 h-3" />
+                                <span className="tracking-wide">{deal.promoCode}</span>
+                              </>
+                            )}
+                          </button>
+                        ) : (
+                          <span className="text-xs text-sf-on-surface-variant font-medium">
+                            Áp dụng tại quán
+                          </span>
+                        )}
+
+                        <Link
+                          to={`/student/place/${deal.placeId}`}
+                          className="inline-flex items-center gap-0.5 text-xs font-bold text-sf-primary hover:underline shrink-0"
+                        >
+                          <span>Xem quán</span>
+                          <ArrowRight aria-hidden="true" className="w-3.5 h-3.5" />
+                        </Link>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             </section>
           )}
 
           {/* 7. Campus Trending Dishes */}
           {trendingDishes.length > 0 && (
-            <section className="space-y-3.5">
-              <AndroidSectionHeader title={`Sinh viên ${uniShort} đang ăn gì?`} />
-              <div className="flex lg:grid lg:grid-cols-5 gap-3 overflow-x-auto lg:overflow-visible no-scrollbar pb-1">
+            <section className="space-y-4">
+              <AndroidSectionHeader
+                title={
+                  uniShort
+                    ? `Sinh viên ${uniShort} đang ăn gì?`
+                    : 'Sinh viên quanh đây đang ăn gì?'
+                }
+                subtitle="Những món ngon được đặt nhiều và nhắc tên nhiều nhất tuần này"
+              />
+              <div className="flex lg:grid lg:grid-cols-4 xl:grid-cols-5 gap-3.5 overflow-x-auto lg:overflow-visible no-scrollbar pb-1">
                 {trendingDishes.slice(0, 10).map((dish) => (
                   <Link
                     key={dish.itemId}
                     to={`/student/place/${dish.placeId}`}
-                    className="shrink-0 w-52 lg:w-auto rounded-2xl bg-sf-surface border border-sf-outline-variant/75 p-3 flex items-center gap-3 hover:border-sf-primary/50 hover:shadow-sm transition"
+                    className="group shrink-0 w-60 lg:w-auto rounded-2xl bg-sf-surface border border-sf-outline-variant/75 p-3 flex items-center gap-3 hover:border-sf-primary/45 hover:shadow-md transition-all"
                   >
-                    {dish.imageUrl ? (
-                      <img
-                        src={dish.imageUrl}
-                        alt={dish.name}
-                        loading="lazy"
-                        className="w-12 h-12 rounded-xl object-cover shrink-0"
-                      />
-                    ) : (
-                      <div className="w-12 h-12 rounded-xl bg-sf-soft text-sf-primary flex items-center justify-center shrink-0">
-                        <Utensils aria-hidden="true" className="w-5 h-5" />
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-sf-on-surface truncate">
+                    <DishThumb imageUrl={dish.imageUrl} name={dish.name} />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <h3 className="text-[13.5px] font-bold text-sf-on-surface line-clamp-1 group-hover:text-sf-primary transition-colors">
                         {dish.name}
-                      </p>
-                      <p className="text-[11px] text-sf-on-surface-variant truncate">
+                      </h3>
+                      <p className="text-xs text-sf-on-surface-variant truncate">
                         {dish.placeName}
                       </p>
-                      <p className="text-xs font-extrabold text-sf-primary tabular-nums mt-0.5">
+                      <span className="inline-block px-2 py-0.5 rounded-md bg-sf-soft text-sf-primary text-xs font-extrabold tabular-nums">
                         {dish.price ? formatVnd(dish.price) : 'Xem giá'}
-                      </p>
+                      </span>
                     </div>
                   </Link>
                 ))}
@@ -834,105 +1400,152 @@ export const StudentHomePage: React.FC = () => {
             </section>
           )}
 
-          {/* 8. Weekly Leaderboard Preview (3 Columns on Desktop!) */}
+          {/* 8. Weekly Leaderboard Preview — Editorial Gold/Silver/Bronze Podium */}
           {leaderboard && (leaderboard.places?.length > 0 || leaderboard.users?.length > 0) && (
-            <section className="space-y-3.5">
+            <section className="space-y-4">
               <AndroidSectionHeader
                 title="Bảng xếp hạng tuần"
-                actionLabel="Xem đầy đủ 5 BXH"
+                subtitle="Vinh danh quán ăn được yêu thích nhất và các thổ địa tích cực"
+                actionLabel="Xem đầy đủ BXH"
                 actionTo="/student/leaderboard"
               />
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <AdminCard className="p-4 lg:p-5 space-y-3">
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-sf-primary">
-                    Top Quán Ăn Tuần Này
-                  </p>
-                  {leaderboard.places.slice(0, 3).map((pl) => (
-                    <Link
-                      key={pl.restaurantId}
-                      to={`/student/place/${pl.restaurantId}`}
-                      className="flex items-center justify-between gap-2.5 py-1 hover:opacity-85"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-6 h-6 rounded-full bg-sf-primary text-white text-[11px] font-extrabold flex items-center justify-center shrink-0 tabular-nums">
-                          {pl.rank}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-5">
+                {/* Top Places */}
+                <div className="rounded-[22px] bg-sf-surface border border-sf-outline-variant/75 p-5 space-y-3.5 shadow-sm">
+                  <div className="flex items-center gap-2.5 pb-2.5 border-b border-sf-outline-variant/55">
+                    <span className="w-8 h-8 rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                      <Trophy aria-hidden="true" className="w-4 h-4" />
+                    </span>
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-sf-on-surface">
+                      Top Quán Ăn Tuần Này
+                    </h3>
+                  </div>
+                  <div className="space-y-1">
+                    {leaderboard.places.slice(0, 3).map((pl) => (
+                      <Link
+                        key={pl.restaurantId}
+                        to={`/student/place/${pl.restaurantId}`}
+                        className="flex items-center justify-between gap-2.5 px-2.5 py-2 -mx-2.5 rounded-xl hover:bg-sf-surface-variant/65 transition"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={`w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums ${getRankBadgeClass(
+                              pl.rank
+                            )}`}
+                          >
+                            {pl.rank}
+                          </span>
+                          <span className="text-[13px] font-bold text-sf-on-surface truncate">
+                            {pl.restaurantName}
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-xs font-extrabold text-sf-on-surface shrink-0 tabular-nums">
+                          <Star
+                            aria-hidden="true"
+                            className="w-3.5 h-3.5 fill-amber-400 text-amber-500"
+                          />
+                          {Number(pl.averageRating || 0).toFixed(1)}
                         </span>
-                        <span className="text-xs font-bold text-sf-on-surface truncate">
-                          {pl.restaurantName}
-                        </span>
-                      </div>
-                      <span className="inline-flex items-center gap-0.5 text-xs font-bold text-sf-on-surface shrink-0 tabular-nums">
-                        <Star aria-hidden="true" className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-                        {Number(pl.averageRating || 0).toFixed(1)}
-                      </span>
-                    </Link>
-                  ))}
-                </AdminCard>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
 
-                <AdminCard className="p-4 lg:p-5 space-y-3">
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-sf-primary">
-                    Top Sinh Viên Nổi Bật
-                  </p>
-                  {leaderboard.users.slice(0, 3).map((u) => (
-                    <Link
-                      key={u.userId}
-                      to={`/student/user/${u.userId}`}
-                      className="flex items-center justify-between gap-2.5 py-1 hover:opacity-85"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-6 h-6 rounded-full bg-sf-primary-container text-sf-primary text-[11px] font-extrabold flex items-center justify-center shrink-0 tabular-nums">
-                          {u.rank}
+                {/* Top Students */}
+                <div className="rounded-[22px] bg-sf-surface border border-sf-outline-variant/75 p-5 space-y-3.5 shadow-sm">
+                  <div className="flex items-center gap-2.5 pb-2.5 border-b border-sf-outline-variant/55">
+                    <span className="w-8 h-8 rounded-xl bg-sf-soft text-sf-primary flex items-center justify-center">
+                      <Flame aria-hidden="true" className="w-4 h-4" />
+                    </span>
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-sf-on-surface">
+                      Top Sinh Viên Nổi Bật
+                    </h3>
+                  </div>
+                  <div className="space-y-1">
+                    {leaderboard.users.slice(0, 3).map((u) => (
+                      <Link
+                        key={u.userId}
+                        to={`/student/user/${u.userId}`}
+                        className="flex items-center justify-between gap-2.5 px-2.5 py-2 -mx-2.5 rounded-xl hover:bg-sf-surface-variant/65 transition"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={`w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums ${getRankBadgeClass(
+                              u.rank
+                            )}`}
+                          >
+                            {u.rank}
+                          </span>
+                          <span className="text-[13px] font-bold text-sf-on-surface truncate">
+                            {u.userName}
+                          </span>
+                        </div>
+                        <span className="text-xs font-extrabold text-sf-primary shrink-0 tabular-nums">
+                          {Math.round(u.score)}đ
                         </span>
-                        <span className="text-xs font-bold text-sf-on-surface truncate">
-                          {u.userName}
-                        </span>
-                      </div>
-                      <span className="text-xs font-extrabold text-sf-primary shrink-0 tabular-nums">
-                        {Math.round(u.score)}đ
-                      </span>
-                    </Link>
-                  ))}
-                </AdminCard>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
 
-                <AdminCard className="hidden lg:block p-5 space-y-3">
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-sf-primary">
-                    Top Trường Đại Học
-                  </p>
-                  {(leaderboard.universities || []).slice(0, 3).map((s) => (
-                    <Link
-                      key={s.universityId}
-                      to="/student/leaderboard"
-                      className="flex items-center justify-between gap-2.5 py-1 hover:opacity-85"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-6 h-6 rounded-full bg-sf-soft text-sf-primary text-[11px] font-extrabold flex items-center justify-center shrink-0 tabular-nums">
-                          {s.rank}
-                        </span>
-                        <span className="text-xs font-bold text-sf-on-surface truncate">
-                          {s.shortName || s.name}
-                        </span>
-                      </div>
-                      <span className="text-xs font-extrabold text-sf-primary shrink-0 tabular-nums">
-                        {Math.round(s.weeklyScore ?? s.score)}đ
-                      </span>
-                    </Link>
-                  ))}
-                </AdminCard>
+                {/* Top Universities */}
+                <div className="hidden lg:block rounded-[22px] bg-sf-surface border border-sf-outline-variant/75 p-5 space-y-3.5 shadow-sm">
+                  <div className="flex items-center gap-2.5 pb-2.5 border-b border-sf-outline-variant/55">
+                    <span className="w-8 h-8 rounded-xl bg-sky-500/12 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+                      <GraduationCap aria-hidden="true" className="w-4 h-4" />
+                    </span>
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-sf-on-surface">
+                      Top Trường Đại Học
+                    </h3>
+                  </div>
+                  {(leaderboard.universities || []).length === 0 ? (
+                    <p className="text-xs text-sf-on-surface-variant py-4 text-center">
+                      Đang tổng hợp điểm thi đua tuần này.
+                    </p>
+                  ) : (
+                    <div className="space-y-1">
+                      {(leaderboard.universities || []).slice(0, 3).map((s) => (
+                        <Link
+                          key={s.universityId}
+                          to="/student/leaderboard"
+                          className="flex items-center justify-between gap-2.5 px-2.5 py-2 -mx-2.5 rounded-xl hover:bg-sf-surface-variant/65 transition"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span
+                              className={`w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums ${getRankBadgeClass(
+                                s.rank
+                              )}`}
+                            >
+                              {s.rank}
+                            </span>
+                            <span className="text-[13px] font-bold text-sf-on-surface truncate">
+                              {s.shortName || s.name}
+                            </span>
+                          </div>
+                          <span className="text-xs font-extrabold text-sf-primary shrink-0 tabular-nums">
+                            {Math.round(s.weeklyScore ?? s.score)}đ
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </section>
           )}
 
-          {/* 9. Highlighted Places: Carousel on Mobile, 4-Column Editorial Grid on Desktop */}
+          {/* 9. Highlighted Places — Carousel on Mobile, 4-Column Editorial Grid on Desktop */}
           {trendingPlaces.length > 0 && (
-            <section className="space-y-3.5">
+            <section className="space-y-4">
               <AndroidSectionHeader
                 title="Quán ngon nổi bật gần bạn"
+                subtitle="Được chấm điểm cao và check-in thường xuyên bởi cộng đồng sinh viên"
                 actionLabel="Xem thêm"
                 actionTo="/student/explore?sortBy=popular"
               />
-              <div className="flex lg:grid lg:grid-cols-4 gap-3.5 lg:gap-5 overflow-x-auto lg:overflow-visible no-scrollbar pb-1">
+              <div className="flex lg:grid lg:grid-cols-4 gap-4 lg:gap-5 overflow-x-auto lg:overflow-visible no-scrollbar pb-1">
                 {trendingPlaces.slice(0, 8).map((p) => (
-                  <div key={p.placeId} className="shrink-0 w-60 lg:w-auto">
+                  <div key={p.placeId} className="shrink-0 w-64 lg:w-auto">
                     <StudentPlaceCard
                       place={p}
                       compact
@@ -945,26 +1558,28 @@ export const StudentHomePage: React.FC = () => {
             </section>
           )}
 
-          {/* 10. Main Feed: Horizontal Cards on Mobile, 3-4 Col Rich Cards on Desktop */}
+          {/* 10. Main Feed — Horizontal Cards on Mobile, 3-4 Col Rich Cards on Desktop */}
           <section className="space-y-4">
             <AndroidSectionHeader
               title="Khám phá xung quanh"
+              subtitle="Lọc nhanh theo loại món ăn hoặc đóng góp quán tủ mới của bạn"
               actionLabel="Đề xuất quán"
               actionTo="/student/suggest-place"
             />
 
             {categories.length > 0 && (
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
                 <button
                   type="button"
+                  aria-pressed={selectedCategory === ''}
                   onClick={() => {
                     setSelectedCategory('');
                     loadHome();
                   }}
-                  className={`shrink-0 px-4 py-1.5 rounded-full text-xs font-bold transition ${
+                  className={`shrink-0 h-9 px-4 rounded-full text-xs font-bold transition whitespace-nowrap ${
                     selectedCategory === ''
-                      ? 'bg-sf-primary text-white'
-                      : 'bg-sf-surface border border-sf-outline-variant/85 text-sf-on-surface hover:border-sf-primary/40'
+                      ? 'sf-gradient-btn text-white'
+                      : 'bg-sf-surface border border-sf-outline-variant/85 text-sf-on-surface hover:border-sf-primary/45 hover:bg-sf-soft/45'
                   }`}
                 >
                   Tất cả
@@ -973,11 +1588,12 @@ export const StudentHomePage: React.FC = () => {
                   <button
                     key={c.categoryId}
                     type="button"
+                    aria-pressed={selectedCategory === c.name}
                     onClick={() => setSelectedCategory(c.name)}
-                    className={`shrink-0 px-4 py-1.5 rounded-full text-xs font-bold transition ${
+                    className={`shrink-0 h-9 px-4 rounded-full text-xs font-bold transition whitespace-nowrap ${
                       selectedCategory === c.name
-                        ? 'bg-sf-primary text-white'
-                        : 'bg-sf-surface border border-sf-outline-variant/85 text-sf-on-surface hover:border-sf-primary/40'
+                        ? 'sf-gradient-btn text-white'
+                        : 'bg-sf-surface border border-sf-outline-variant/85 text-sf-on-surface hover:border-sf-primary/45 hover:bg-sf-soft/45'
                     }`}
                   >
                     {c.name}
@@ -987,14 +1603,14 @@ export const StudentHomePage: React.FC = () => {
             )}
 
             {feedLoading ? (
-              <LoadingSpinner label="Đang tải danh sách quán..." />
+              <PlaceGridSkeleton count={8} />
             ) : feedPlaces.length === 0 ? (
               <EmptyState
                 title="Chưa có quán ăn nào ở danh mục này"
                 action={
                   <Link
                     to="/student/suggest-place"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sf-primary text-white text-xs font-bold"
+                    className="inline-flex items-center gap-1.5 h-10 px-5 rounded-full sf-gradient-btn text-white text-xs font-bold"
                   >
                     <PlusCircle aria-hidden="true" className="w-4 h-4" /> Đề xuất quán mới
                   </Link>
@@ -1023,6 +1639,18 @@ export const StudentHomePage: React.FC = () => {
         </>
       )}
 
+      {/* In-Place 6-Dimension Student Filter Modal */}
+      <HomeFilterModal
+        open={filterModalOpen}
+        onClose={() => setFilterModalOpen(false)}
+        value={homeFilters}
+        areaLabel={heroAreaLabel}
+        onApply={(next) => setHomeFilters(next)}
+        onOpenExplore={(next) =>
+          navigate(buildExploreUrlFromHomeFilters(next, { q: quickQuery, universityId: uniId }))
+        }
+      />
+
       {/* Random Place Picker Modal */}
       <AccessibleModal
         open={Boolean(randomPlace)}
@@ -1032,38 +1660,30 @@ export const StudentHomePage: React.FC = () => {
       >
         {randomPlace && (
           <div className="space-y-4">
-            <div className="rounded-2xl overflow-hidden border border-sf-card-border">
-              <div className="h-44 w-full">
-                {getPlaceImage(randomPlace) ? (
-                  <img
-                    src={getPlaceImage(randomPlace)}
-                    alt={randomPlace.name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <PlaceNoPhotoArtwork />
-                )}
+            <div className="rounded-2xl overflow-hidden border border-sf-outline-variant/75 bg-sf-surface">
+              <div className="aspect-[16/10] w-full bg-sf-surface-variant">
+                <ModalPlaceCover place={randomPlace} />
               </div>
-              <div className="p-4 space-y-1">
+              <div className="p-4 space-y-1.5">
                 <h3 className="text-base font-extrabold text-sf-on-surface">{randomPlace.name}</h3>
-                <p className="text-xs text-sf-on-surface-variant">
+                <p className="text-xs text-sf-on-surface-variant leading-relaxed">
                   {randomPlace.address || 'Đang cập nhật địa chỉ'}
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 disabled={randomLoading}
                 onClick={handlePickRandom}
-                className="flex-1 py-2.5 rounded-full border border-sf-primary text-sf-primary text-xs font-bold"
+                className="flex-1 h-10 rounded-full border border-sf-primary/60 text-sf-primary hover:bg-sf-soft text-xs font-bold transition"
               >
                 Quay quán khác
               </button>
               <Link
                 to={`/student/place/${randomPlace.placeId}`}
                 onClick={() => setRandomPlace(null)}
-                className="flex-1 py-2.5 rounded-full bg-sf-primary text-white text-xs font-bold text-center"
+                className="flex-1 h-10 rounded-full sf-gradient-btn text-white text-xs font-bold inline-flex items-center justify-center"
               >
                 Xem chi tiết quán
               </Link>

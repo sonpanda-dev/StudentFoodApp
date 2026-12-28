@@ -16,11 +16,16 @@ public class ReviewCreateResponse {
     private String placeId;
     private BigDecimal rating;
     private BigDecimal tasteRating;
+    private BigDecimal portionRating;
+    private BigDecimal hygieneRating;
     private BigDecimal priceRating;
     private BigDecimal spaceRating;
     private BigDecimal serviceRating;
     private BigDecimal spentAmount;
     private List<String> orderedItems;
+    private String diningMode;
+    private String visitTimeSlot;
+    private String visitedAt;
     private String title;
     private String content;
     private String tags;
@@ -29,6 +34,9 @@ public class ReviewCreateResponse {
     private Integer commentCount;
     private Integer helpfulCount;
     private Boolean isVerifiedCheckin;
+    private Integer trustScore;
+    private String trustLevel;
+    private List<String> trustBadges;
     private Integer rewardPointsAdded;
     private BigDecimal newPlaceRating;
     private Integer newTotalReviews;

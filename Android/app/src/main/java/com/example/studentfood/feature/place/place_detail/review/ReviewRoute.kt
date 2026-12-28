@@ -42,14 +42,13 @@ data class ReviewCommentEvent(
 
 private val DEFAULT_REVIEW_TAGS = listOf(
     Tag("Ngon", "FOOD"),
-    Tag("Tệ", "FOOD"),
-    Tag("Rẻ", "PRICE"),
-    Tag("Đắt", "PRICE"),
+    Tag("Giá sinh viên", "PRICE"),
+    Tag("Khẩu phần đầy", "FOOD"),
     Tag("Sạch sẽ", "SPACE"),
-    Tag("Đông khách", "SPACE"),
     Tag("Phục vụ nhanh", "SERVICE"),
-    Tag("Phục vụ chậm", "SERVICE"),
-    Tag("Gần", "LOCATION")
+    Tag("Chỗ ngồi thoải mái", "SPACE"),
+    Tag("Phù hợp ăn trưa", "GENERAL"),
+    Tag("Đáng quay lại", "GENERAL")
 )
 
 @Composable
@@ -130,14 +129,22 @@ fun ReviewRoute(
         .collectAsState(initial = viewModel.getStarCounts().value)
     val ratingStatsRaw by remember(viewModel) { viewModel.getRatingStats().asFlow() }
         .collectAsState(initial = viewModel.getRatingStats().value)
+    val structuredSummary by remember(viewModel) { viewModel.getStructuredSummary().asFlow() }
+        .collectAsState(initial = viewModel.getStructuredSummary().value ?: StructuredReviewSummaryUi())
     val isLoading by remember(viewModel) { viewModel.getIsLoading().asFlow() }
         .collectAsState(initial = viewModel.getIsLoading().value)
     val isSubmitting by remember(viewModel) { viewModel.getIsSubmitting().asFlow() }
+        .collectAsState(initial = false)
+    val isReporting by remember(viewModel) { viewModel.getIsReporting().asFlow() }
         .collectAsState(initial = false)
     val reviewSubmitted by remember(viewModel) { viewModel.getReviewSubmitted().asFlow() }
         .collectAsState(initial = false)
     val errorMsg by remember(viewModel) { viewModel.getErrorMessage().asFlow() }
         .collectAsState(initial = null)
+    val reportSuccessMsg by remember(viewModel) { viewModel.getReportSuccessMessage().asFlow() }
+        .collectAsState(initial = null)
+    val reportedReviewIds by remember(viewModel) { viewModel.getReportedReviewIds().asFlow() }
+        .collectAsState(initial = viewModel.getReportedReviewIds().value.orEmpty())
     val existingUserReview by remember(viewModel) { viewModel.getUserExistingReview().asFlow() }
         .collectAsState(initial = viewModel.getUserExistingReview().value)
 
@@ -151,6 +158,7 @@ fun ReviewRoute(
     var showWriteSheet by remember { mutableStateOf(false) }
     var editingReview by remember { mutableStateOf<Review?>(null) }
     var reviewToDelete by remember { mutableStateOf<Review?>(null) }
+    var reportingCard by remember { mutableStateOf<ReviewCardUi?>(null) }
     var showLoginDialog by remember { mutableStateOf(false) }
 
     // Observe InteractionSyncManager events
@@ -211,13 +219,13 @@ fun ReviewRoute(
         onCommentEventConsumed()
     }
 
-    // Handle reviewSubmitted & errorMessage events
+    // Handle reviewSubmitted, reportSuccess & errorMessage events
     LaunchedEffect(reviewSubmitted) {
         if (reviewSubmitted == true) {
             val isUpdate = existingUserReview != null
             Toast.makeText(
                 context,
-                if (isUpdate) "Cập nhật đánh giá thành công!" else "Gửi đánh giá thành công!",
+                if (isUpdate) "Cập nhật đánh giá thực tế thành công!" else "Đăng đánh giá thực tế thành công!",
                 Toast.LENGTH_SHORT
             ).show()
             showWriteSheet = false
@@ -228,9 +236,17 @@ fun ReviewRoute(
         }
     }
 
+    LaunchedEffect(reportSuccessMsg) {
+        if (!reportSuccessMsg.isNullOrBlank()) {
+            Toast.makeText(context, reportSuccessMsg, Toast.LENGTH_LONG).show()
+            reportingCard = null
+            viewModel.consumeReportSuccessMessage()
+        }
+    }
+
     LaunchedEffect(errorMsg) {
         if (!errorMsg.isNullOrBlank()) {
-            Toast.makeText(context, errorMsg, Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, errorMsg, Toast.LENGTH_LONG).show()
             viewModel.clearErrorMessage()
         }
     }
@@ -239,7 +255,7 @@ fun ReviewRoute(
         userRepository.getCurrentUser()
     }
 
-    val cardModels = remember(reviewsRaw, currentUser, mutationTick) {
+    val cardModels = remember(reviewsRaw, currentUser, reportedReviewIds, mutationTick) {
         reviewsRaw?.filterNotNull()?.mapIndexed { idx, r ->
             val revId = r.getReviewId() ?: "review_$idx"
             val isOwnerOfReview = currentUser?.userId != null && currentUser.userId == r.userId
@@ -252,9 +268,9 @@ fun ReviewRoute(
             if (name == null) {
                 val uid = r.userId
                 name = if (uid != null && uid.length >= 4) {
-                    "Người dùng #${uid.substring(0, 4)}"
+                    "Sinh viên #${uid.substring(0, 4)}"
                 } else {
-                    "Người dùng Student"
+                    "Sinh viên SFood"
                 }
             }
             ReviewCardUi(
@@ -265,11 +281,14 @@ fun ReviewRoute(
                 isOwnedByCurrentUser = isOwnerOfReview,
                 isLiked = r.isLiked,
                 likeCount = r.likeCount,
+                isHelpful = r.isHelpful,
+                helpfulCount = r.helpfulCount,
                 commentCount = r.commentCount,
                 isShared = r.isShared,
                 shareCount = r.shareCount,
                 isSaved = r.isSaved,
                 saveCount = r.saveCount,
+                isReported = r.isReportedByMe || reportedReviewIds.contains(revId),
                 ownerReply = r.ownerReply,
                 ownerReplyTime = r.ownerReplyTime
             )
@@ -295,12 +314,13 @@ fun ReviewRoute(
     val countsList = (starCountsRaw ?: IntArray(6)).toList()
 
     val uiState = ReviewScreenUiState(
-        title = if (showingMyReviews) "Đánh giá của tôi" else "Đánh giá",
+        title = if (showingMyReviews) "Đánh giá của tôi" else "Đánh giá thực tế",
         showingMyReviews = showingMyReviews,
         isLoading = isLoading == true,
         averageRating = avgRating,
         totalReviews = totalCount,
         starCounts = countsList,
+        structuredSummary = structuredSummary,
         selectedTab = selectedTab,
         selectedStar = selectedStar,
         reviews = cardModels,
@@ -326,7 +346,7 @@ fun ReviewRoute(
             if (!userRepository.isLoggedIn()) {
                 showLoginDialog = true
             } else if (effectiveTargetId.isNullOrBlank()) {
-                Toast.makeText(context, "Không xác định được nhà hàng cần đánh giá", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Không xác định được quán ăn cần đánh giá", Toast.LENGTH_SHORT).show()
             } else {
                 editingReview = existingUserReview
                 showWriteSheet = true
@@ -343,6 +363,17 @@ fun ReviewRoute(
                     .subscribe({}, {})
             )
             interactionSyncManager.emitReviewLike(revId, r.isLiked, r.likeCount)
+        },
+        onHelpfulClick = { card ->
+            if (!userRepository.isLoggedIn()) {
+                showLoginDialog = true
+                return@ReviewScreen
+            }
+            val r = card.review
+            val revId = r.getReviewId() ?: return@ReviewScreen
+            r.toggleHelpful()
+            mutationTick++
+            viewModel.toggleHelpful(revId)
         },
         onCommentClick = { card ->
             if (!userRepository.isLoggedIn()) {
@@ -366,7 +397,11 @@ fun ReviewRoute(
             val shareText = buildString {
                 append(card.authorName)
                 append(" đánh giá ")
-                append(String.format(Locale.getDefault(), "%.1f★", r.rating))
+                append(ReviewStructuredMeta.formatScore(r.rating))
+                append("/5")
+                if (r.spentAmount != null && r.spentAmount!! > 0L) {
+                    append(" · Chi ").append(ReviewStructuredMeta.formatVnd(r.spentAmount))
+                }
                 if (r.displayTitle.isNotEmpty()) {
                     append("\n").append(r.displayTitle)
                 }
@@ -412,8 +447,12 @@ fun ReviewRoute(
         onDeleteClick = { card ->
             reviewToDelete = card.review
         },
-        onReportClick = {
-            Toast.makeText(context, "Đã gửi báo cáo đánh giá tới quản trị viên", Toast.LENGTH_SHORT).show()
+        onReportClick = { card ->
+            if (!userRepository.isLoggedIn()) {
+                showLoginDialog = true
+            } else if (!card.isReported) {
+                reportingCard = card
+            }
         },
         onImageClick = onOpenImageFull,
         onVideoClick = onOpenVideoPlayer
@@ -433,7 +472,7 @@ fun ReviewRoute(
                     editingReview = null
                 }
             },
-            onSubmit = { rating, title, content, tagString, mediaPaths ->
+            onSubmit = { submission ->
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastSubmitClickTime < 1500L) return@WriteReviewSheet
                 lastSubmitClickTime = now
@@ -444,32 +483,35 @@ fun ReviewRoute(
                     return@WriteReviewSheet
                 }
 
-                val reviewToSave = if (targetExisting != null) {
-                    targetExisting.apply {
-                        this.rating = rating
-                        this.title = title
-                        setReviewText(content)
-                        authorName = user.fullName
-                        authorAvatar = user.avatarUrl
-                        tag = tagString
+                val reviewToSave = (targetExisting ?: Review().apply {
+                    userId = user.userId
+                    targetId = effectiveTargetId
+                    targetType = Review.TargetType.PLACE
+                }).apply {
+                    rating = submission.rating
+                    tasteRating = submission.tasteRating
+                    portionRating = submission.portionRating
+                    hygieneRating = submission.hygieneRating
+                    priceRating = submission.priceRating
+                    spaceRating = submission.spaceRating
+                    serviceRating = submission.serviceRating
+                    spentAmount = submission.spentAmount
+                    orderedItems = submission.orderedItems.toMutableList()
+                    diningMode = submission.diningMode
+                    visitTimeSlot = submission.visitTimeSlot
+                    visitedAt = submission.visitedAt
+                    title = submission.title
+                    setReviewText(submission.content)
+                    authorName = user.fullName
+                    authorAvatar = user.avatarUrl
+                    tag = submission.tagString
+                    if (targetExisting != null) {
                         isEdited = true
                         updatedAt = System.currentTimeMillis()
                     }
-                } else {
-                    Review().apply {
-                        userId = user.userId
-                        targetId = effectiveTargetId
-                        targetType = Review.TargetType.PLACE
-                        this.rating = rating
-                        this.title = title
-                        setReviewText(content)
-                        authorName = user.fullName
-                        authorAvatar = user.avatarUrl
-                        tag = tagString
-                    }
                 }
 
-                val images = mediaPaths.mapIndexed { idx, path ->
+                val images = submission.mediaPaths.mapIndexed { idx, path ->
                     val isVideo = isVideoPath(context, path)
                     Image().apply {
                         imageId = "${reviewToSave.getReviewId() ?: "new"}_img_$idx"
@@ -491,6 +533,25 @@ fun ReviewRoute(
                 } else {
                     viewModel.addNewReview(reviewToSave)
                 }
+            }
+        )
+    }
+
+    reportingCard?.let { card ->
+        ReportReviewSheet(
+            authorName = card.authorName,
+            reviewSnippet = card.review.getReviewText().orEmpty(),
+            isSubmitting = isReporting,
+            onSubmit = { reportType, reportTypeCustom, description ->
+                viewModel.reportReview(
+                    reviewId = card.reviewId,
+                    reportType = reportType,
+                    reportTypeCustom = reportTypeCustom,
+                    description = description
+                )
+            },
+            onDismiss = {
+                if (!isReporting) reportingCard = null
             }
         )
     }
@@ -525,8 +586,8 @@ fun ReviewRoute(
     if (showLoginDialog) {
         AlertDialog(
             onDismissRequest = { showLoginDialog = false },
-            title = { Text("Student Thông Báo") },
-            text = { Text("Bạn cần đăng nhập để đánh giá quán ăn nhé!") },
+            title = { Text("Yêu cầu đăng nhập") },
+            text = { Text("Bạn cần đăng nhập tài khoản sinh viên để thực hiện thao tác này.") },
             confirmButton = {
                 TextButton(
                     onClick = {

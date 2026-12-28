@@ -1,177 +1,248 @@
 package com.example.studentfood.feature.student.nearby.map
 
 import android.content.Context
+import android.graphics.Color
 import com.example.studentfood.domain.model.place.Place
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.GoogleMap
-import com.google.android.gms.maps.model.LatLng
-import com.google.maps.android.clustering.ClusterManager
-import com.google.maps.android.clustering.ClusterManager.OnClusterItemClickListener
-import java.lang.Double
-import kotlin.Boolean
-import kotlin.String
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonOptions
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Point
 
 /**
- * Quản lý gom nhóm marker (clustering) và các tương tác liên quan trên bản đồ.
+ * Quản lý hiển thị & gom cụm (clustering) Price-Pill Marker trên MapLibre GL Android
+ * thông qua GPU GeoJsonSource + SymbolLayer + CircleLayer (đồng bộ 1:1 với Web MapLibre GL).
  */
-class NearbyClusterManager(context: Context, googleMap: GoogleMap?) {
-    private val clusterManager: ClusterManager<NearbyClusterItem?>
-    private val googleMap: GoogleMap?
-    private val context: Context
-    private val itemsByPlaceId: MutableMap<String?, NearbyClusterItem?> =
-        HashMap<String?, NearbyClusterItem?>()
-    private val itemsWithoutId: MutableList<NearbyClusterItem?> = ArrayList<NearbyClusterItem?>()
-
-    private var renderer: NearbyClusterRenderer? = null
+class NearbyClusterManager(
+    private val context: Context,
+    private val mapLibreMap: MapLibreMap?
+) {
+    private val itemsByKey = LinkedHashMap<String, NearbyClusterItem>()
+    private val registeredIcons = HashSet<String>()
+    private var selectedKey: String? = null
+    private var onItemClickListener: ((NearbyClusterItem) -> Boolean)? = null
+    private var onEmptyMapClickListener: (() -> Unit)? = null
+    private var mapClickListener: MapLibreMap.OnMapClickListener? = null
 
     init {
-        this.context = context
-        this.googleMap = googleMap
-        this.clusterManager = ClusterManager<NearbyClusterItem?>(context, googleMap)
-        setupClusterManager()
+        setupMapClickListener()
     }
 
-    private fun setupClusterManager() {
-        renderer = NearbyClusterRenderer(context, googleMap, clusterManager)
-        clusterManager.setRenderer(renderer)
+    private fun setupMapClickListener() {
+        val map = mapLibreMap ?: return
+        val listener = MapLibreMap.OnMapClickListener { latLng ->
+            val screenPoint = map.projection.toScreenLocation(latLng)
 
-        googleMap!!.setOnCameraIdleListener(clusterManager)
-        googleMap.setOnMarkerClickListener(clusterManager)
+            // 1) Kiểm tra chạm vào ghim Price-Pill của quán
+            val placeFeatures = map.queryRenderedFeatures(screenPoint, PLACES_LAYER_ID)
+            val tappedPlaceFeature = placeFeatures.firstOrNull()
+            if (tappedPlaceFeature != null && tappedPlaceFeature.hasProperty(PROP_KEY)) {
+                val key = tappedPlaceFeature.getStringProperty(PROP_KEY)
+                val item = itemsByKey[key]
+                if (item != null) {
+                    val consumed = onItemClickListener?.invoke(item) ?: false
+                    if (consumed) return@OnMapClickListener true
+                }
+            }
+
+            // 2) Kiểm tra chạm vào vòng cụm (cluster) -> phóng to mượt
+            val clusterFeatures = map.queryRenderedFeatures(screenPoint, CLUSTER_CIRCLE_LAYER_ID)
+            val tappedCluster = clusterFeatures.firstOrNull()
+            if (tappedCluster != null) {
+                val geom = tappedCluster.geometry() as? Point
+                if (geom != null) {
+                    val nextZoom = (map.cameraPosition.zoom + 2.0).coerceAtMost(18.0)
+                    map.animateCamera(
+                        CameraUpdateFactory.newLatLngZoom(
+                            LatLng(geom.latitude(), geom.longitude()),
+                            nextZoom
+                        )
+                    )
+                    return@OnMapClickListener true
+                }
+            }
+
+            // 3) Chạm vào vùng trống bản đồ
+            onEmptyMapClickListener?.invoke()
+            false
+        }
+        mapClickListener = listener
+        map.addOnMapClickListener(listener)
     }
 
-    /**
-     * Highlight một item và di chuyển camera tới vị trí đó.
-     */
+    fun setOnClusterItemClickListener(listener: ((NearbyClusterItem?) -> Boolean)?) {
+        this.onItemClickListener = if (listener == null) null else { item -> listener(item) }
+    }
+
+    fun setOnEmptyMapClickListener(listener: (() -> Unit)?) {
+        this.onEmptyMapClickListener = listener
+    }
+
+    fun onStyleLoaded(style: Style) {
+        registeredIcons.clear()
+        ensureLayers(style)
+        pushFeaturesToStyle(style)
+    }
+
     fun highlightItem(item: NearbyClusterItem?) {
         if (item == null) return
-        if (renderer != null) {
-            renderer!!.setSelectedItem(item)
-        }
-        if (googleMap != null) {
-            googleMap.animateCamera(CameraUpdateFactory.newLatLngZoom(item.getPosition(), 17f))
-        }
+        selectedKey = resolveItemKey(item.place)
+        renderOnCurrentStyle()
+        mapLibreMap?.animateCamera(
+            CameraUpdateFactory.newLatLngZoom(item.getPosition(), 16.5)
+        )
     }
 
-    /** Focus bản đồ và marker vào địa điểm được chọn từ danh sách.  */
     fun focusPlace(place: Place?) {
-        if (place == null || googleMap == null) return
+        if (place == null || mapLibreMap == null) return
+        val key = resolveItemKey(place)
+        selectedKey = key
+        renderOnCurrentStyle()
 
-        val placeId = place.placeId
-        val item = if (placeId != null) itemsByPlaceId.get(placeId) else null
-        if (renderer != null) {
-            renderer!!.setSelectedItem(item)
-        }
-
-        val latitude = place.lat
-        val longitude = place.lon
-        if (latitude == null || longitude == null || !Double.isFinite(latitude) || !Double.isFinite(
-                longitude
-            ) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180 || (latitude == 0.0 && longitude == 0.0)
+        val lat = place.lat
+        val lon = place.lon
+        if (lat == null || lon == null || !lat.isFinite() || !lon.isFinite() ||
+            lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0 || (lat == 0.0 && lon == 0.0)
         ) {
             return
         }
-
-        val position = if (item != null)
-            item.getPosition()
-        else
-            LatLng(latitude, longitude)
-        googleMap.animateCamera(CameraUpdateFactory.newLatLngZoom(position, 17f))
+        mapLibreMap.animateCamera(
+            CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), 16.5)
+        )
     }
 
     fun clearHighlight() {
-        if (renderer != null) {
-            renderer!!.setSelectedItem(null)
-        }
-    }
-
-    fun setOnClusterItemClickListener(listener: OnClusterItemClickListener<NearbyClusterItem?>?) {
-        clusterManager.setOnClusterItemClickListener(listener)
-    }
-
-    fun onCameraIdle() {
-        clusterManager.onCameraIdle()
+        if (selectedKey == null) return
+        selectedKey = null
+        renderOnCurrentStyle()
     }
 
     fun updateItems(places: MutableList<Place?>?) {
-        val newPlacesById: MutableMap<String?, Place?> = LinkedHashMap<String?, Place?>()
-        val newItemsWithoutId: MutableList<NearbyClusterItem?> = ArrayList<NearbyClusterItem?>()
-
+        itemsByKey.clear()
         if (places != null) {
             for (place in places) {
                 if (place == null) continue
-                val placeId = place.placeId
-                if (placeId != null) {
-                    newPlacesById.putIfAbsent(placeId, place)
-                } else {
-                    newItemsWithoutId.add(NearbyClusterItem(place))
-                }
+                val lat = place.lat ?: continue
+                val lon = place.lon ?: continue
+                if (!lat.isFinite() || !lon.isFinite() || (lat == 0.0 && lon == 0.0)) continue
+                val key = resolveItemKey(place)
+                itemsByKey[key] = NearbyClusterItem(place)
             }
         }
-
-        var changed = false
-
-        // Xóa các item không còn trong danh sách mới hoặc đã thay đổi tọa độ
-        val iterator = itemsByPlaceId.entries.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next()
-            val placeId = entry.key
-            val oldItem = entry.value
-            val newPlace = newPlacesById.get(placeId)
-
-            if (newPlace == null || oldItem == null || !hasSameVisualState(oldItem, newPlace)) {
-                clusterManager.removeItem(oldItem)
-                iterator.remove()
-                changed = true
-            }
-        }
-
-        // Thêm các item mới chưa có trên bản đồ
-        for (entry in newPlacesById.entries) {
-            val placeId = entry.key
-            if (!itemsByPlaceId.containsKey(placeId)) {
-                val newItem = NearbyClusterItem(entry.value!!)
-                clusterManager.addItem(newItem)
-                itemsByPlaceId.put(placeId, newItem)
-                changed = true
-            }
-        }
-
-        // Diff các item không có placeId (nếu có)
-        if (itemsWithoutId != newItemsWithoutId) {
-            for (oldItem in itemsWithoutId) {
-                clusterManager.removeItem(oldItem)
-            }
-            itemsWithoutId.clear()
-            for (newItem in newItemsWithoutId) {
-                clusterManager.addItem(newItem)
-                itemsWithoutId.add(newItem)
-            }
-            changed = true
-        }
-
-        if (changed) {
-            clusterManager.cluster()
-        }
-    }
-
-    private fun hasSameVisualState(oldItem: NearbyClusterItem, newPlace: Place): Boolean {
-        val newLat: kotlin.Double = (if (newPlace.lat != null) newPlace.lat else 0.0)!!
-        val newLon: kotlin.Double = (if (newPlace.lon != null) newPlace.lon else 0.0)!!
-        val oldPos = oldItem.getPosition()
-        if (Double.compare(oldPos.latitude, newLat) != 0 || Double.compare(oldPos.longitude, newLon) != 0) {
-            return false
-        }
-        val oldPlace = oldItem.place
-        val oldAvatar = com.example.studentfood.feature.place.PlaceUiMapper.getAvatarUrl(oldPlace)
-        val newAvatar = com.example.studentfood.feature.place.PlaceUiMapper.getAvatarUrl(newPlace)
-        return oldPlace?.type == newPlace.type && oldAvatar == newAvatar
+        renderOnCurrentStyle()
     }
 
     fun clear() {
-        if (itemsByPlaceId.isEmpty() && itemsWithoutId.isEmpty()) return
-        clusterManager.clearItems()
-        itemsByPlaceId.clear()
-        itemsWithoutId.clear()
-        clusterManager.cluster()
+        itemsByKey.clear()
+        selectedKey = null
+        renderOnCurrentStyle()
+        val map = mapLibreMap
+        val listener = mapClickListener
+        if (map != null && listener != null) {
+            map.removeOnMapClickListener(listener)
+        }
+    }
+
+    private fun resolveItemKey(place: Place?): String {
+        val id = place?.placeId?.takeIf { it.isNotBlank() }
+        return id ?: "tmp_${System.identityHashCode(place)}"
+    }
+
+    private fun renderOnCurrentStyle() {
+        val style = mapLibreMap?.style ?: return
+        if (!style.isFullyLoaded) return
+        ensureLayers(style)
+        pushFeaturesToStyle(style)
+    }
+
+    private fun ensureLayers(style: Style) {
+        if (style.getSource(SOURCE_ID) == null) {
+            val options = GeoJsonOptions()
+                .withCluster(true)
+                .withClusterRadius(42)
+                .withClusterMaxZoom(13)
+            style.addSource(GeoJsonSource(SOURCE_ID, FeatureCollection.fromFeatures(emptyArray()), options))
+        }
+
+        if (style.getLayer(CLUSTER_CIRCLE_LAYER_ID) == null) {
+            style.addLayer(
+                CircleLayer(CLUSTER_CIRCLE_LAYER_ID, SOURCE_ID)
+                    .withProperties(
+                        PropertyFactory.circleColor(Color.parseColor("#DC2626")),
+                        PropertyFactory.circleRadius(18f),
+                        PropertyFactory.circleStrokeColor(Color.WHITE),
+                        PropertyFactory.circleStrokeWidth(2.5f)
+                    )
+                    .withFilter(Expression.has("point_count"))
+            )
+        }
+
+        if (style.getLayer(CLUSTER_COUNT_LAYER_ID) == null) {
+            style.addLayer(
+                SymbolLayer(CLUSTER_COUNT_LAYER_ID, SOURCE_ID)
+                    .withProperties(
+                        PropertyFactory.textField(Expression.toString(Expression.get("point_count"))),
+                        PropertyFactory.textSize(12f),
+                        PropertyFactory.textColor(Color.WHITE),
+                        PropertyFactory.textAllowOverlap(true),
+                        PropertyFactory.textIgnorePlacement(true)
+                    )
+                    .withFilter(Expression.has("point_count"))
+            )
+        }
+
+        if (style.getLayer(PLACES_LAYER_ID) == null) {
+            style.addLayer(
+                SymbolLayer(PLACES_LAYER_ID, SOURCE_ID)
+                    .withProperties(
+                        PropertyFactory.iconImage(Expression.get(PROP_ICON_ID)),
+                        PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+                        PropertyFactory.iconAllowOverlap(true),
+                        PropertyFactory.iconIgnorePlacement(true),
+                        PropertyFactory.symbolSortKey(Expression.toNumber(Expression.get(PROP_Z_ORDER)))
+                    )
+                    .withFilter(Expression.not(Expression.has("point_count")))
+            )
+        }
+    }
+
+    private fun pushFeaturesToStyle(style: Style) {
+        val source = style.getSourceAs<GeoJsonSource>(SOURCE_ID) ?: return
+        val features = ArrayList<Feature>(itemsByKey.size)
+
+        for ((key, item) in itemsByKey) {
+            val pos = item.getPosition()
+            val isSelected = key == selectedKey
+            val spec = NearbyClusterRenderer.resolvePricePill(context, item.place, isSelected)
+            if (registeredIcons.add(spec.iconId) || style.getImage(spec.iconId) == null) {
+                style.addImage(spec.iconId, spec.bitmap)
+            }
+            val feature = Feature.fromGeometry(Point.fromLngLat(pos.longitude, pos.latitude))
+            feature.addStringProperty(PROP_KEY, key)
+            feature.addStringProperty(PROP_ICON_ID, spec.iconId)
+            feature.addNumberProperty(PROP_Z_ORDER, if (isSelected) 100 else 10)
+            features.add(feature)
+        }
+
+        source.setGeoJson(FeatureCollection.fromFeatures(features))
+    }
+
+    companion object {
+        private const val SOURCE_ID = "sfood-places-src"
+        private const val CLUSTER_CIRCLE_LAYER_ID = "sfood-places-cluster-circle"
+        private const val CLUSTER_COUNT_LAYER_ID = "sfood-places-cluster-count"
+        private const val PLACES_LAYER_ID = "sfood-places-symbol-layer"
+        private const val PROP_KEY = "placeKey"
+        private const val PROP_ICON_ID = "iconId"
+        private const val PROP_Z_ORDER = "zOrder"
     }
 }

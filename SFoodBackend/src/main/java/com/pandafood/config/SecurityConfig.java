@@ -85,6 +85,7 @@ public class SecurityConfig {
                                 "/api/v1/food-buddy/**",
                                 "/api/v1/promotions/**",
                                 "/api/v1/trending/**",
+                                "/api/v1/compare/**",
                                 "/api/v1/leaderboard/**",
                                 "/api/v1/locations/**",
                                 "/api/v1/students/**",

@@ -32,6 +32,8 @@ import com.example.studentfood.core.location.PlaceTransferHolder
 import com.example.studentfood.domain.model.common.Weather
 import com.example.studentfood.domain.model.place.Category
 import com.example.studentfood.domain.model.place.Place
+import com.example.studentfood.feature.home.budget.StudentNeedScenarioItem
+import com.example.studentfood.feature.home.budget.matchesBudgetOption
 import com.example.studentfood.feature.home.common.components.toHomePlaceCardModel
 import com.example.studentfood.feature.place.PlaceUiMapper
 import com.example.studentfood.feature.home.header.location.LocationViewModel
@@ -63,6 +65,8 @@ fun HomeRoute(
     onNavigateToPlaceDetail: (Place, Double, Double) -> Unit,
     onNavigateToPlaceDetailById: (String) -> Unit,
     onNavigateToBudgetFiltered: (Int) -> Unit = { onNavigateToFilterExplore() },
+    onNavigateToScenario: (StudentNeedScenarioItem) -> Unit = { onNavigateToFilterExplore() },
+    onNavigateToDishCompare: (String) -> Unit = {},
     onNavigateToCategoryById: (String) -> Unit = { onNavigateToAllCategories() }
 ) {
     val context = LocalContext.current
@@ -236,7 +240,7 @@ fun HomeRoute(
                 merged.putIfAbsent(key, p)
             }
             merged.values
-                .filter { PlaceUiMapper.matchesBudget(it, selectedBudget) }
+                .filter { matchesBudgetOption(it, selectedBudget) }
                 .sortedWith(
                     compareByDescending<Place> { it.rating }
                         .thenByDescending { it.totalReviews }
@@ -400,6 +404,8 @@ fun HomeRoute(
         onBudgetSelected = stableOnBudgetSelected,
         onPlaceClick = stableOnPlaceCardClick,
         onViewAllBudgetClick = onNavigateToBudgetFiltered,
+        onScenarioClick = onNavigateToScenario,
+        onDishCompareClick = onNavigateToDishCompare,
         onDealClick = { deal ->
             if (deal.placeId.isNotBlank()) {
                 stableOnPlaceCardClick(deal.placeId)

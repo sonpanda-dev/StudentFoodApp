@@ -105,6 +105,8 @@ fun NearbyScreen(
     onMyLocationClick: () -> Unit,
     onPinStreetFoodClick: () -> Unit = {},
     onCategorySelected: (String?) -> Unit,
+    onSelectRadius: (Double) -> Unit = {},
+    onSelectBudgetOption: (String) -> Unit = {},
     onSelectBudget: (Int?) -> Unit,
     onToggleDistanceUnder500m: () -> Unit,
     onToggleOpenNow: () -> Unit,
@@ -481,60 +483,59 @@ fun NearbyScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
-                    // Hàng Chip lọc nhanh dành cho sinh viên (ngân sách + tiện ích + sắp xếp)
+                    // Hàng 1: Bán kính quanh trường / vị trí hiện tại (500m, 1km, 2km, 3km, 5km)
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = dimens.spacingL),
                         horizontalArrangement = Arrangement.spacedBy(dimens.spacingS)
                     ) {
-                        item(key = "budget_20k") {
+                        items(
+                            items = NearbyMapHelpers.RADIUS_OPTIONS,
+                            key = { "radius_${it.km}" }
+                        ) { opt ->
+                            val selected = kotlin.math.abs(uiState.radiusKm - opt.km) < 0.05
                             NearbyBudgetChip(
-                                label = "Dưới 20K",
-                                selected = uiState.budgetMaxPrice == 20_000,
-                                onClick = {
-                                    onSelectBudget(if (uiState.budgetMaxPrice == 20_000) null else 20_000)
-                                }
-                            )
-                        }
-                        item(key = "budget_30k") {
-                            NearbyBudgetChip(
-                                label = "Dưới 30K",
-                                selected = uiState.budgetMaxPrice == 30_000,
-                                onClick = {
-                                    onSelectBudget(if (uiState.budgetMaxPrice == 30_000) null else 30_000)
-                                }
-                            )
-                        }
-                        item(key = "budget_50k") {
-                            NearbyBudgetChip(
-                                label = "Dưới 50K",
-                                selected = uiState.budgetMaxPrice == 50_000,
-                                onClick = {
-                                    onSelectBudget(if (uiState.budgetMaxPrice == 50_000) null else 50_000)
-                                }
-                            )
-                        }
-                        item(key = "distance_500m") {
-                            NearbyQuickFilterChip(
-                                label = if (uiState.isCampusMode) "Gần trường <500m" else "Gần <500m",
-                                selected = uiState.distanceUnder500m,
-                                onClick = onToggleDistanceUnder500m
+                                label = if (uiState.isCampusMode) "Quanh trường ${opt.label}" else opt.label,
+                                selected = selected,
+                                onClick = { onSelectRadius(opt.km) }
                             )
                         }
                         item(key = "open_now") {
                             NearbyQuickFilterChip(
-                                label = "Đang mở",
+                                label = "Đang mở (${uiState.verifiedOpenCountInRadius})",
                                 selected = uiState.openNow,
                                 onClick = onToggleOpenNow
                             )
                         }
-                        item(key = "open_after_22h") {
+                        item(key = "sort_mode") {
                             NearbyQuickFilterChip(
-                                label = "Mở sau 22h",
-                                selected = uiState.openAfter22h,
-                                onClick = onToggleOpenAfter22h
+                                label = when (uiState.sortMode) {
+                                    NearbySortMode.RATING -> "Đánh giá cao"
+                                    NearbySortMode.PRICE_ASC -> "Giá rẻ nhất"
+                                    NearbySortMode.DISTANCE -> "Gần nhất"
+                                },
+                                selected = uiState.sortMode != NearbySortMode.DISTANCE,
+                                onClick = onToggleSortMode
+                            )
+                        }
+                    }
+
+                    // Hàng 2: Ngân sách sinh viên (đồng bộ 1.1) + bộ lọc nhanh
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = dimens.spacingL),
+                        horizontalArrangement = Arrangement.spacedBy(dimens.spacingS)
+                    ) {
+                        items(
+                            items = NearbyMapHelpers.BUDGET_OPTIONS.filter { it.id != "ALL" },
+                            key = { "budget_${it.id}" }
+                        ) { opt ->
+                            NearbyBudgetChip(
+                                label = opt.label,
+                                selected = uiState.budgetOptionId == opt.id,
+                                onClick = { onSelectBudgetOption(opt.id) }
                             )
                         }
                         item(key = "high_rating") {
@@ -558,6 +559,13 @@ fun NearbyScreen(
                                 onClick = onToggleStudentDeal
                             )
                         }
+                        item(key = "open_after_22h") {
+                            NearbyQuickFilterChip(
+                                label = "Mở sau 22h",
+                                selected = uiState.openAfter22h,
+                                onClick = onToggleOpenAfter22h
+                            )
+                        }
                         item(key = "group_friendly") {
                             NearbyQuickFilterChip(
                                 label = "Đi nhóm",
@@ -572,17 +580,15 @@ fun NearbyScreen(
                                 onClick = onToggleStudyFriendly
                             )
                         }
-                        item(key = "sort_mode") {
-                            NearbyQuickFilterChip(
-                                label = if (uiState.sortMode == NearbySortMode.RATING) {
-                                    "Đánh giá cao"
-                                } else {
-                                    "Gần nhất"
-                                },
-                                selected = uiState.sortMode == NearbySortMode.RATING,
-                                onClick = onToggleSortMode
-                            )
-                        }
+                    }
+
+                    if (uiState.openNow) {
+                        Text(
+                            text = "Chỉ hiển thị quán có giờ mở cửa tin cậy hoặc đang bán trực tiếp.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = StudentTheme.colors.statusOpen,
+                            modifier = Modifier.padding(horizontal = dimens.spacingL, vertical = 2.dp)
+                        )
                     }
                 }
 

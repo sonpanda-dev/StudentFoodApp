@@ -199,7 +199,70 @@
   background: linear-gradient(110deg, var(--sf-btn-end) 0%, var(--sf-btn-start) 100%);
 }
 
-/* Android SFood rainbow-bordered pill search bar (home.png & search.png) */
+/* Flagship Student Home Editorial Hero — harmonized with active user theme preset (WCAG AA >= 7:1 white text) */
+.sf-home-hero {
+  background-color: var(--sf-btn-end);
+  background-image:
+    radial-gradient(
+      circle at 86% 18%,
+      color-mix(in srgb, var(--sf-btn-start) 72%, #ffffff 28%) 0%,
+      transparent 52%
+    ),
+    radial-gradient(
+      circle at 10% 95%,
+      color-mix(in srgb, #000000 38%, var(--sf-btn-end)) 0%,
+      transparent 58%
+    ),
+    linear-gradient(
+      128deg,
+      color-mix(in srgb, var(--sf-btn-end) 92%, #09090b 8%) 0%,
+      var(--sf-btn-start) 54%,
+      color-mix(in srgb, var(--sf-btn-end) 85%, #18181b 15%) 100%
+    );
+}
+
+.sf-home-hero-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Elevated production search bar (replaces neon rainbow border on Home Hero) */
+.sf-hero-search {
+  background-color: var(--sf-surface);
+  border: 1.5px solid color-mix(in srgb, var(--sf-outline-variant) 85%, transparent);
+  box-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.28);
+  transition: box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.sf-hero-search:focus-within {
+  border-color: var(--sf-primary);
+  box-shadow:
+    0 16px 36px -12px rgba(0, 0, 0, 0.3),
+    0 0 0 3px color-mix(in srgb, var(--sf-primary) 28%, transparent);
+}
+
+/* Subtle shimmer skeleton for progressive loading (respects prefers-reduced-motion) */
+@keyframes sf-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.sf-skeleton {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--sf-surface-variant) 92%, transparent) 25%,
+    color-mix(in srgb, var(--sf-outline-variant) 42%, var(--sf-surface-variant)) 50%,
+    color-mix(in srgb, var(--sf-surface-variant) 92%, transparent) 75%
+  );
+  background-size: 200% 100%;
+  animation: sf-shimmer 1.6s ease-in-out infinite;
+}
+
+/* Android SFood rainbow-bordered pill search bar (kept for Explore/Search parity) */
 .sf-rainbow-search {
   background:
     linear-gradient(var(--sf-surface), var(--sf-surface)) padding-box,
@@ -216,9 +279,9 @@
 .sf-section-bar {
   display: inline-block;
   width: 4px;
-  height: 18px;
+  height: 20px;
   border-radius: 9999px;
-  background-color: var(--sf-primary);
+  background: linear-gradient(180deg, var(--sf-btn-start) 0%, var(--sf-btn-end) 100%);
   flex-shrink: 0;
 }
 

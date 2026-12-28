@@ -4,20 +4,23 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.studentfood.core.location.LocationUtils
+import com.example.studentfood.data.remote.api.MenuApiService
 import com.example.studentfood.data.remote.datasource.RestaurantRemoteDataSource
 import com.example.studentfood.domain.model.place.Place
 import com.example.studentfood.domain.model.user.University
 import com.example.studentfood.domain.repository.common.CategoryRepository
 import com.example.studentfood.domain.repository.common.UniversityRepository
+import com.example.studentfood.domain.repository.review.ReviewRepository
 import com.example.studentfood.domain.usecase.place.PlaceUseCases
 import com.example.studentfood.feature.place.PlaceUiMapper
 import com.example.studentfood.feature.place.PlaceUiState
-import com.example.studentfood.feature.place.place_detail.PlaceOpenStatus
-import com.google.android.gms.maps.model.LatLng
+import org.maplibre.android.geometry.LatLng
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +31,8 @@ import kotlinx.coroutines.rx3.asFlow
 import kotlinx.coroutines.rx3.await
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * ViewModel quản lý trạng thái bản đồ, bộ lọc và danh sách địa điểm của màn hình Lân cận.
@@ -37,10 +42,14 @@ class NearbyViewModel @Inject constructor(
     private val placeUseCases: PlaceUseCases?,
     private val categoryRepository: CategoryRepository?,
     private val universityRepository: UniversityRepository?,
-    private val restaurantRemoteDataSource: RestaurantRemoteDataSource?
+    private val restaurantRemoteDataSource: RestaurantRemoteDataSource?,
+    private val menuApiService: MenuApiService?,
+    private val reviewRepository: ReviewRepository?
 ) : ViewModel() {
 
     private var loadPlacesJob: Job? = null
+    private var previewJob: Job? = null
+    private val previewCache = HashMap<String, NearbyPlacePreviewUi>()
 
     private val _uiState = MutableStateFlow(NearbyUiState())
     val uiState: StateFlow<NearbyUiState> = _uiState.asStateFlow()
@@ -67,8 +76,7 @@ class NearbyViewModel @Inject constructor(
 
     fun updateUserLocation(latLng: LatLng?) {
         _uiState.update { state ->
-            val updated = state.copy(userLocation = latLng)
-            updated.copy(filteredPlaces = computeFilteredPlaces(updated))
+            applyComputedState(state.copy(userLocation = latLng))
         }
     }
 
@@ -199,7 +207,8 @@ class NearbyViewModel @Inject constructor(
         val lng = university.longitude
         if (lat != null && lng != null && (lat != 0.0 || lng != 0.0)) {
             animateToLocation(LatLng(lat, lng))
-            loadNearbyPlaces(lat, lng, CAMPUS_SEARCH_RADIUS_METERS, true)
+            val radiusMeters = (_uiState.value.radiusKm * 1000.0).roundToInt().coerceAtLeast(CAMPUS_SEARCH_RADIUS_METERS)
+            loadNearbyPlaces(lat, lng, radiusMeters, true)
         }
     }
 
@@ -209,107 +218,141 @@ class NearbyViewModel @Inject constructor(
     fun exitCampusMode() {
         val loc = _uiState.value.userLocation
         _uiState.update { state ->
-            val updated = state.copy(selectedUniversity = null)
-            updated.copy(filteredPlaces = computeFilteredPlaces(updated))
+            applyComputedState(state.copy(selectedUniversity = null))
         }
         if (loc != null) {
-            loadNearbyPlaces(loc.latitude, loc.longitude, DEFAULT_SEARCH_RADIUS_METERS, true)
+            val radiusMeters = (_uiState.value.radiusKm * 1000.0).roundToInt().coerceAtLeast(DEFAULT_SEARCH_RADIUS_METERS)
+            loadNearbyPlaces(loc.latitude, loc.longitude, radiusMeters, true)
         }
     }
 
     // ===================== FILTERS =====================
 
-    fun selectBudget(maxPriceVnd: Int?) {
+    fun selectRadius(radiusKm: Double) {
+        val clamped = radiusKm.coerceIn(0.5, 5.0)
         _uiState.update { state ->
-            val updated = state.copy(budgetMaxPrice = maxPriceVnd)
-            updated.copy(filteredPlaces = computeFilteredPlaces(updated))
+            applyComputedState(
+                state.copy(
+                    radiusKm = clamped,
+                    distanceUnder500m = clamped <= 0.5
+                )
+            )
+        }
+        val state = _uiState.value
+        val anchor = resolveActiveAnchor(state)
+        if (anchor != null) {
+            val meters = (clamped * 1000.0).roundToInt().coerceAtLeast(1500)
+            loadNearbyPlaces(anchor.latitude, anchor.longitude, meters, false)
+        }
+    }
+
+    fun selectBudgetOption(optionId: String) {
+        _uiState.update { state ->
+            val nextId = if (state.budgetOptionId == optionId && optionId != "ALL") "ALL" else optionId
+            val legacyMax = NearbyMapHelpers.BUDGET_OPTIONS.firstOrNull { it.id == nextId }?.maxPriceVnd
+            applyComputedState(
+                state.copy(
+                    budgetOptionId = nextId,
+                    budgetMaxPrice = if (nextId == "ALL") null else legacyMax
+                )
+            )
+        }
+    }
+
+    fun selectBudget(maxPriceVnd: Int?) {
+        val mappedId = when (maxPriceVnd) {
+            20_000 -> "UNDER_20K"
+            30_000, 35_000 -> "20_35K"
+            50_000 -> "35_50K"
+            else -> "ALL"
+        }
+        _uiState.update { state ->
+            applyComputedState(
+                state.copy(
+                    budgetOptionId = mappedId,
+                    budgetMaxPrice = maxPriceVnd
+                )
+            )
         }
     }
 
     fun toggleDistanceUnder500m() {
-        _uiState.update { state ->
-            val updated = state.copy(distanceUnder500m = !state.distanceUnder500m)
-            updated.copy(filteredPlaces = computeFilteredPlaces(updated))
-        }
+        val next = !_uiState.value.distanceUnder500m
+        selectRadius(if (next) 0.5 else 2.0)
     }
 
     fun toggleOpenNow() {
         _uiState.update { state ->
-            val updated = state.copy(openNow = !state.openNow)
-            updated.copy(filteredPlaces = computeFilteredPlaces(updated))
+            applyComputedState(state.copy(openNow = !state.openNow))
         }
     }
 
     fun toggleOpenAfter22h() {
         _uiState.update { state ->
-            val updated = state.copy(openAfter22h = !state.openAfter22h)
-            updated.copy(filteredPlaces = computeFilteredPlaces(updated))
+            applyComputedState(state.copy(openAfter22h = !state.openAfter22h))
         }
     }
 
     fun toggleHighRating() {
         _uiState.update { state ->
-            val updated = state.copy(highRating = !state.highRating)
-            updated.copy(filteredPlaces = computeFilteredPlaces(updated))
+            applyComputedState(state.copy(highRating = !state.highRating))
         }
     }
 
     fun toggleStreetFoodOnly() {
         _uiState.update { state ->
-            val updated = state.copy(streetFoodOnly = !state.streetFoodOnly)
-            updated.copy(filteredPlaces = computeFilteredPlaces(updated))
+            applyComputedState(state.copy(streetFoodOnly = !state.streetFoodOnly))
         }
     }
 
     fun toggleStudentDeal() {
         _uiState.update { state ->
-            val updated = state.copy(hasStudentDeal = !state.hasStudentDeal)
-            updated.copy(filteredPlaces = computeFilteredPlaces(updated))
+            applyComputedState(state.copy(hasStudentDeal = !state.hasStudentDeal))
         }
     }
 
     fun toggleGroupFriendly() {
         _uiState.update { state ->
-            val updated = state.copy(groupFriendlyOnly = !state.groupFriendlyOnly)
-            updated.copy(filteredPlaces = computeFilteredPlaces(updated))
+            applyComputedState(state.copy(groupFriendlyOnly = !state.groupFriendlyOnly))
         }
     }
 
     fun toggleStudyFriendly() {
         _uiState.update { state ->
-            val updated = state.copy(studyFriendlyOnly = !state.studyFriendlyOnly)
-            updated.copy(filteredPlaces = computeFilteredPlaces(updated))
+            applyComputedState(state.copy(studyFriendlyOnly = !state.studyFriendlyOnly))
         }
     }
 
     fun toggleSortMode() {
         _uiState.update { state ->
-            val next = if (state.sortMode == NearbySortMode.DISTANCE) {
-                NearbySortMode.RATING
-            } else {
-                NearbySortMode.DISTANCE
+            val next = when (state.sortMode) {
+                NearbySortMode.DISTANCE -> NearbySortMode.RATING
+                NearbySortMode.RATING -> NearbySortMode.PRICE_ASC
+                NearbySortMode.PRICE_ASC -> NearbySortMode.DISTANCE
             }
-            val updated = state.copy(sortMode = next)
-            updated.copy(filteredPlaces = computeFilteredPlaces(updated))
+            applyComputedState(state.copy(sortMode = next))
         }
     }
 
     fun resetFilters() {
         _uiState.update { state ->
-            val updated = state.copy(
-                selectedCategoryId = null,
-                budgetMaxPrice = null,
-                distanceUnder500m = false,
-                openNow = false,
-                openAfter22h = false,
-                highRating = false,
-                streetFoodOnly = false,
-                hasStudentDeal = false,
-                groupFriendlyOnly = false,
-                studyFriendlyOnly = false,
-                sortMode = NearbySortMode.DISTANCE
+            applyComputedState(
+                state.copy(
+                    selectedCategoryId = null,
+                    budgetOptionId = "ALL",
+                    budgetMaxPrice = null,
+                    radiusKm = 2.0,
+                    distanceUnder500m = false,
+                    openNow = false,
+                    openAfter22h = false,
+                    highRating = false,
+                    streetFoodOnly = false,
+                    hasStudentDeal = false,
+                    groupFriendlyOnly = false,
+                    studyFriendlyOnly = false,
+                    sortMode = NearbySortMode.DISTANCE
+                )
             )
-            updated.copy(filteredPlaces = computeFilteredPlaces(updated))
         }
     }
 
@@ -320,11 +363,12 @@ class NearbyViewModel @Inject constructor(
         if (_uiState.value.isCampusMode) return
         val source = collectSourcePlaces(placeUiState)
         _uiState.update { state ->
-            val updated = state.copy(
-                sourcePlaces = source,
-                isLoading = isLoading
+            applyComputedState(
+                state.copy(
+                    sourcePlaces = source,
+                    isLoading = isLoading
+                )
             )
-            updated.copy(filteredPlaces = computeFilteredPlaces(updated))
         }
     }
 
@@ -345,12 +389,13 @@ class NearbyViewModel @Inject constructor(
                     .collect { places ->
                         val nonNullPlaces = places?.filterNotNull().orEmpty()
                         _uiState.update { state ->
-                            val updated = state.copy(
-                                sourcePlaces = nonNullPlaces,
-                                isLoading = false,
-                                errorMessage = null
+                            applyComputedState(
+                                state.copy(
+                                    sourcePlaces = nonNullPlaces,
+                                    isLoading = false,
+                                    errorMessage = null
+                                )
                             )
-                            updated.copy(filteredPlaces = computeFilteredPlaces(updated))
                         }
                     }
             } catch (e: CancellationException) {
@@ -367,16 +412,166 @@ class NearbyViewModel @Inject constructor(
         }
     }
 
-    // ===================== QUICK INFO SHEET =====================
+    // ===================== QUICK INFO SHEET + INSTANT MAP PREVIEW =====================
 
     fun showQuickInfo(place: Place) {
-        _uiState.update { it.copy(selectedPlace = place) }
+        val placeId = place.placeId
+        val cached = placeId?.let { previewCache[it] }
+        val fallbackAvg = NearbyMapHelpers.resolveEffectiveAveragePriceVnd(place)
+
+        _uiState.update {
+            it.copy(
+                selectedPlace = place,
+                selectedPlacePreview = cached ?: NearbyPlacePreviewUi(
+                    placeId = placeId.orEmpty(),
+                    avgPriceVnd = fallbackAvg
+                ),
+                isPreviewLoading = cached == null && !placeId.isNullOrBlank() && !placeId.startsWith("osm_")
+            )
+        }
+
+        if (cached != null || placeId.isNullOrBlank() || placeId.startsWith("osm_")) {
+            return
+        }
+
+        previewJob?.cancel()
+        previewJob = viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                fetchInstantPlacePreview(place, placeId)
+            }
+            previewCache[placeId] = loaded
+            _uiState.update { state ->
+                if (state.selectedPlace?.placeId == placeId) {
+                    state.copy(selectedPlacePreview = loaded, isPreviewLoading = false)
+                } else {
+                    state
+                }
+            }
+        }
     }
 
     fun dismissQuickInfo() {
+        previewJob?.cancel()
         _uiState.update { state ->
-            if (state.selectedPlace == null) state else state.copy(selectedPlace = null)
+            if (state.selectedPlace == null) {
+                state
+            } else {
+                state.copy(
+                    selectedPlace = null,
+                    selectedPlacePreview = null,
+                    isPreviewLoading = false
+                )
+            }
         }
+    }
+
+    private suspend fun fetchInstantPlacePreview(place: Place, placeId: String): NearbyPlacePreviewUi =
+        coroutineScope {
+            val menuDeferred = async {
+                runCatching {
+                    val api = menuApiService ?: return@runCatching emptyList<NearbyFeaturedDishUi>()
+                    val res = api.getRestaurantMenu(placeId, false).await()
+                    val data = res?.getData() ?: return@runCatching emptyList<NearbyFeaturedDishUi>()
+                    parseFeaturedDishesFromMenuMap(data)
+                }.getOrDefault(emptyList())
+            }
+
+            val reviewsDeferred = async {
+                runCatching {
+                    val repo = reviewRepository ?: return@runCatching Pair(emptyList<NearbyReviewSnippetUi>(), null as Long?)
+                    val pkg = repo.getReviewData(placeId, 0, 0).await()
+                    val list = pkg?.reviews.orEmpty()
+                    val snippets = list.take(3).map { rv ->
+                        val firstImg = rv.images.orEmpty().firstNotNullOfOrNull { img ->
+                            img?.url?.takeIf { it.isNotBlank() } ?: img?.getImageValue()?.takeIf { it.isNotBlank() }
+                        }
+                        NearbyReviewSnippetUi(
+                            reviewId = rv.reviewId ?: System.identityHashCode(rv).toString(),
+                            authorName = rv.authorName?.takeIf { it.isNotBlank() } ?: "Sinh viên",
+                            authorUniversity = rv.authorUniversity?.takeIf { it.isNotBlank() },
+                            rating = rv.rating,
+                            spentAmountVnd = rv.spentAmount?.takeIf { it > 0L },
+                            portionRating = rv.portionRating?.takeIf { it > 0f },
+                            diningMode = rv.diningMode?.takeIf { it.isNotBlank() },
+                            content = rv.reviewText?.trim().orEmpty(),
+                            photoUrl = firstImg,
+                            isVerifiedCheckin = rv.isVerifiedCheckin
+                        )
+                    }
+                    val avgSpent = pkg?.avgSpentAmount?.takeIf { it > 0L }
+                        ?: list.mapNotNull { it.spentAmount?.takeIf { v -> v > 0L } }
+                            .takeIf { it.isNotEmpty() }
+                            ?.average()
+                            ?.roundToLong()
+                    Pair(snippets, avgSpent)
+                }.getOrDefault(Pair(emptyList(), null))
+            }
+
+            val dishes = menuDeferred.await()
+            val (reviews, avgSpentFromReviews) = reviewsDeferred.await()
+
+            val dishPrices = dishes.mapNotNull { it.priceVnd?.takeIf { p -> p > 0L } }
+            val avgPrice = when {
+                dishPrices.isNotEmpty() -> dishPrices.average().roundToLong()
+                else -> NearbyMapHelpers.resolveEffectiveAveragePriceVnd(place)
+            }
+
+            val photos = LinkedHashSet<String>()
+            dishes.forEach { d -> d.photoUrl?.takeIf { it.isNotBlank() }?.let(photos::add) }
+            reviews.forEach { r -> r.photoUrl?.takeIf { it.isNotBlank() }?.let(photos::add) }
+            PlaceUiMapper.getAvatarUrl(place)?.takeIf { it.isNotBlank() }?.let(photos::add)
+            place.images.orEmpty().forEach { img ->
+                val url = img?.url?.takeIf { it.isNotBlank() } ?: img?.getImageValue()?.takeIf { it.isNotBlank() }
+                if (url != null) photos.add(url)
+            }
+
+            NearbyPlacePreviewUi(
+                placeId = placeId,
+                avgPriceVnd = avgPrice,
+                avgSpentFromReviewsVnd = avgSpentFromReviews,
+                featuredDishes = dishes.take(6),
+                foodPhotos = photos.take(8).toList(),
+                recentReviews = reviews
+            )
+        }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun parseFeaturedDishesFromMenuMap(data: Map<String, Any?>): List<NearbyFeaturedDishUi> {
+        val rawItems = ArrayList<Map<String, Any?>>()
+        val categories = data["categories"] as? List<*>
+        categories?.forEach { catObj ->
+            val catMap = catObj as? Map<*, *> ?: return@forEach
+            val items = catMap["items"] as? List<*> ?: return@forEach
+            items.forEach { itemObj ->
+                (itemObj as? Map<String, Any?>)?.let(rawItems::add)
+            }
+        }
+        val uncategorized = data["uncategorizedItems"] as? List<*>
+        uncategorized?.forEach { itemObj ->
+            (itemObj as? Map<String, Any?>)?.let(rawItems::add)
+        }
+
+        return rawItems.mapNotNull { m ->
+            val name = (m["name"] ?: m["itemName"])?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            val id = (m["itemId"] ?: m["id"])?.toString()?.takeIf { it.isNotBlank() } ?: name
+            val price = (m["price"] as? Number)?.toDouble()?.roundToLong()?.takeIf { it > 0L }
+            val photo = (m["imageUrl"] ?: m["photoUrl"])?.toString()?.trim()?.takeIf { it.isNotBlank() }
+            val isSig = (m["isSignature"] as? Boolean) ?: (m["signature"] as? Boolean) ?: false
+            val recCount = (m["recommendCount"] as? Number)?.toInt() ?: 0
+            NearbyFeaturedDishUi(
+                itemId = id,
+                name = name,
+                priceVnd = price,
+                photoUrl = photo,
+                isSignature = isSig,
+                recommendCount = recCount
+            )
+        }.sortedWith(
+            compareByDescending<NearbyFeaturedDishUi> { it.isSignature }
+                .thenByDescending { it.recommendCount }
+                .thenBy { it.priceVnd ?: Long.MAX_VALUE }
+        ).take(6)
     }
 
     fun clearError() {
@@ -534,19 +729,54 @@ class NearbyViewModel @Inject constructor(
         }
     }
 
-    private fun computeFilteredPlaces(state: NearbyUiState): List<Place> {
-        // Điểm tham chiếu khoảng cách: ưu tiên tọa độ trường khi ở Campus Mode
-        val refLat: Double
-        val refLng: Double
+    private fun resolveActiveAnchor(state: NearbyUiState): LatLng? {
         val uni = state.selectedUniversity
         if (uni != null && uni.hasCoordinates()) {
-            refLat = uni.latitude!!
-            refLng = uni.longitude!!
-        } else {
-            refLat = state.userLocation?.latitude ?: 0.0
-            refLng = state.userLocation?.longitude ?: 0.0
+            return LatLng(uni.latitude!!, uni.longitude!!)
         }
+        return state.userLocation
+    }
+
+    private fun applyComputedState(state: NearbyUiState): NearbyUiState {
+        val anchor = resolveActiveAnchor(state)
+        val refLat = anchor?.latitude ?: 0.0
+        val refLng = anchor?.longitude ?: 0.0
         val hasLocation = refLat != 0.0 || refLng != 0.0
+        val effectiveRadius = if (state.distanceUnder500m) 0.5 else state.radiusKm
+
+        val verifiedOpenCount = state.sourcePlaces.count { place ->
+            if (place.type == Place.PlaceType.SUPERMARKET ||
+                place.type == Place.PlaceType.MARKET ||
+                place.type == Place.PlaceType.CONVENIENCE
+            ) {
+                return@count false
+            }
+            if (hasLocation) {
+                val lat = place.lat
+                val lon = place.lon
+                if (lat != null && lon != null &&
+                    LocationUtils.calculateDistance(refLat, refLng, lat, lon) > effectiveRadius
+                ) {
+                    return@count false
+                }
+            }
+            val openEval = NearbyMapHelpers.evaluateReliableOpenStatus(place)
+            openEval.hasReliableHours && openEval.isVerifiedOpen
+        }
+
+        return state.copy(
+            filteredPlaces = computeFilteredPlaces(state),
+            verifiedOpenCountInRadius = verifiedOpenCount
+        )
+    }
+
+    private fun computeFilteredPlaces(state: NearbyUiState): List<Place> {
+        // Điểm tham chiếu khoảng cách: ưu tiên tọa độ trường khi ở Campus Mode
+        val anchor = resolveActiveAnchor(state)
+        val refLat = anchor?.latitude ?: 0.0
+        val refLng = anchor?.longitude ?: 0.0
+        val hasLocation = refLat != 0.0 || refLng != 0.0
+        val effectiveRadius = if (state.distanceUnder500m) 0.5 else state.radiusKm
 
         val filtered = state.sourcePlaces.filter { place ->
             // Hướng A: Lọc bỏ siêu thị / chợ / cửa hàng tiện lợi (kể cả bản ghi cache cũ)
@@ -565,25 +795,29 @@ class NearbyViewModel @Inject constructor(
             ) {
                 return@filter false
             }
-            val budget = state.budgetMaxPrice
-            if (budget != null && !PlaceUiMapper.matchesBudget(place, budget)) {
-                return@filter false
+            if (state.budgetOptionId != "ALL") {
+                if (!NearbyMapHelpers.matchesBudgetOption(place, state.budgetOptionId)) {
+                    return@filter false
+                }
+            } else {
+                val legacyBudget = state.budgetMaxPrice
+                if (legacyBudget != null && !PlaceUiMapper.matchesBudget(place, legacyBudget)) {
+                    return@filter false
+                }
             }
-            if (state.distanceUnder500m && hasLocation) {
+            if (hasLocation) {
                 val lat = place.lat
                 val lon = place.lon
                 if (lat != null && lon != null &&
-                    LocationUtils.calculateDistance(refLat, refLng, lat, lon) > 0.5
+                    LocationUtils.calculateDistance(refLat, refLng, lat, lon) > effectiveRadius
                 ) {
                     return@filter false
                 }
             }
             if (state.openNow) {
-                val status = PlaceOpenStatus.fromPlace(place)
-                if (status.type != PlaceOpenStatus.Type.OPEN &&
-                    status.type != PlaceOpenStatus.Type.CLOSING_SOON &&
-                    status.type != PlaceOpenStatus.Type.CLOSING_IN_MINUTES
-                ) {
+                // Trung thực dữ liệu giờ mở cửa: chỉ giữ quán có dữ liệu tin cậy & xác nhận đang mở
+                val openEval = NearbyMapHelpers.evaluateReliableOpenStatus(place)
+                if (!openEval.hasReliableHours || !openEval.isVerifiedOpen) {
                     return@filter false
                 }
             }
@@ -613,6 +847,9 @@ class NearbyViewModel @Inject constructor(
                 compareByDescending<Place> { it.rating }
                     .thenByDescending { it.totalReviews }
             )
+            NearbySortMode.PRICE_ASC -> filtered.sortedBy { place ->
+                NearbyMapHelpers.resolveEffectiveAveragePriceVnd(place) ?: Long.MAX_VALUE
+            }
             NearbySortMode.DISTANCE -> {
                 if (!hasLocation) {
                     filtered.sortedByDescending { it.rating }

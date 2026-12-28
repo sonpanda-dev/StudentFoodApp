@@ -46,22 +46,38 @@ public class RestaurantController {
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách địa điểm OSM thành công.", list));
     }
 
-    // API 1: Khám phá quán ăn gần đây theo GPS
+    // API 1: Khám phá quán ăn gần đây theo GPS hoặc bán kính quanh trường
     @GetMapping("/nearby")
-    @Operation(summary = "API 1: Lấy danh sách quán ăn gần đây theo tọa độ GPS và bán kính (tính khoảng cách km)")
+    @Operation(summary = "API 1: Lấy danh sách quán ăn quanh trường / gần tọa độ GPS kèm giá trung bình, món nổi bật, review & giờ mở tin cậy")
     public ResponseEntity<ApiResponse<PageResponse<RestaurantSummaryResponse>>> getNearby(
-            @RequestParam BigDecimal latitude,
-            @RequestParam BigDecimal longitude,
+            @RequestParam(required = false) BigDecimal latitude,
+            @RequestParam(required = false) BigDecimal longitude,
             @RequestParam(required = false, defaultValue = "3.0") Double radius,
             @RequestParam(required = false) String type,
+            @RequestParam(required = false) String universityId,
+            @RequestParam(required = false) BigDecimal minPrice,
+            @RequestParam(required = false) BigDecimal maxPrice,
+            @RequestParam(required = false) Boolean openNow,
             @RequestParam(required = false, defaultValue = "distance") String sortBy,
             @RequestParam(required = false, defaultValue = "0") int page,
-            @RequestParam(required = false, defaultValue = "10") int size
+            @RequestParam(required = false, defaultValue = "20") int size
     ) {
         PageResponse<RestaurantSummaryResponse> response = restaurantService.getNearbyRestaurants(
-                latitude, longitude, radius, type, sortBy, page, size
+                latitude, longitude, radius, type, universityId, minPrice, maxPrice, openNow, sortBy, page, size
         );
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách quán ăn gần đây thành công.", response));
+    }
+
+    // API 1B: Xem nhanh thông tin quán trực tiếp trên Bản đồ (Giá + Ảnh món + Món nổi bật + Review thực tế)
+    @GetMapping("/{id}/map-preview")
+    @Operation(summary = "Xem nhanh giá trung bình, ảnh món, món nổi bật và review sinh viên khi chọn ghim trên bản đồ")
+    public ResponseEntity<ApiResponse<MapPlacePreviewResponse>> getMapPreview(
+            @PathVariable String id,
+            @RequestParam(required = false) Double latitude,
+            @RequestParam(required = false) Double longitude
+    ) {
+        MapPlacePreviewResponse response = restaurantService.getMapPlacePreview(id, latitude, longitude);
+        return ResponseEntity.ok(ApiResponse.success("Lấy thông tin xem nhanh quán trên bản đồ thành công.", response));
     }
 
     // API 2: Lấy danh sách quán ăn theo trường Đại học
@@ -77,9 +93,9 @@ public class RestaurantController {
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách quán ăn quanh trường thành công.", response));
     }
 
-    // API 4: Tìm kiếm & Lọc quán ăn đa tiêu chí (hỗ trợ lọc theo trường, mở cửa, tiện ích, preset HSSV)
+    // API 4: Tìm kiếm & Lọc quán ăn đa tiêu chí 6 chiều theo nhu cầu sinh viên
     @GetMapping("/search")
-    @Operation(summary = "API 4: Tìm kiếm quán ăn theo từ khóa, lọc theo khoảng giá, loại hình, đánh giá, trường đại học, đang mở cửa, preset HSSV")
+    @Operation(summary = "API 4: Tìm kiếm & lọc quán ăn theo 6 chiều nhu cầu sinh viên (ngân sách, khoảng cách, thời điểm, nhu cầu, nhóm, tiện ích) và kịch bản nhanh")
     public ResponseEntity<ApiResponse<PageResponse<RestaurantSummaryResponse>>> search(
             @RequestParam(required = false, name = "q") String keyword,
             @RequestParam(required = false) String type,
@@ -89,6 +105,13 @@ public class RestaurantController {
             @RequestParam(required = false) String universityId,
             @RequestParam(required = false) Boolean openNow,
             @RequestParam(required = false) String amenity,
+            @RequestParam(required = false) String amenities,
+            @RequestParam(required = false) Double latitude,
+            @RequestParam(required = false) Double longitude,
+            @RequestParam(required = false) Double radiusKm,
+            @RequestParam(required = false) String timeSlot,
+            @RequestParam(required = false) String mealNeed,
+            @RequestParam(required = false) String groupSize,
             @RequestParam(required = false) String studentPreset,
             @RequestParam(required = false, defaultValue = "rating") String sortBy,
             @RequestParam(required = false, defaultValue = "0") int page,
@@ -99,7 +122,9 @@ public class RestaurantController {
             searchHistoryService.recordSearch(userDetails.getUserId(), keyword, null);
         }
         PageResponse<RestaurantSummaryResponse> response = restaurantService.searchRestaurants(
-                keyword, type, minPrice, maxPrice, minRating, universityId, openNow, amenity, studentPreset, sortBy, page, size
+                keyword, type, minPrice, maxPrice, minRating, universityId, openNow,
+                amenity, amenities, latitude, longitude, radiusKm, timeSlot, mealNeed, groupSize,
+                studentPreset, sortBy, page, size
         );
         return ResponseEntity.ok(ApiResponse.success("Tìm kiếm quán ăn thành công.", response));
     }

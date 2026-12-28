@@ -73,6 +73,68 @@ export interface PlaceTagSummary {
   voteCount?: number;
 }
 
+export interface FeaturedDishSummary {
+  itemId: string;
+  name: string;
+  price?: number;
+  photoUrl?: string;
+  isSignature?: boolean;
+  recommendCount?: number;
+}
+
+export interface ReviewSnippetSummary {
+  reviewId: string;
+  authorName: string;
+  authorAvatarUrl?: string;
+  universityShortName?: string;
+  rating?: number;
+  spentAmount?: number;
+  portionRating?: number;
+  tasteRating?: number;
+  diningMode?: string;
+  content?: string;
+  photoUrl?: string;
+  verifiedCheckin?: boolean;
+  createdAt?: string;
+}
+
+export interface MapPlacePreview {
+  placeId: string;
+  name: string;
+  address?: string;
+  district?: string;
+  landmarkHint?: string;
+  spotType?: string;
+  cuisine?: string;
+  universityId?: string;
+  universityShortName?: string;
+  latitude?: number;
+  longitude?: number;
+  distanceKm?: number;
+  priceMin?: number;
+  priceMax?: number;
+  avgPricePerPerson?: number;
+  avgSpentFromReviews?: number;
+  rating?: number;
+  totalReviews?: number;
+  openingHours?: string;
+  openTime?: string;
+  closeTime?: string;
+  is24h?: boolean;
+  isOpenNow?: boolean | null;
+  hasReliableHours?: boolean;
+  openStatus?: 'OPEN' | 'CLOSED' | 'UNKNOWN' | string;
+  openStatusLabel?: string;
+  liveStatus?: string;
+  liveStatusUpdatedAt?: string;
+  liveStatusReporterName?: string;
+  coverPhotoUrl?: string;
+  foodPhotos: string[];
+  featuredDishes: FeaturedDishSummary[];
+  recentReviews: ReviewSnippetSummary[];
+  activeDeal?: ActiveDealSummary | null;
+}
+
 export interface RestaurantSummary {
   placeId: string;
   name: string;
@@ -94,6 +156,9 @@ export interface RestaurantSummary {
   avatarUrl?: string;
   coverUrl?: string;
   isOpenNow?: boolean;
+  hasReliableHours?: boolean;
+  openStatus?: 'OPEN' | 'CLOSED' | 'UNKNOWN' | string;
+  openStatusLabel?: string;
   openingHours?: string;
   isVerified?: boolean;
   isPartner?: boolean;
@@ -121,6 +186,8 @@ export interface RestaurantSummary {
   liveStatusUpdatedAt?: string;
   liveStatusReporterName?: string;
   activeDeal?: ActiveDealSummary | null;
+  featuredDishes?: FeaturedDishSummary[];
+  recentReviewSnippets?: ReviewSnippetSummary[];
 }
 
 export interface RestaurantDetail {
@@ -191,6 +258,8 @@ export interface RestaurantDetail {
   liveStatusUpdatedAt?: string;
   liveStatusReporterName?: string;
   activeDeal?: ActiveDealSummary | null;
+  featuredDishes?: FeaturedDishSummary[];
+  recentReviewSnippets?: ReviewSnippetSummary[];
 }
 
 export interface WeatherData {
@@ -340,14 +409,19 @@ export interface ReviewItem {
   };
   rating: number;
   tasteRating?: number;
+  portionRating?: number;
+  hygieneRating?: number;
   priceRating?: number;
   spaceRating?: number;
   serviceRating?: number;
   spentAmount?: number;
   orderedItems?: string[];
+  diningMode?: 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY' | string;
+  visitTimeSlot?: 'MORNING' | 'NOON' | 'EVENING' | 'LATE_NIGHT' | string;
+  visitedAt?: string;
   title?: string;
   content: string;
-  tags?: string[];
+  tags?: string | string[];
   mediaUrls?: string[];
   likeCount?: number;
   saveCount?: number;
@@ -358,6 +432,11 @@ export interface ReviewItem {
   isSaved?: boolean;
   isHelpful?: boolean;
   isVerifiedCheckin?: boolean;
+  trustScore?: number;
+  trustLevel?: 'HIGH' | 'MEDIUM' | 'STANDARD' | string;
+  trustBadges?: string[];
+  reportCount?: number;
+  isReportedByMe?: boolean;
   ownerReply?: string;
   ownerReplyAt?: string;
   createdAt?: string;
@@ -369,11 +448,15 @@ export interface PlaceReviewSummary {
   avgRating: number;
   totalReviews: number;
   avgTasteRating?: number;
+  avgPortionRating?: number;
+  avgHygieneRating?: number;
   avgPriceRating?: number;
   avgSpaceRating?: number;
   avgServiceRating?: number;
   avgSpentAmount?: number;
   verifiedCheckinCount?: number;
+  withPhotoCount?: number;
+  structuredReviewCount?: number;
   ratingDistribution?: Record<string, number>;
 }
 
@@ -636,6 +719,69 @@ export interface TrendingDish {
   recommendCount?: number;
   soldCount?: number;
   mentionCount?: number;
+}
+
+export interface DishComparisonItem {
+  placeId: string;
+  placeName: string;
+  placeAddress?: string;
+  district?: string;
+  placeCoverUrl?: string;
+  isOpenNow?: boolean;
+  distanceKm?: number | null;
+  dishId?: string | null;
+  matchedDishName: string;
+  dishImageUrl?: string | null;
+  recordedPrice: number;
+  priceMin?: number;
+  priceMax?: number;
+  priceSource: 'MENU_ITEM' | 'STUDENT_REVIEW' | 'PLACE_RANGE' | string;
+  priceSourceLabel: string;
+  priceUpdatedAt?: string | null;
+  priceFreshness: 'FRESH' | 'RECENT' | 'NEEDS_UPDATE' | string;
+  priceDiffPercent: number;
+  isLowestRecorded: boolean;
+  avgPortionRating?: number | null;
+  portionTier: 'LARGE' | 'MEDIUM' | 'SMALL' | 'UNRATED' | string;
+  portionLabel: string;
+  portionReviewCount: number;
+  avgTasteRating?: number | null;
+  avgPriceRating?: number | null;
+  placeRating?: number | null;
+  totalReviews: number;
+  valueForMoneyScore: number;
+  valueTier: 'EXCELLENT' | 'GOOD' | 'FAIR' | 'LOW' | string;
+  valueLabel: string;
+  valueBreakdownNote: string;
+}
+
+export interface DishComparisonSummary {
+  query: string;
+  sampleCount: number;
+  averagePrice?: number | null;
+  lowestRecordedPrice?: number | null;
+  lowestRecordedPlaceId?: string | null;
+  lowestRecordedPlaceName?: string | null;
+  lowestRecordedUpdatedAt?: string | null;
+  highestRecordedPrice?: number | null;
+  latestPriceUpdatedAt?: string | null;
+  placesWithPortionReviews: number;
+  dominantPortionLabel?: string | null;
+  bestValuePlaceId?: string | null;
+  bestValuePlaceName?: string | null;
+  bestValueScore?: number | null;
+  hasSufficientDataForLowestClaim: boolean;
+  dataConfidenceNote: string;
+  items: DishComparisonItem[];
+}
+
+export interface PopularCompareDish {
+  keyword: string;
+  label: string;
+  placeCount: number;
+  avgPrice?: number | null;
+  minPrice?: number | null;
+  latestUpdatedAt?: string | null;
 }
 
 export interface LeaderboardUser {

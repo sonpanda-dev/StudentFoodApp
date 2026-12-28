@@ -24,6 +24,7 @@ public class StudentFoodApplication extends Application implements ImageLoaderFa
     @Override
     public void onCreate() {
         super.onCreate();
+        org.maplibre.android.MapLibre.getInstance(this);
         com.example.studentfood.core.utils.DarkModeAnimationHelper.initAppTheme(this);
         com.example.studentfood.core.ui.theme.AppThemeManager.init(this);
         setupRxJavaErrorHandler();

@@ -15,10 +15,14 @@ public class PlaceReviewSummaryResponse {
     private BigDecimal avgRating;
     private Long totalReviews;
     private BigDecimal avgTasteRating;
+    private BigDecimal avgPortionRating;
+    private BigDecimal avgHygieneRating;
     private BigDecimal avgPriceRating;
     private BigDecimal avgSpaceRating;
     private BigDecimal avgServiceRating;
     private BigDecimal avgSpentAmount;
     private Long verifiedCheckinCount;
+    private Long withPhotoCount;
+    private Long structuredReviewCount;
     private Map<Integer, Long> ratingDistribution;
 }

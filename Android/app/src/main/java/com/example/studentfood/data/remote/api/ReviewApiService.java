@@ -60,6 +60,11 @@ public interface ReviewApiService {
             @Path("reviewId") String reviewId
     );
 
+    @POST("api/v1/reviews/{reviewId}/helpful")
+    Single<ApiResponse<Map<String, Object>>> toggleHelpful(
+            @Path("reviewId") String reviewId
+    );
+
     @POST("api/v1/reviews/{reviewId}/save")
     Single<ApiResponse<Map<String, Object>>> toggleSave(
             @Path("reviewId") String reviewId

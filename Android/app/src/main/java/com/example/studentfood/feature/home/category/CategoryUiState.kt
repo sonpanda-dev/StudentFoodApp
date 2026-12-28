@@ -15,5 +15,5 @@ data class CategoryUiState(
         get() = !isLoading && error == null && places.isEmpty()
 
     val hasActiveFilter: Boolean
-        get() = !filter.isDefault || filter.isAirConditionerOnly || filter.isFreeParkingOnly || filter.isQrPaymentOnly
+        get() = !filter.isDefault || filter.activeFilterCount() > 0
 }

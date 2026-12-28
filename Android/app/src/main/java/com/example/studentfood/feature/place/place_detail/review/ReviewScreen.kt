@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,10 +29,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.rounded.ThumbUpOffAlt
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -55,25 +68,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.studentfood.R
+import com.example.studentfood.core.ui.theme.StudentTheme
 import com.example.studentfood.core.utils.TimeUtils
 import com.example.studentfood.domain.model.common.Image
 import com.example.studentfood.domain.model.place.Review
-import com.example.studentfood.core.ui.theme.StudentTheme
 import java.util.Locale
 import kotlin.math.roundToInt
-
 
 @Immutable
 data class ReviewCardUi(
@@ -84,23 +100,27 @@ data class ReviewCardUi(
     val isOwnedByCurrentUser: Boolean,
     val isLiked: Boolean,
     val likeCount: Int,
+    val isHelpful: Boolean = false,
+    val helpfulCount: Int = 0,
     val commentCount: Int,
     val isShared: Boolean,
     val shareCount: Int,
     val isSaved: Boolean,
     val saveCount: Int,
+    val isReported: Boolean = false,
     val ownerReply: String?,
     val ownerReplyTime: Long
 )
 
 @Immutable
 data class ReviewScreenUiState(
-    val title: String = "Đánh giá",
+    val title: String = "Đánh giá thực tế",
     val showingMyReviews: Boolean = false,
     val isLoading: Boolean = false,
     val averageRating: Float = 0f,
     val totalReviews: Int = 0,
     val starCounts: List<Int> = listOf(0, 0, 0, 0, 0, 0),
+    val structuredSummary: StructuredReviewSummaryUi = StructuredReviewSummaryUi(),
     val selectedTab: Int = 0,
     val selectedStar: Int = 0,
     val reviews: List<ReviewCardUi> = emptyList(),
@@ -118,6 +138,7 @@ fun ReviewScreen(
     onStarFilterSelect: (Int) -> Unit,
     onOpenWriteReview: () -> Unit,
     onLikeClick: (ReviewCardUi) -> Unit,
+    onHelpfulClick: (ReviewCardUi) -> Unit = {},
     onCommentClick: (ReviewCardUi) -> Unit,
     onShareClick: (ReviewCardUi) -> Unit,
     onSaveClick: (ReviewCardUi) -> Unit,
@@ -186,12 +207,13 @@ fun ReviewScreen(
                     RatingSummarySection(
                         averageRating = uiState.averageRating,
                         totalReviews = uiState.totalReviews,
-                        starCounts = uiState.starCounts
+                        starCounts = uiState.starCounts,
+                        structuredSummary = uiState.structuredSummary
                     )
                 }
 
                 item(key = "filter_tabs") {
-                    val tabs = listOf("Tất cả", "Có hình ảnh", "Nhiều tương tác")
+                    val tabs = listOf("Tất cả", "Có ảnh", "Xác thực", "Hữu ích")
                     TabRow(
                         selectedTabIndex = uiState.selectedTab.coerceIn(0, tabs.lastIndex),
                         containerColor = MaterialTheme.colorScheme.surface
@@ -206,7 +228,9 @@ fun ReviewScreen(
                                         text = label,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        fontWeight = FontWeight.Normal,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                        ),
                                         color = if (isSelected) {
                                             MaterialTheme.colorScheme.primary
                                         } else {
@@ -236,11 +260,11 @@ fun ReviewScreen(
                 item(key = "empty_reviews") {
                     val hasActiveFilter = uiState.selectedStar > 0 || uiState.selectedTab > 0
                     val emptyMsg = if (uiState.totalReviews > 0 && hasActiveFilter) {
-                        "Chưa có đánh giá nào khớp với bộ lọc"
+                        "Chưa có đánh giá nào khớp với bộ lọc hiện tại."
                     } else if (uiState.showingMyReviews) {
                         "Bạn chưa viết bài đánh giá nào."
                     } else {
-                        "Quán này chưa có đánh giá nào.\nBạn đã từng ăn ở đây chưa? Hãy là người đầu tiên chia sẻ cảm nhận nhé! ✨"
+                        "Quán này chưa có đánh giá thực tế nào.\nHãy là sinh viên đầu tiên chia sẻ ảnh món ăn, giá thực trả và cảm nhận của bạn!"
                     }
                     Text(
                         text = emptyMsg,
@@ -272,6 +296,7 @@ fun ReviewScreen(
                             }
                         },
                         onLikeClick = { onLikeClick(card) },
+                        onHelpfulClick = { onHelpfulClick(card) },
                         onCommentClick = { onCommentClick(card) },
                         onShareClick = { onShareClick(card) },
                         onSaveClick = { onSaveClick(card) },
@@ -287,13 +312,15 @@ fun ReviewScreen(
     }
 }
 
-// ==================== RATING SUMMARY ====================
+// ==================== RATING SUMMARY & 6-CRITERIA AGGREGATE ====================
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RatingSummarySection(
     averageRating: Float,
     totalReviews: Int,
-    starCounts: List<Int>
+    starCounts: List<Int>,
+    structuredSummary: StructuredReviewSummaryUi
 ) {
     val dimens = StudentTheme.dimens
     val countsTotal = (1..5).sumOf { starCounts.getOrElse(it) { 0 } }
@@ -302,91 +329,239 @@ private fun RatingSummarySection(
         color = MaterialTheme.colorScheme.surface,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(dimens.spacingL),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(dimens.spacingM),
+            verticalArrangement = Arrangement.spacedBy(dimens.spacingM)
         ) {
-            // Left average score column
-            Column(
-                modifier = Modifier.padding(end = dimens.spacingXl),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (totalReviews > 0) {
-                        String.format(Locale.getDefault(), "%.1f", averageRating)
-                    } else {
-                        "0.0"
-                    },
-                    fontSize = 36.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val filledCount = if (totalReviews > 0) averageRating.roundToInt() else 0
-                    for (i in 1..5) {
-                        Icon(
-                            imageVector = if (i <= filledCount) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                            contentDescription = null,
-                            tint = StudentTheme.colors.starGold,
-                            modifier = Modifier.size(14.dp)
-                        )
+                Column(
+                    modifier = Modifier.padding(end = dimens.spacingL),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = if (totalReviews > 0) {
+                            String.format(Locale.getDefault(), "%.1f", averageRating)
+                        } else {
+                            "0.0"
+                        },
+                        fontSize = 36.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        val filledCount = if (totalReviews > 0) averageRating.roundToInt() else 0
+                        for (i in 1..5) {
+                            Icon(
+                                imageVector = if (i <= filledCount) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                contentDescription = null,
+                                tint = StudentTheme.colors.starGold,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.review_count_format, totalReviews),
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = dimens.spacing3xs)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    for (star in 5 downTo 1) {
+                        val count = starCounts.getOrElse(star) { 0 }
+                        val progress = if (countsTotal > 0) count.toFloat() / countsTotal.toFloat() else 0f
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = star.toString(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.width(12.dp)
+                            )
+                            Icon(
+                                painter = painterResource(R.drawable.ic_star),
+                                contentDescription = null,
+                                tint = StudentTheme.colors.starGold,
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .size(13.dp)
+                            )
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(6.dp)
+                                    .clip(CircleShape),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                            Text(
+                                text = count.toString(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.width(30.dp)
+                            )
+                        }
                     }
                 }
-                Text(
-                    text = stringResource(R.string.review_count_format, totalReviews),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = dimens.spacing3xs)
-                )
             }
 
-            // Right breakdown bars (5 -> 1)
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                for (star in 5 downTo 1) {
-                    val count = starCounts.getOrElse(star) { 0 }
-                    val progress = if (countsTotal > 0) count.toFloat() / countsTotal.toFloat() else 0f
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = star.toString(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.width(12.dp)
+            // Real Student Spend & Trust Signals strip
+            val hasSignals = structuredSummary.avgSpentAmount > 0L ||
+                structuredSummary.verifiedCount > 0 ||
+                structuredSummary.withPhotoCount > 0
+            if (hasSignals) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (structuredSummary.avgSpentAmount > 0L) {
+                        MetaSignalPill(
+                            icon = Icons.Rounded.Payments,
+                            text = "Chi TB SV: ~${ReviewStructuredMeta.formatVnd(structuredSummary.avgSpentAmount)}",
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
-                        Icon(
-                            painter = painterResource(R.drawable.ic_star),
-                            contentDescription = null,
-                            tint = StudentTheme.colors.starGold,
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp)
-                                .size(14.dp)
+                    }
+                    if (structuredSummary.verifiedCount > 0) {
+                        MetaSignalPill(
+                            icon = Icons.Rounded.Verified,
+                            text = "${structuredSummary.verifiedCount} đã trải nghiệm",
+                            containerColor = StudentTheme.colors.statusOpenContainer,
+                            contentColor = StudentTheme.colors.statusOpen
                         )
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(6.dp)
-                                .clip(CircleShape),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
-                        Text(
-                            text = count.toString(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.width(34.dp)
+                    }
+                    if (structuredSummary.withPhotoCount > 0) {
+                        MetaSignalPill(
+                            icon = Icons.Rounded.CameraAlt,
+                            text = "${structuredSummary.withPhotoCount} ảnh món thật",
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
+
+            // 6-Criterion Breakdown Grid (2 rows x 3 cols)
+            val criteriaItems = listOf(
+                "Hương vị" to structuredSummary.avgTaste,
+                "Khẩu phần" to structuredSummary.avgPortion,
+                "Vệ sinh" to structuredSummary.avgHygiene,
+                "Giá cả" to structuredSummary.avgPrice,
+                "Phục vụ" to structuredSummary.avgService,
+                "Không gian" to structuredSummary.avgSpace
+            )
+            if (criteriaItems.any { it.second > 0f }) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                StructuredCriteriaGrid(items = criteriaItems)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StructuredCriteriaGrid(items: List<Pair<String, Float>>) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items.chunked(3).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                rowItems.forEach { (label, score) ->
+                    val barColor = when {
+                        score <= 0f -> MaterialTheme.colorScheme.outlineVariant
+                        score >= 4.0f -> StudentTheme.colors.statusOpen
+                        score >= 3.0f -> StudentTheme.colors.starGold
+                        else -> MaterialTheme.colorScheme.error
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = if (score > 0f) "${ReviewStructuredMeta.formatScore(score)}/5" else "—",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = if (score > 0f) barColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { (score / 5f).coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(CircleShape),
+                                color = barColor,
+                                trackColor = MaterialTheme.colorScheme.surface
+                            )
+                        }
+                    }
+                }
+                repeat(3 - rowItems.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetaSignalPill(
+    icon: ImageVector,
+    text: String,
+    containerColor: Color,
+    contentColor: Color
+) {
+    Surface(
+        shape = CircleShape,
+        color = containerColor
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = contentColor,
+                maxLines = 1
+            )
         }
     }
 }
@@ -428,7 +603,7 @@ private fun StarFilterBar(
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(38.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxSize(),
@@ -446,7 +621,7 @@ private fun StarFilterBar(
                         tint = StudentTheme.colors.starGold,
                         modifier = Modifier
                             .padding(start = 2.dp)
-                            .size(13.dp)
+                            .size(12.dp)
                     )
                     Text(
                         text = " ($count)",
@@ -460,8 +635,9 @@ private fun StarFilterBar(
     }
 }
 
-// ==================== REVIEW CARD (item_review.xml) ====================
+// ==================== STRUCTURED STUDENT REVIEW CARD ====================
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReviewItemCard(
     model: ReviewCardUi,
@@ -469,6 +645,7 @@ private fun ReviewItemCard(
     isHighlighted: Boolean,
     onToggleExpand: () -> Unit,
     onLikeClick: () -> Unit,
+    onHelpfulClick: () -> Unit,
     onCommentClick: () -> Unit,
     onShareClick: () -> Unit,
     onSaveClick: () -> Unit,
@@ -481,6 +658,29 @@ private fun ReviewItemCard(
     val dimens = StudentTheme.dimens
     val r = model.review
     var menuExpanded by remember { mutableStateOf(false) }
+
+    val diningLabel = ReviewStructuredMeta.diningModeLabel(r.diningMode)
+    val timeSlotLabel = ReviewStructuredMeta.visitTimeSlotLabel(r.visitTimeSlot)
+    val visitedLabel = ReviewStructuredMeta.formatVisitedDate(r.visitedAt)
+    val isVerifiedExp = r.isVerifiedCheckin ||
+        r.trustBadges?.contains("VERIFIED_EXPERIENCE") == true ||
+        r.trustScore >= 75
+
+    val dishes = r.orderedItems.orEmpty().filter { it.isNotBlank() }
+    val primaryDish = dishes.firstOrNull() ?: r.title?.takeIf { it.isNotBlank() } ?: r.placeName
+    val hasSnapshot = (r.spentAmount != null && r.spentAmount!! > 0L) ||
+        dishes.isNotEmpty() ||
+        !diningLabel.isNullOrBlank() ||
+        !timeSlotLabel.isNullOrBlank()
+
+    val criteriaScores = buildList {
+        r.tasteRating?.takeIf { it > 0f }?.let { add("Hương vị" to it) }
+        r.portionRating?.takeIf { it > 0f }?.let { add("Khẩu phần" to it) }
+        r.hygieneRating?.takeIf { it > 0f }?.let { add("Vệ sinh" to it) }
+        r.priceRating?.takeIf { it > 0f }?.let { add("Giá cả" to it) }
+        r.serviceRating?.takeIf { it > 0f }?.let { add("Phục vụ" to it) }
+        r.spaceRating?.takeIf { it > 0f }?.let { add("Không gian" to it) }
+    }
 
     Card(
         shape = RoundedCornerShape(dimens.radiusM),
@@ -499,14 +699,15 @@ private fun ReviewItemCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = dimens.spacingXs, vertical = dimens.spacing2xs)
+            .padding(horizontal = dimens.spacingS, vertical = dimens.spacingXs)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = dimens.spacingS)
+                .padding(vertical = dimens.spacingM),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Header: Avatar + Name + Time + More button + Stars/Rating/Tag
+            // 1. Author Header + Trust Badges + Overall Rating
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -533,28 +734,44 @@ private fun ReviewItemCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = model.authorName,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        Text(
-                            text = TimeUtils.getTimeAgo(r.getTimestamp()),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = StudentTheme.colors.starGold.copy(alpha = 0.14f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Star,
+                                    contentDescription = null,
+                                    tint = StudentTheme.colors.starGold,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "${ReviewStructuredMeta.formatScore(r.rating)}/5",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                         Box {
                             IconButton(
                                 onClick = { menuExpanded = true },
-                                modifier = Modifier.size(30.dp)
+                                modifier = Modifier.size(28.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.MoreHoriz,
                                     contentDescription = "Tùy chọn",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                             DropdownMenu(
@@ -583,7 +800,17 @@ private fun ReviewItemCard(
                                     )
                                 } else {
                                     DropdownMenuItem(
-                                        text = { Text("Báo cáo đánh giá") },
+                                        text = {
+                                            Text(
+                                                text = if (model.isReported) "Đã báo cáo bài này" else "Báo cáo đánh giá",
+                                                color = if (model.isReported) {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                } else {
+                                                    MaterialTheme.colorScheme.error
+                                                }
+                                            )
+                                        },
+                                        enabled = !model.isReported,
                                         onClick = {
                                             menuExpanded = false
                                             onReportClick()
@@ -594,86 +821,190 @@ private fun ReviewItemCard(
                         }
                     }
 
-                    // Rating stars + score + tag
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(top = 2.dp)
                     ) {
-                        val starCount = r.rating.roundToInt().coerceIn(0, 5)
-                        for (i in 1..5) {
+                        if (!r.authorUniversity.isNullOrBlank()) {
                             Icon(
-                                imageVector = if (i <= starCount) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                imageVector = Icons.Rounded.School,
                                 contentDescription = null,
-                                tint = StudentTheme.colors.starGold,
-                                modifier = Modifier.size(14.dp)
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(13.dp)
                             )
-                        }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = String.format(Locale.getDefault(), "%.1f", r.rating),
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                            color = StudentTheme.colors.starGold
-                        )
-                        if (!r.tag.isNullOrBlank() && isExpanded) {
-                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = r.tag!!,
-                                style = MaterialTheme.typography.labelSmall.copy(fontStyle = FontStyle.Italic),
+                                text = r.authorUniversity!!,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
-                        } else if (r.isEdited) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.label_edited),
-                                style = MaterialTheme.typography.labelSmall.copy(fontStyle = FontStyle.Italic),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        }
+                        Text(
+                            text = TimeUtils.getTimeAgo(r.getTimestamp()),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (isVerifiedExp) {
+                            Surface(
+                                shape = CircleShape,
+                                color = StudentTheme.colors.statusOpenContainer
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Verified,
+                                        contentDescription = null,
+                                        tint = StudentTheme.colors.statusOpen,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Text(
+                                        text = "Đã trải nghiệm",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = StudentTheme.colors.statusOpen
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Title (1 line bold)
-            val displayTitle = r.displayTitle
-            if (displayTitle.isNotEmpty()) {
-                Text(
-                    text = displayTitle,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            // 2. Experience Snapshot Strip (Dish + Real Price Paid + Dining Mode + Time Slot)
+            if (hasSnapshot) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(
-                            start = dimens.spacingM,
-                            end = dimens.spacingM,
-                            top = dimens.spacingS
-                        )
-                )
+                        .padding(horizontal = dimens.spacingM)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Restaurant,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = primaryDish ?: "Trải nghiệm tại quán",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (r.spentAmount != null && r.spentAmount!! > 0L) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary
+                                ) {
+                                    Text(
+                                        text = ReviewStructuredMeta.formatVnd(r.spentAmount),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (!diningLabel.isNullOrBlank()) {
+                                MetaSignalPill(
+                                    icon = Icons.Rounded.Restaurant,
+                                    text = diningLabel,
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            if (!timeSlotLabel.isNullOrBlank()) {
+                                MetaSignalPill(
+                                    icon = Icons.Rounded.Schedule,
+                                    text = timeSlotLabel,
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            if (!visitedLabel.isNullOrBlank()) {
+                                MetaSignalPill(
+                                    icon = Icons.Rounded.Event,
+                                    text = visitedLabel,
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            if (r.trustScore >= 75) {
+                                MetaSignalPill(
+                                    icon = Icons.Rounded.Shield,
+                                    text = "Tin cậy ${r.trustScore}%",
+                                    containerColor = StudentTheme.colors.statusOpenContainer,
+                                    contentColor = StudentTheme.colors.statusOpen
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
-            // Review content (max 2 lines + Xem thêm / Thu gọn)
+            // 3. Structured 6-Criterion Score Grid
+            if (criteriaScores.isNotEmpty()) {
+                Box(modifier = Modifier.padding(horizontal = dimens.spacingM)) {
+                    StructuredCriteriaGrid(items = criteriaScores)
+                }
+            }
+
+            // 4. Commentary
             val content = r.getReviewText()?.trim().orEmpty()
             if (content.isNotEmpty()) {
                 var hasOverflow by remember(content) { mutableStateOf(false) }
                 Text(
-                    text = content,
+                    text = buildAnnotatedString {
+                        withStyle(
+                            SpanStyle(
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        ) {
+                            append("Nhận xét: ")
+                        }
+                        append(content)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = if (isExpanded) Int.MAX_VALUE else 2,
+                    maxLines = if (isExpanded) Int.MAX_VALUE else 3,
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { res ->
                         if (!isExpanded && res.hasVisualOverflow) hasOverflow = true
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(
-                            start = dimens.spacingM,
-                            end = dimens.spacingM,
-                            top = dimens.spacingXs
-                        )
+                        .padding(horizontal = dimens.spacingM)
                 )
                 if (hasOverflow || isExpanded) {
                     Text(
@@ -681,17 +1012,28 @@ private fun ReviewItemCard(
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
-                            .padding(top = dimens.spacing3xs)
                             .clickable(onClick = onToggleExpand)
-                            .padding(horizontal = dimens.spacingM, vertical = dimens.spacing3xs)
+                            .padding(horizontal = dimens.spacingM)
                     )
                 }
             }
 
-            // Media collage grid (1..6+ smart grid matching ReviewImageGridAdapter)
+            // Tags strip
+            if (!r.tag.isNullOrBlank()) {
+                Text(
+                    text = r.tag!!,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontStyle = FontStyle.Normal
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = dimens.spacingM)
+                )
+            }
+
+            // 5. Real Food Photo Collage
             val mediaItems = r.images?.filterNotNull()?.filter { !it.getImageValue().isNullOrBlank() }.orEmpty()
             if (mediaItems.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(dimens.spacingS))
                 ReviewMediaCollage(
                     media = mediaItems,
                     onImageClick = onImageClick,
@@ -700,18 +1042,14 @@ private fun ReviewItemCard(
                 )
             }
 
-            // Owner reply box
+            // 6. Owner Reply Box
             if (!model.ownerReply.isNullOrBlank()) {
                 Surface(
                     shape = RoundedCornerShape(dimens.spacingS),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(
-                            start = dimens.spacingM,
-                            end = dimens.spacingM,
-                            top = dimens.spacingS
-                        )
+                        .padding(horizontal = dimens.spacingM)
                 ) {
                     Column(modifier = Modifier.padding(dimens.spacingS)) {
                         Row(
@@ -744,75 +1082,121 @@ private fun ReviewItemCard(
 
             HorizontalDivider(
                 thickness = dimens.dividerHeight,
-                color = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier.padding(top = dimens.spacingM)
+                color = MaterialTheme.colorScheme.outlineVariant
             )
 
-            // 4 equal-width action buttons: Like, Comment, Share, Save
+            // 7. Action Bar: Helpful, Like, Comment, Save, Report
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val activeColor = MaterialTheme.colorScheme.primary
                 val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+                VectorActionButton(
+                    icon = if (model.isHelpful) Icons.Rounded.ThumbUp else Icons.Rounded.ThumbUpOffAlt,
+                    label = if (model.helpfulCount > 0) "Hữu ích (${model.helpfulCount})" else "Hữu ích",
+                    tint = if (model.isHelpful) activeColor else inactiveColor,
+                    onClick = onHelpfulClick,
+                    modifier = Modifier.weight(1.25f)
+                )
 
                 ReviewActionButton(
                     iconRes = if (model.isLiked) R.drawable.ic_like_filled else R.drawable.ic_like,
                     label = if (model.likeCount > 0) model.likeCount.toString() else "Thích",
                     tint = if (model.isLiked) activeColor else inactiveColor,
                     onClick = onLikeClick,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(0.9f)
                 )
+
                 ReviewActionButton(
                     iconRes = R.drawable.ic_comment,
                     label = if (model.commentCount > 0) model.commentCount.toString() else "Bình luận",
                     tint = inactiveColor,
                     onClick = onCommentClick,
-                    modifier = Modifier.weight(1f)
-                )
-                ReviewActionButton(
-                    iconRes = if (model.isShared) R.drawable.ic_share_filled else R.drawable.ic_share,
-                    label = if (model.shareCount > 0) model.shareCount.toString() else "Chia sẻ",
-                    tint = if (model.isShared) activeColor else inactiveColor,
-                    onClick = onShareClick,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1.05f)
                 )
 
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(dimens.buttonHeightS)
-                        .clickable(onClick = onSaveClick)
-                        .padding(horizontal = dimens.spacingXs),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (model.isSaved) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_saved_filled),
-                            contentDescription = "Đã lưu",
-                            tint = activeColor,
-                            modifier = Modifier.size(dimens.iconS)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.BookmarkBorder,
-                            contentDescription = "Lưu",
-                            tint = inactiveColor,
-                            modifier = Modifier.size(dimens.iconS)
+                if (!model.isOwnedByCurrentUser) {
+                    VectorActionButton(
+                        icon = Icons.Rounded.Flag,
+                        label = if (model.isReported) "Đã báo" else "Báo cáo",
+                        tint = if (model.isReported) StudentTheme.colors.starGold else inactiveColor,
+                        onClick = { if (!model.isReported) onReportClick() },
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .height(dimens.buttonHeightS)
+                            .clickable(onClick = onSaveClick)
+                            .padding(horizontal = dimens.spacingXs),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (model.isSaved) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_saved_filled),
+                                contentDescription = "Đã lưu",
+                                tint = activeColor,
+                                modifier = Modifier.size(dimens.iconS)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.BookmarkBorder,
+                                contentDescription = "Lưu",
+                                tint = inactiveColor,
+                                modifier = Modifier.size(dimens.iconS)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (model.isSaved) "Đã lưu" else "Lưu",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (model.isSaved) activeColor else inactiveColor,
+                            maxLines = 1
                         )
                     }
-                    Spacer(modifier = Modifier.width(dimens.spacingXs))
-                    Text(
-                        text = if (model.isSaved) "Đã lưu" else "Lưu",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (model.isSaved) activeColor else inactiveColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun VectorActionButton(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val dimens = StudentTheme.dimens
+    Row(
+        modifier = modifier
+            .height(dimens.buttonHeightS)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -829,7 +1213,7 @@ private fun ReviewActionButton(
         modifier = modifier
             .height(dimens.buttonHeightS)
             .clickable(onClick = onClick)
-            .padding(horizontal = dimens.spacingXs),
+            .padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -837,12 +1221,12 @@ private fun ReviewActionButton(
             painter = painterResource(iconRes),
             contentDescription = label,
             tint = tint,
-            modifier = Modifier.size(dimens.iconS)
+            modifier = Modifier.size(16.dp)
         )
-        Spacer(modifier = Modifier.width(dimens.spacingXs))
+        Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = tint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -1010,7 +1394,7 @@ private fun ReviewMediaTile(
     Box(
         modifier = modifier
             .height(heightDp.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(if (isVideo) StudentTheme.colors.mediaDarkBg else MaterialTheme.colorScheme.surfaceVariant)
             .clickable {
                 if (isVideo) onVideoClick(value) else onImageClick(value)
@@ -1073,9 +1457,9 @@ private fun WriteReviewBottomBar(
 ) {
     val dimens = StudentTheme.dimens
     val promptText = if (existingRating != null) {
-        "Đã đánh giá (${String.format(Locale.getDefault(), "%.1f★", existingRating)}) • Chạm để chỉnh sửa"
+        "Đã đánh giá (${ReviewStructuredMeta.formatScore(existingRating)}/5) · Chạm để chỉnh sửa"
     } else {
-        stringResource(R.string.review_input_hint)
+        "Viết review thực tế (ảnh món, giá trả, 6 tiêu chí)..."
     }
 
     Surface(
@@ -1195,63 +1579,65 @@ private fun ReviewShimmerItem() {
 private fun sampleReviewScreenState(): ReviewScreenUiState {
     val sampleReview = Review().apply {
         reviewId = "r1"
-        authorName = "Nguyễn Văn Sơn"
-        rating = 5.0f
-        title = "Cơm niêu sốt bò tiêu đen thơm giòn"
-        reviewText = "Đồ ăn ở đây rất ngon, đặc biệt là món bún chả và cơm niêu. Giá cả phù hợp với sinh viên, quán sạch sẽ thoáng mát."
-        tag = "#ngon #rẻ #sạch sẽ"
+        authorName = "Nguyễn Minh Anh"
+        authorUniversity = "ĐH Bách Khoa Hà Nội"
+        rating = 4.5f
+        tasteRating = 4.5f
+        portionRating = 4.0f
+        hygieneRating = 4.0f
+        priceRating = 5.0f
+        serviceRating = 4.5f
+        spaceRating = 4.0f
+        spentAmount = 32000L
+        orderedItems = mutableListOf("Cơm gà cô Lan")
+        diningMode = "DINE_IN"
+        visitTimeSlot = "NOON"
+        visitedAt = "2026-12-28"
+        isVerifiedCheckin = true
+        trustScore = 92
+        reviewText = "Giá sinh viên, phần ăn khá đầy đặn, phù hợp ăn trưa."
+        tag = "#ngon #gia-sinh-vien #khau-phan-day"
+        helpfulCount = 18
         likeCount = 12
         commentCount = 4
-        ownerReply = "Cảm ơn bạn đã ủng hộ quán ạ! Hẹn gặp bạn lần sau nhé!"
-        ownerReplyTime = System.currentTimeMillis() - 3600_000L
     }
     return ReviewScreenUiState(
-        title = "Đánh giá",
-        averageRating = 4.8f,
+        title = "Đánh giá thực tế",
+        averageRating = 4.6f,
         totalReviews = 36,
         starCounts = listOf(0, 1, 1, 2, 6, 26),
+        structuredSummary = StructuredReviewSummaryUi(
+            avgTaste = 4.6f,
+            avgPortion = 4.4f,
+            avgHygiene = 4.2f,
+            avgPrice = 4.8f,
+            avgService = 4.5f,
+            avgSpace = 4.1f,
+            avgSpentAmount = 32000L,
+            verifiedCount = 24,
+            withPhotoCount = 19
+        ),
         reviews = listOf(
             ReviewCardUi(
                 review = sampleReview,
                 reviewId = "r1",
-                authorName = "Nguyễn Văn Sơn",
+                authorName = "Nguyễn Minh Anh",
                 authorAvatar = null,
-                isOwnedByCurrentUser = true,
+                isOwnedByCurrentUser = false,
                 isLiked = true,
                 likeCount = 12,
+                isHelpful = true,
+                helpfulCount = 18,
                 commentCount = 4,
                 isShared = false,
                 shareCount = 1,
                 isSaved = false,
                 saveCount = 2,
-                ownerReply = sampleReview.ownerReply,
-                ownerReplyTime = sampleReview.ownerReplyTime
+                ownerReply = null,
+                ownerReplyTime = 0L
             )
         )
     )
-}
-
-@Preview(showBackground = true, name = "ReviewScreen - Light")
-@Composable
-private fun ReviewScreenLightPreview() {
-    StudentTheme(darkTheme = false) {
-        ReviewScreen(
-            uiState = sampleReviewScreenState(),
-            onBackClick = {},
-            onTabSelect = {},
-            onStarFilterSelect = {},
-            onOpenWriteReview = {},
-            onLikeClick = {},
-            onCommentClick = {},
-            onShareClick = {},
-            onSaveClick = {},
-            onEditClick = {},
-            onDeleteClick = {},
-            onReportClick = {},
-            onImageClick = {},
-            onVideoClick = {}
-        )
-    }
 }
 
 @Preview(showBackground = true, name = "ReviewScreen - Dark")
@@ -1265,6 +1651,7 @@ private fun ReviewScreenDarkPreview() {
             onStarFilterSelect = {},
             onOpenWriteReview = {},
             onLikeClick = {},
+            onHelpfulClick = {},
             onCommentClick = {},
             onShareClick = {},
             onSaveClick = {},

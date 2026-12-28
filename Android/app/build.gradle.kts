@@ -25,12 +25,10 @@ android {
         val lp = rootProject.file("local.properties")
         if (lp.exists()) lp.inputStream().use { props.load(it) }
 
-        val googleMapsApiKey = props.getProperty("GOOGLE_MAPS_API_KEY", "")
         val r2WorkerUrl = props.getProperty("R2_WORKER_URL", "")
         val r2AppToken = props.getProperty("R2_APP_TOKEN", "")
         buildConfigField("String", "R2_WORKER_URL", "\"$r2WorkerUrl\"")
         buildConfigField("String", "R2_APP_TOKEN", "\"$r2AppToken\"")
-        manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = googleMapsApiKey
     }
 
     buildTypes {
@@ -78,10 +76,9 @@ dependencies {
     // Splash
     implementation("androidx.core:core-splashscreen:1.0.1")
 
-    // Google Maps + Location
-    implementation("com.google.android.gms:play-services-maps:18.2.0")
+    // MapLibre GL Vector Maps (miễn phí 100%, không cần API key / Billing — đồng bộ với Web) + GPS Location
+    implementation("org.maplibre.gl:android-sdk:11.13.5")
     implementation("com.google.android.gms:play-services-location:21.3.0")
-    implementation("com.google.maps.android:android-maps-utils:3.8.2")
 
     // Image
     implementation("com.github.bumptech.glide:glide:4.16.0")

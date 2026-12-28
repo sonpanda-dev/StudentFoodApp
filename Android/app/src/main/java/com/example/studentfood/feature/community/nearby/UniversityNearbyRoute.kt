@@ -1,7 +1,6 @@
 package com.example.studentfood.feature.community.nearby
 
 import android.content.Intent
-import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -16,10 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.material3.MaterialTheme
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.asFlow
@@ -31,18 +28,14 @@ import com.example.studentfood.feature.student.nearby.NearbyQuickInfoBottomSheet
 import com.example.studentfood.feature.student.nearby.NearbySheetSnap
 import com.example.studentfood.feature.student.nearby.map.NearbyClusterManager
 import com.example.studentfood.feature.student.nearby.map.NearbyMapController
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.GoogleMap
-import com.google.android.gms.maps.MapView
-import com.google.android.gms.maps.model.BitmapDescriptorFactory
-import com.google.android.gms.maps.model.Circle
-import com.google.android.gms.maps.model.CircleOptions
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.Marker
-import com.google.android.gms.maps.model.MarkerOptions
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
 
 /**
- * Stateful Compose Route cho Tab Quán ăn quanh trường đại học (Google Maps + bán kính 1km + Clustering).
+ * Stateful Compose Route cho Tab Quán ăn quanh trường đại học (MapLibre GL + bán kính 1km + Price-Pill Clustering).
  */
 @Composable
 fun UniversityNearbyRoute(
@@ -53,7 +46,6 @@ fun UniversityNearbyRoute(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val primaryColorArgb = MaterialTheme.colorScheme.primary.toArgb()
 
     val hasUniversity by remember(viewModel) { viewModel.getHasUniversityLiveData().asFlow() }
         .collectAsState(initial = viewModel.getHasUniversityLiveData().value == true)
@@ -71,13 +63,14 @@ fun UniversityNearbyRoute(
     var sheetSnap by rememberSaveable { mutableStateOf(NearbySheetSnap.HALF) }
     var selectedPlace by remember { mutableStateOf<Place?>(null) }
 
-    var googleMap by remember { mutableStateOf<GoogleMap?>(null) }
+    var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var clusterManager by remember { mutableStateOf<NearbyClusterManager?>(null) }
     var mapController by remember { mutableStateOf<NearbyMapController?>(null) }
-    var uniCircle by remember { mutableStateOf<Circle?>(null) }
-    var uniMarker by remember { mutableStateOf<Marker?>(null) }
 
-    val mapView = remember { MapView(context) }
+    val mapView = remember {
+        MapLibre.getInstance(context)
+        MapView(context)
+    }
 
     DisposableEffect(lifecycleOwner, mapView) {
         var mapCreated = false
@@ -117,38 +110,20 @@ fun UniversityNearbyRoute(
         }
     }
 
-    // Vẽ marker trường + vòng tròn bán kính 1km mỗi khi university hoặc map sẵn sàng
-    LaunchedEffect(university, googleMap) {
-        val map = googleMap ?: return@LaunchedEffect
+    LaunchedEffect(university, mapLibreMap, mapController) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        val controller = mapController ?: return@LaunchedEffect
         val uni = university ?: return@LaunchedEffect
         val lat = uni.latitude ?: return@LaunchedEffect
         val lng = uni.longitude ?: return@LaunchedEffect
         if (lat == 0.0 && lng == 0.0) return@LaunchedEffect
 
         val pos = LatLng(lat, lng)
-        uniCircle?.remove()
-        uniMarker?.remove()
-
-        uniCircle = map.addCircle(
-            CircleOptions()
-                .center(pos)
-                .radius(1000.0)
-                .strokeWidth(3f)
-                .strokeColor(primaryColorArgb)
-                .fillColor(AndroidColor.argb(25, 33, 150, 243))
-        )
-        uniMarker = map.addMarker(
-            MarkerOptions()
-                .position(pos)
-                .title(uni.name ?: "Trường đại học")
-                .snippet("Tâm điểm tìm kiếm (Bán kính 1km)")
-                .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE))
-                .zIndex(3.0f)
-        )
-        map.animateCamera(CameraUpdateFactory.newLatLngZoom(pos, 15.2f))
+        controller.updateSearchRadiusCircle(pos, 1.0, true)
+        controller.updateCampusAnchorMarker(pos, uni.shortName?.takeIf { it.isNotBlank() } ?: uni.name)
+        map.animateCamera(CameraUpdateFactory.newLatLngZoom(pos, 14.8))
     }
 
-    // Cập nhật cluster markers khi danh sách quán thay đổi
     LaunchedEffect(places, clusterManager) {
         clusterManager?.updateItems(places.toMutableList())
     }
@@ -181,9 +156,9 @@ fun UniversityNearbyRoute(
         onSheetSnapChange = { sheetSnap = it },
         onSelectUniversityClick = onSelectUniversityClick,
         onCenterUniversityClick = {
-            val map = googleMap ?: return@UniversityNearbyScreen
+            val map = mapLibreMap ?: return@UniversityNearbyScreen
             if (uniLat != 0.0 || uniLng != 0.0) {
-                map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(uniLat, uniLng), 15.5f))
+                map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(uniLat, uniLng), 15.0))
             }
         },
         onCategorySelected = { categoryId ->
@@ -199,22 +174,27 @@ fun UniversityNearbyRoute(
             factory = { mapView },
             modifier = Modifier.fillMaxSize(),
             update = { view ->
-                if (googleMap == null) {
+                if (mapLibreMap == null) {
                     view.getMapAsync { map ->
-                        googleMap = map
-                        val controller = NearbyMapController(context, map).also {
-                            it.applyMapStyle()
-                        }
+                        mapLibreMap = map
+                        val controller = NearbyMapController(context, map)
                         mapController = controller
 
                         map.uiSettings.apply {
-                            isZoomControlsEnabled = false
-                            isMyLocationButtonEnabled = false
                             isCompassEnabled = false
-                            isMapToolbarEnabled = false
+                            isLogoEnabled = false
+                            isAttributionEnabled = true
+                            isTiltGesturesEnabled = false
                         }
                         val density = context.resources.displayMetrics.density
-                        map.setPadding(0, (75 * density).toInt(), 0, (140 * density).toInt())
+                        map.moveCamera(
+                            CameraUpdateFactory.paddingTo(
+                                0.0,
+                                (75 * density).toDouble(),
+                                0.0,
+                                (140 * density).toDouble()
+                            )
+                        )
 
                         val cluster = NearbyClusterManager(context, map)
                         cluster.setOnClusterItemClickListener { item ->
@@ -225,11 +205,17 @@ fun UniversityNearbyRoute(
                             }
                             true
                         }
-                        clusterManager = cluster
-
-                        map.setOnMapClickListener {
+                        cluster.setOnEmptyMapClickListener {
                             cluster.clearHighlight()
                             selectedPlace = null
+                        }
+                        clusterManager = cluster
+
+                        controller.applyMapStyle { style ->
+                            cluster.onStyleLoaded(style)
+                            if (places.isNotEmpty()) {
+                                cluster.updateItems(places.toMutableList())
+                            }
                         }
                     }
                 }
@@ -243,6 +229,7 @@ fun UniversityNearbyRoute(
             place = currentSelected,
             refLat = uniLat,
             refLng = uniLng,
+            anchorLabel = university?.shortName?.takeIf { it.isNotBlank() } ?: university?.name,
             onDismiss = {
                 clusterManager?.clearHighlight()
                 selectedPlace = null
@@ -261,17 +248,11 @@ fun UniversityNearbyRoute(
                 val lat = place.lat
                 val lon = place.lon
                 if (lat != null && lon != null && (lat != 0.0 || lon != 0.0)) {
-                    val uri = Uri.parse("google.navigation:q=$lat,$lon")
+                    val uri = Uri.parse("geo:$lat,$lon?q=$lat,$lon(${Uri.encode(PlaceUiMapper.getName(place))})")
                     try {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, uri).setPackage("com.google.android.apps.maps")
-                        )
+                        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
                     } catch (_: Exception) {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        } catch (_: Exception) {
-                            Toast.makeText(context, "Không tìm thấy ứng dụng bản đồ", Toast.LENGTH_SHORT).show()
-                        }
+                        Toast.makeText(context, "Không tìm thấy ứng dụng bản đồ", Toast.LENGTH_SHORT).show()
                     }
                 } else {
                     Toast.makeText(context, "Địa điểm chưa có tọa độ bản đồ", Toast.LENGTH_SHORT).show()

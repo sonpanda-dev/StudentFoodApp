@@ -266,8 +266,8 @@ export const AiAssistantModal: React.FC = () => {
         </div>
       )}
 
-      {/* Header matching chatbot.png + desktop 72px header alignment */}
-      <div className="px-4 h-16 lg:h-[72px] border-b border-sf-outline-variant/60 flex items-center justify-between gap-3 bg-sf-surface shrink-0">
+      {/* Header matching chatbot.png + compact desktop right-panel header */}
+      <div className="px-4 h-16 lg:h-14 border-b border-sf-outline-variant/60 flex items-center justify-between gap-3 bg-sf-surface shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-full bg-sf-soft text-sf-primary flex items-center justify-center shrink-0">
             <Sparkles aria-hidden="true" className="w-5 h-5" />
@@ -340,7 +340,7 @@ export const AiAssistantModal: React.FC = () => {
                 <div
                   className={`max-w-[88%] rounded-[20px] px-4 py-2.5 text-[13.5px] leading-relaxed whitespace-pre-wrap ${
                     m.role === 'user'
-                      ? 'bg-sf-primary text-white rounded-br-md'
+                      ? 'sf-gradient-btn text-white rounded-br-md'
                       : 'bg-sf-surface border border-sf-outline-variant/70 text-sf-on-surface rounded-bl-md'
                   }`}
                 >
@@ -472,7 +472,7 @@ export const AiAssistantModal: React.FC = () => {
           aria-label="Gửi tin nhắn cho AI"
           className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition ${
             input.trim()
-              ? 'bg-sf-primary text-white'
+              ? 'sf-gradient-btn text-white'
               : 'bg-sf-surface-variant text-sf-on-surface-variant'
           }`}
         >
@@ -489,7 +489,7 @@ export const AiAssistantModal: React.FC = () => {
   return (
     <>
       {isDesktop ? (
-        /* Desktop Web: Docked Right Sidebar (mở bên phải song song nội dung chính) */
+        /* Desktop Web: Docked Right Sidebar below 72px full-width header */
         <aside
           ref={(el) => {
             panelRef.current = el;
@@ -497,7 +497,7 @@ export const AiAssistantModal: React.FC = () => {
           role="complementary"
           aria-label="Trợ lý AI StudentFood"
           tabIndex={-1}
-          className="hidden lg:flex w-[390px] xl:w-[420px] shrink-0 sticky top-0 h-dvh bg-sf-bg border-l border-sf-outline-variant/80 shadow-[-4px_0_24px_-12px_rgba(0,0,0,0.12)] flex-col overflow-hidden focus:outline-none z-sticky sf-theme-transition"
+          className="hidden lg:flex w-[380px] xl:w-[400px] shrink-0 sticky top-[72px] h-[calc(100dvh-72px)] bg-sf-bg border-l border-sf-outline-variant/80 shadow-[-4px_0_24px_-12px_rgba(0,0,0,0.12)] flex-col overflow-hidden focus:outline-none z-sticky sf-theme-transition"
         >
           {panelBody}
         </aside>

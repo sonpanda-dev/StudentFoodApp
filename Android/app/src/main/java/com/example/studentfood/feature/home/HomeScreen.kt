@@ -42,6 +42,9 @@ import com.example.studentfood.feature.home.banner.BannerItem
 import com.example.studentfood.feature.home.banner.HomeBannerSection
 import com.example.studentfood.feature.home.category.HomeCategorySection
 import com.example.studentfood.feature.home.budget.FoodBudgetSection
+import com.example.studentfood.feature.home.budget.StudentNeedDiscoverySection
+import com.example.studentfood.feature.home.budget.StudentNeedScenarioItem
+import com.example.studentfood.feature.home.compare.HomeDishCompareSection
 import com.example.studentfood.feature.home.common.components.HomeCampusTrendingSection
 import com.example.studentfood.feature.home.common.components.HomePlaceFilterRow
 import com.example.studentfood.feature.home.common.components.HomePlaceHorizontalCard
@@ -65,7 +68,9 @@ import com.example.studentfood.feature.home.common.components.toHomePlaceCardMod
  */
 private object HomeFeedContentType {
     const val HEADER = "header"
+    const val SCENARIOS = "scenarios"
     const val BUDGET = "budget"
+    const val DISH_COMPARE = "dish_compare"
     const val BANNER = "banner"
     const val CATEGORIES = "categories"
     const val DEALS = "deals"
@@ -105,6 +110,8 @@ fun HomeScreen(
     onBudgetSelected: (Int?) -> Unit,
     onPlaceClick: (String) -> Unit,
     onViewAllBudgetClick: ((Int) -> Unit)? = null,
+    onScenarioClick: (StudentNeedScenarioItem) -> Unit = { onFilterClick() },
+    onDishCompareClick: (String) -> Unit = {},
     onDealClick: (StudentDealUiModel) -> Unit = { onPlaceClick(it.placeId) }
 ) {
     val dimens = StudentTheme.dimens
@@ -170,6 +177,15 @@ fun HomeScreen(
                 )
             }
 
+            // 2.5. STUDENT NEED SCENARIOS ("Bạn đang cần tìm quán kiểu nào?" — 6 kịch bản nhu cầu sinh viên)
+            item(key = "home_student_scenarios", contentType = HomeFeedContentType.SCENARIOS) {
+                Spacer(modifier = Modifier.height(dimens.spacingXl))
+                StudentNeedDiscoverySection(
+                    onScenarioClick = onScenarioClick,
+                    onOpenFullFilterClick = onFilterClick
+                )
+            }
+
             // 3. FOOD BUDGET (chọn ngân sách ăn uống của sinh viên)
             item(key = "home_budget", contentType = HomeFeedContentType.BUDGET) {
                 Spacer(modifier = Modifier.height(dimens.spacingXl))
@@ -181,6 +197,12 @@ fun HomeScreen(
                     onPlaceClick = onPlaceClick,
                     onViewAllBudgetClick = onViewAllBudgetClick
                 )
+            }
+
+            // 3.5. DISH PRICE & PORTION COMPARISON (Priority #3 — Feature 1.3)
+            item(key = "home_dish_compare", contentType = HomeFeedContentType.DISH_COMPARE) {
+                Spacer(modifier = Modifier.height(dimens.spacingXl))
+                HomeDishCompareSection(onOpenDishCompare = onDishCompareClick)
             }
 
             // 5. CATEGORIES (2-Row Horizontal Scroll — không dùng LazyHorizontalGrid lồng nhau)

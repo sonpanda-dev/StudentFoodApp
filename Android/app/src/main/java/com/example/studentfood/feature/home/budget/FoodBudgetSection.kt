@@ -1,7 +1,6 @@
 package com.example.studentfood.feature.home.budget
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material3.FilterChip
@@ -35,25 +33,64 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.studentfood.core.ui.theme.StudentAmbientBackground
 import com.example.studentfood.core.ui.theme.StudentTheme
+import com.example.studentfood.domain.model.place.Place
 import com.example.studentfood.feature.home.common.components.HomePlaceCardModel
 import com.example.studentfood.feature.home.common.components.HomePlaceHorizontalCard
 import com.example.studentfood.feature.home.common.components.HomeSectionHeader
+import com.example.studentfood.feature.place.PlaceUiMapper
 
 /**
- * Các mức ngân sách ăn uống nhanh dành cho sinh viên (VNĐ).
- * null = không giới hạn ngân sách.
+ * Các mức ngân sách ăn uống chuẩn sinh viên (VNĐ) — đồng bộ 100% giữa Web & Android:
+ * - null: Tất cả
+ * - 20_000: Dưới 20K (0 – 20K)
+ * - 35_000: 20K – 35K
+ * - 50_000: 35K – 50K
+ * - 50_001: Trên 50K
  */
-val STUDENT_BUDGET_OPTIONS: List<Pair<Int?, String>> = listOf(
-    null to "Tất cả",
-    20_000 to "Dưới 20K",
-    30_000 to "Dưới 30K",
-    50_000 to "Dưới 50K",
-    100_000 to "Dưới 100K"
+const val BUDGET_CODE_UNDER_20K = 20_000
+const val BUDGET_CODE_20_35K = 35_000
+const val BUDGET_CODE_35_50K = 50_000
+const val BUDGET_CODE_OVER_50K = 50_001
+
+data class StudentBudgetOption(
+    val code: Int?,
+    val label: String,
+    val minPrice: Int?,
+    val maxPrice: Int?
 )
+
+val STUDENT_BUDGET_OPTIONS: List<StudentBudgetOption> = listOf(
+    StudentBudgetOption(null, "Tất cả", null, null),
+    StudentBudgetOption(BUDGET_CODE_UNDER_20K, "Dưới 20K", 0, 20_000),
+    StudentBudgetOption(BUDGET_CODE_20_35K, "20–35K", 20_000, 35_000),
+    StudentBudgetOption(BUDGET_CODE_35_50K, "35–50K", 35_000, 50_000),
+    StudentBudgetOption(BUDGET_CODE_OVER_50K, "Trên 50K", 50_000, null)
+)
+
+fun resolveBudgetOption(code: Int?): StudentBudgetOption? =
+    STUDENT_BUDGET_OPTIONS.firstOrNull { it.code == code }
+
+fun matchesBudgetOption(place: Place?, code: Int?): Boolean {
+    if (place == null || code == null) return true
+    val opt = resolveBudgetOption(code)
+    if (opt == null) {
+        return PlaceUiMapper.matchesBudget(place, code)
+    }
+    val minP = opt.minPrice
+    val maxP = opt.maxPrice
+    if (maxP != null && !PlaceUiMapper.matchesBudget(place, maxP)) {
+        return false
+    }
+    if (minP != null && minP > 0) {
+        val upper = if (place.maxPrice > 0f) place.maxPrice else place.minPrice
+        if (upper <= 0f || upper < minP) return false
+    }
+    return true
+}
 
 /**
  * Khu vực "Hôm nay bạn có bao nhiêu tiền để ăn?" trên Home Feed:
- * hàng chip chọn ngân sách + danh sách quán phù hợp (nếu đã chọn ngân sách).
+ * hàng chip chọn khoảng ngân sách chuẩn + danh sách quán phù hợp.
  */
 @Composable
 fun FoodBudgetSection(
@@ -102,22 +139,33 @@ fun FoodBudgetSection(
             contentPadding = PaddingValues(horizontal = dimens.spacingL),
             horizontalArrangement = Arrangement.spacedBy(dimens.spacingS)
         ) {
-            items(STUDENT_BUDGET_OPTIONS, key = { it.first ?: -1 }) { (maxPrice, label) ->
-                val selected = selectedBudgetMaxPrice == maxPrice
+            items(STUDENT_BUDGET_OPTIONS, key = { it.code ?: -1 }) { opt ->
+                val selected = selectedBudgetMaxPrice == opt.code
                 FilterChip(
                     selected = selected,
-                    onClick = { onBudgetSelected(if (selected && maxPrice != null) null else maxPrice) },
+                    onClick = { onBudgetSelected(if (selected && opt.code != null) null else opt.code) },
+                    leadingIcon = if (opt.code != null) {
+                        {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountBalanceWallet,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    } else null,
                     label = {
                         Text(
-                            text = label,
+                            text = opt.label,
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                             )
                         )
                     },
+                    shape = CircleShape,
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                     )
                 )
             }
@@ -125,17 +173,19 @@ fun FoodBudgetSection(
 
         // Danh sách quán phù hợp ngân sách (chỉ hiển thị khi đã chọn ngân sách)
         if (selectedBudgetMaxPrice != null) {
+            val activeLabel = resolveBudgetOption(selectedBudgetMaxPrice)?.label
+                ?: "dưới ${selectedBudgetMaxPrice / 1000}K"
             Spacer(modifier = Modifier.height(12.dp))
             HomeSectionHeader(
-                title = "Ăn ngon dưới ${formatBudgetLabel(selectedBudgetMaxPrice)}",
-                actionText = if (onViewAllBudgetClick != null) "Xem tất cả" else null,
+                title = "Quán ngon tầm giá $activeLabel",
+                actionText = if (onViewAllBudgetClick != null) "Lọc thêm" else null,
                 onActionClick = onViewAllBudgetClick?.let { cb -> { cb(selectedBudgetMaxPrice) } },
                 badgeText = if (onViewAllBudgetClick == null && budgetCards.isNotEmpty()) "${budgetCards.size} quán" else null
             )
             Spacer(modifier = Modifier.height(10.dp))
             if (budgetCards.isEmpty() && !isLoading) {
                 Text(
-                    text = "Chưa có quán nào trong tầm giá này quanh bạn. Thử mức ngân sách cao hơn nhé.",
+                    text = "Chưa có quán nào trong tầm giá $activeLabel quanh bạn. Thử mức ngân sách khác nhé.",
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -165,23 +215,13 @@ fun FoodBudgetSection(
     }
 }
 
-private fun formatBudgetLabel(maxPriceVnd: Int): String {
-    return when (maxPriceVnd) {
-        20_000 -> "20K"
-        30_000 -> "30K"
-        50_000 -> "50K"
-        100_000 -> "100K"
-        else -> "${maxPriceVnd / 1000}K"
-    }
-}
-
-@Preview(showBackground = true, name = "Food Budget - đã chọn 30K")
+@Preview(showBackground = true, name = "Food Budget - đã chọn 20–35K")
 @Composable
 private fun FoodBudgetSectionPreview() {
     StudentTheme(darkTheme = false) {
         StudentAmbientBackground {
             FoodBudgetSection(
-                selectedBudgetMaxPrice = 30_000,
+                selectedBudgetMaxPrice = BUDGET_CODE_20_35K,
                 budgetCards = emptyList(),
                 isLoading = false,
                 onBudgetSelected = {},

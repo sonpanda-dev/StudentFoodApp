@@ -32,6 +32,9 @@ public class RestaurantSummaryResponse {
     private String avatarUrl;
     private String coverUrl;
     private Boolean isOpenNow;
+    private Boolean hasReliableHours;
+    private String openStatus;
+    private String openStatusLabel;
     private String openingHours;
     private Boolean isVerified;
     private Boolean isPartner;
@@ -62,4 +65,43 @@ public class RestaurantSummaryResponse {
     private java.time.Instant liveStatusUpdatedAt;
     private String liveStatusReporterName;
     private ActiveDealSummary activeDeal;
+    @Builder.Default
+    private List<FeaturedDishSummary> featuredDishes = new ArrayList<>();
+    @Builder.Default
+    private List<ReviewSnippetSummary> recentReviewSnippets = new ArrayList<>();
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class FeaturedDishSummary {
+        private String itemId;
+        private String name;
+        private BigDecimal price;
+        private String photoUrl;
+        private Boolean isSignature;
+        private Integer recommendCount;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ReviewSnippetSummary {
+        private String reviewId;
+        private String authorName;
+        private String authorAvatarUrl;
+        private String universityShortName;
+        private BigDecimal rating;
+        private BigDecimal spentAmount;
+        private BigDecimal portionRating;
+        private BigDecimal tasteRating;
+        private String diningMode;
+        private String content;
+        private String photoUrl;
+        private Boolean verifiedCheckin;
+        private java.time.Instant createdAt;
+    }
 }

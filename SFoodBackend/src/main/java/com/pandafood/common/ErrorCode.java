@@ -51,6 +51,9 @@ public enum ErrorCode {
     USER_NOT_BANNED(HttpStatus.BAD_REQUEST, "Tài khoản người dùng chưa bị khóa nên không thể mở khóa."),
     INVALID_ACTION(HttpStatus.BAD_REQUEST, "Hành động xử lý khiếu nại không hợp lệ."),
     CANNOT_REPORT_SELF(HttpStatus.BAD_REQUEST, "Người dùng không thể tự gửi báo cáo vi phạm cho chính mình."),
+    CANNOT_REVIEW_OWN_PLACE(HttpStatus.FORBIDDEN, "Chủ quán không được tự viết đánh giá cho quán ăn của chính mình."),
+    DUPLICATE_REVIEW_CONTENT(HttpStatus.BAD_REQUEST, "Nội dung đánh giá bị trùng lặp với bài đánh giá gần đây của bạn. Vui lòng chia sẻ trải nghiệm thực tế riêng cho quán này."),
+    REVIEW_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Bạn đang gửi đánh giá quá nhanh hoặc vượt giới hạn đánh giá trong ngày. Vui lòng thử lại sau nhé."),
 
     // 401 Unauthorized
     GOOGLE_EMAIL_NOT_VERIFIED(HttpStatus.UNAUTHORIZED, "Email của tài khoản Google chưa được Google xác minh."),

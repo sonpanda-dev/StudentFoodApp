@@ -12,6 +12,7 @@ import type {
   CheckInItem,
   CommentItem,
   CommunityPost,
+  DishComparisonSummary,
   FavoriteRecord,
   FollowItem,
   FoodBuddyChatInfo,
@@ -26,12 +27,14 @@ import type {
   LeaderboardReview,
   LeaderboardUniversity,
   LeaderboardUser,
+  MapPlacePreview,
   MenuContributionItem,
   PlaceContributionItem,
   PlaceHighlightItem,
   PlaceReviewSummary,
   PointsSummary,
   PointTransaction,
+  PopularCompareDish,
   PromotionItem,
   PublicUserDetail,
   RestaurantDetail,
@@ -167,6 +170,13 @@ export const studentApi = {
     universityId?: string;
     openNow?: boolean;
     amenity?: string;
+    amenities?: string;
+    latitude?: number;
+    longitude?: number;
+    radiusKm?: number;
+    timeSlot?: string;
+    mealNeed?: string;
+    groupSize?: string;
     studentPreset?: string;
     sortBy?: string;
     page?: number;
@@ -180,16 +190,31 @@ export const studentApi = {
   },
 
   async getNearbyPlaces(params: {
-    latitude: number;
-    longitude: number;
+    latitude?: number;
+    longitude?: number;
     radius?: number;
     type?: string;
+    universityId?: string;
+    minPrice?: number;
+    maxPrice?: number;
+    openNow?: boolean;
     sortBy?: string;
     page?: number;
     size?: number;
   }) {
     const { data } = await apiClient.get<ApiResponse<PageResponse<RestaurantSummary>>>(
       '/api/v1/restaurants/nearby',
+      { params }
+    );
+    return data.data;
+  },
+
+  async getMapPlacePreview(
+    placeId: string,
+    params?: { latitude?: number; longitude?: number }
+  ) {
+    const { data } = await apiClient.get<ApiResponse<MapPlacePreview>>(
+      `/api/v1/restaurants/${placeId}/map-preview`,
       { params }
     );
     return data.data;
@@ -408,6 +433,7 @@ export const studentApi = {
       verifiedOnly?: boolean;
       universityId?: string;
       withMedia?: boolean;
+      withPrice?: boolean;
       page?: number;
       size?: number;
     }
@@ -439,14 +465,19 @@ export const studentApi = {
       rating: number;
       title?: string;
       content: string;
-      tags?: string[];
+      tags?: string;
       mediaUrls?: string[];
       tasteRating?: number;
+      portionRating?: number;
+      hygieneRating?: number;
       priceRating?: number;
       spaceRating?: number;
       serviceRating?: number;
       spentAmount?: number;
       orderedItems?: string[];
+      diningMode?: string;
+      visitTimeSlot?: string;
+      visitedAt?: string;
     }
   ) {
     const { data } = await apiClient.post<ApiResponse<ReviewItem & { rewardPointsAdded?: number }>>(
@@ -462,13 +493,19 @@ export const studentApi = {
       rating: number;
       title?: string;
       content: string;
-      tags?: string[];
+      tags?: string;
       mediaUrls?: string[];
       tasteRating?: number;
+      portionRating?: number;
+      hygieneRating?: number;
       priceRating?: number;
       spaceRating?: number;
       serviceRating?: number;
       spentAmount?: number;
+      orderedItems?: string[];
+      diningMode?: string;
+      visitTimeSlot?: string;
+      visitedAt?: string;
     }
   ) {
     const { data } = await apiClient.put<ApiResponse<ReviewItem>>(
@@ -1282,6 +1319,30 @@ export const studentApi = {
       { params: { page, size } }
     );
     return data.data;
+  },
+
+  // ===== Dish Price & Portion Comparison =====
+  async compareDishes(params: {
+    q: string;
+    latitude?: number;
+    longitude?: number;
+    radiusKm?: number;
+    universityId?: string;
+    sortBy?: string;
+  }) {
+    const { data } = await apiClient.get<ApiResponse<DishComparisonSummary>>(
+      '/api/v1/compare/dishes',
+      { params }
+    );
+    return data.data;
+  },
+
+  async getPopularCompareDishes(universityId?: string) {
+    const { data } = await apiClient.get<ApiResponse<PopularCompareDish[]>>(
+      '/api/v1/compare/popular-dishes',
+      { params: { universityId: universityId || undefined } }
+    );
+    return data.data || [];
   },
 
   // ===== Media Upload =====

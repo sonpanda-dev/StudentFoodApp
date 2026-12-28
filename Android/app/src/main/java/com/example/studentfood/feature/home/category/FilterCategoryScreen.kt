@@ -28,23 +28,30 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AttachMoney
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Chair
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.DeliveryDining
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Fastfood
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.LaptopMac
+import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.LocalParking
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,19 +69,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.studentfood.domain.model.place.CategoryFilter
-import com.example.studentfood.feature.home.common.components.HomeTopBar
 import com.example.studentfood.core.ui.theme.StudentAmbientBackground
 import com.example.studentfood.core.ui.theme.StudentGradientButton
 import com.example.studentfood.core.ui.theme.StudentOutlinedPillButton
 import com.example.studentfood.core.ui.theme.StudentTextField
 import com.example.studentfood.core.ui.theme.StudentTheme
+import com.example.studentfood.domain.model.place.CategoryFilter
+import com.example.studentfood.feature.home.common.components.HomeTopBar
 
 private data class SortOptionItem(
     val mode: Int,
@@ -82,11 +90,10 @@ private data class SortOptionItem(
     val icon: ImageVector
 )
 
-private data class FilterToggleOption(
+private data class FilterOptionChip(
+    val id: String,
     val label: String,
-    val icon: ImageVector,
-    val selected: Boolean,
-    val onToggle: () -> Unit
+    val icon: ImageVector
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -99,6 +106,7 @@ fun FilterCategoryScreen(
     val dimens = StudentTheme.dimens
     val studentColors = StudentTheme.colors
 
+    // 1. Ngân sách
     var minPriceText by remember(initialFilter) {
         mutableStateOf(if (initialFilter.minPrice > 0f) initialFilter.minPrice.toInt().toString() else "")
     }
@@ -109,310 +117,541 @@ fun FilterCategoryScreen(
             } else ""
         )
     }
-    var minRating by remember(initialFilter) { mutableFloatStateOf(initialFilter.minRating) }
-    var sortMode by remember(initialFilter) { mutableIntStateOf(initialFilter.sortMode) }
 
-    var isOpenOnly by remember(initialFilter) { mutableStateOf(initialFilter.isOpenOnly) }
-    var isStudentFavOnly by remember(initialFilter) { mutableStateOf(initialFilter.isStudentFavOnly) }
-    var isNightFoodOnly by remember(initialFilter) { mutableStateOf(initialFilter.isNightFoodOnly) }
-    var isPartner by remember(initialFilter) { mutableStateOf(initialFilter.isPartner) }
+    // 2. Khoảng cách (0.5f / 1f / 3f km)
+    var maxDistanceKm by remember(initialFilter) { mutableFloatStateOf(initialFilter.maxDistanceKm) }
 
-    var isWifiOnly by remember(initialFilter) { mutableStateOf(initialFilter.isWifiOnly) }
+    // 3. Thời điểm (MORNING / NOON / EVENING / LATE_NIGHT)
+    var timeSlot by remember(initialFilter) {
+        mutableStateOf(
+            initialFilter.timeSlot?.takeIf { it.isNotBlank() }
+                ?: if (initialFilter.isNightFoodOnly) CategoryFilter.TIME_LATE_NIGHT else null
+        )
+    }
+
+    // 4. Nhu cầu ăn uống (FILLING / SNACK / DRINK)
+    var mealNeed by remember(initialFilter) { mutableStateOf(initialFilter.mealNeed) }
+
+    // 5. Đi cùng ai (SOLO / COUPLE / GROUP)
+    var groupSize by remember(initialFilter) {
+        mutableStateOf(
+            initialFilter.groupSize?.takeIf { it.isNotBlank() }
+                ?: if (initialFilter.isGroupFriendlyOnly) CategoryFilter.GROUP_FRIENDS else null
+        )
+    }
+
+    // Kịch bản nhanh
+    var activeScenario by remember(initialFilter) { mutableStateOf(initialFilter.studentScenario) }
+
+    // 6. Tiện ích quán
+    var isSeatingOnly by remember(initialFilter) { mutableStateOf(initialFilter.isSeatingOnly) }
     var isAirConditionerOnly by remember(initialFilter) { mutableStateOf(initialFilter.isAirConditionerOnly) }
+    var isWifiOnly by remember(initialFilter) { mutableStateOf(initialFilter.isWifiOnly) }
+    var isStudySpaceOnly by remember(initialFilter) { mutableStateOf(initialFilter.isStudySpaceOnly) }
     var isParkingOnly by remember(initialFilter) {
         mutableStateOf(initialFilter.isParkingOnly || initialFilter.isFreeParkingOnly)
     }
     var isQrPaymentOnly by remember(initialFilter) { mutableStateOf(initialFilter.isQrPaymentOnly) }
     var isDeliveryOnly by remember(initialFilter) { mutableStateOf(initialFilter.isDeliveryOnly) }
-    var isStudySpaceOnly by remember(initialFilter) { mutableStateOf(initialFilter.isStudySpaceOnly) }
-    var isQuickMealOnly by remember(initialFilter) { mutableStateOf(initialFilter.isQuickMealOnly) }
-    var isGroupFriendlyOnly by remember(initialFilter) { mutableStateOf(initialFilter.isGroupFriendlyOnly) }
 
-    val sortOptions = remember {
-        listOf(
-            SortOptionItem(0, "Mặc định (Phù hợp nhất)", Icons.Rounded.AutoAwesome),
-            SortOptionItem(3, "Gần tôi nhất", Icons.Rounded.NearMe),
-            SortOptionItem(4, "Đánh giá cao nhất", Icons.Rounded.Star),
-            SortOptionItem(1, "Giá rẻ nhất", Icons.Rounded.AttachMoney),
-            SortOptionItem(2, "Phổ biến / Nhiều đánh giá", Icons.Rounded.TrendingUp)
-        )
-    }
-    val pricePresets = remember {
-        listOf(
-            Triple("Dưới 25k", 0, 25000),
-            Triple("25k - 40k", 25000, 40000),
-            Triple("40k - 70k", 40000, 70000),
-            Triple("Trên 70k", 70000, -1)
-        )
-    }
-    val ratingOptions = remember { listOf(3.5f, 4.0f, 4.5f, 4.8f, 5.0f) }
-
-    val activeFilterCount = listOf(
-        minPriceText.isNotBlank() || maxPriceText.isNotBlank(),
-        minRating > 0f,
-        sortMode != 0,
-        isOpenOnly,
-        isStudentFavOnly,
-        isNightFoodOnly,
-        isPartner,
-        isWifiOnly,
-        isAirConditionerOnly,
-        isParkingOnly,
-        isQrPaymentOnly,
-        isDeliveryOnly,
-        isStudySpaceOnly,
-        isQuickMealOnly,
-        isGroupFriendlyOnly
-    ).count { it }
+    // Trạng thái, đánh giá, sắp xếp
+    var isOpenOnly by remember(initialFilter) { mutableStateOf(initialFilter.isOpenOnly) }
+    var minRating by remember(initialFilter) { mutableFloatStateOf(initialFilter.minRating) }
+    var sortMode by remember(initialFilter) { mutableIntStateOf(initialFilter.sortMode) }
 
     fun resetAllFilters() {
         minPriceText = ""
         maxPriceText = ""
-        minRating = 0f
-        sortMode = 0
-        isOpenOnly = false
-        isStudentFavOnly = false
-        isNightFoodOnly = false
-        isPartner = false
-        isWifiOnly = false
+        maxDistanceKm = 0f
+        timeSlot = null
+        mealNeed = null
+        groupSize = null
+        activeScenario = null
+        isSeatingOnly = false
         isAirConditionerOnly = false
+        isWifiOnly = false
+        isStudySpaceOnly = false
         isParkingOnly = false
         isQrPaymentOnly = false
         isDeliveryOnly = false
-        isStudySpaceOnly = false
-        isQuickMealOnly = false
-        isGroupFriendlyOnly = false
+        isOpenOnly = false
+        minRating = 0f
+        sortMode = CategoryFilter.SORT_DEFAULT
     }
 
-    val studentPresets = listOf(
-        FilterToggleOption(
-            label = "Cuối tháng < 25k",
-            icon = Icons.Rounded.AttachMoney,
-            selected = minPriceText == "0" && maxPriceText == "25000" && sortMode == 1
-        ) {
-            if (minPriceText == "0" && maxPriceText == "25000" && sortMode == 1) {
-                minPriceText = ""; maxPriceText = ""; sortMode = 0
-            } else {
-                resetAllFilters()
-                minPriceText = "0"; maxPriceText = "25000"; sortMode = 1
-            }
-        },
-        FilterToggleOption(
-            label = "Cơm trưa 25k–40k",
-            icon = Icons.Rounded.AccessTime,
-            selected = minPriceText == "25000" && maxPriceText == "40000" && isOpenOnly
-        ) {
-            if (minPriceText == "25000" && maxPriceText == "40000" && isOpenOnly) {
-                minPriceText = ""; maxPriceText = ""; isOpenOnly = false
-            } else {
-                resetAllFilters()
-                minPriceText = "25000"; maxPriceText = "40000"; isOpenOnly = true; sortMode = 3
-            }
-        },
-        FilterToggleOption(
-            label = "Chạy deadline",
-            icon = Icons.Rounded.LaptopMac,
-            selected = isStudySpaceOnly && isWifiOnly
-        ) {
-            if (isStudySpaceOnly && isWifiOnly) {
-                isStudySpaceOnly = false; isWifiOnly = false; isAirConditionerOnly = false
-            } else {
-                resetAllFilters()
-                isStudySpaceOnly = true; isWifiOnly = true; isAirConditionerOnly = true
-            }
-        },
-        FilterToggleOption(
-            label = "Ăn nhanh vào ca",
-            icon = Icons.Rounded.Fastfood,
-            selected = isQuickMealOnly && sortMode == 3
-        ) {
-            if (isQuickMealOnly && sortMode == 3) {
-                isQuickMealOnly = false; sortMode = 0; isOpenOnly = false
-            } else {
-                resetAllFilters()
-                isQuickMealOnly = true; isOpenOnly = true; sortMode = 3
-            }
-        },
-        FilterToggleOption(
-            label = "Đi nhóm chia bill",
-            icon = Icons.Rounded.Groups,
-            selected = isGroupFriendlyOnly
-        ) {
-            if (isGroupFriendlyOnly) {
-                isGroupFriendlyOnly = false; minRating = 0f
-            } else {
-                resetAllFilters()
-                isGroupFriendlyOnly = true; minRating = 4.0f
-            }
-        },
-        FilterToggleOption(
-            label = "Cứu đói sau 22h",
-            icon = Icons.Rounded.NightsStay,
-            selected = isNightFoodOnly
-        ) {
-            if (isNightFoodOnly) {
-                isNightFoodOnly = false
-            } else {
-                resetAllFilters()
-                isNightFoodOnly = true
-            }
+    fun toggleScenario(scenarioId: String) {
+        if (activeScenario == scenarioId) {
+            resetAllFilters()
+            return
         }
-    )
+        val f = CategoryFilter().apply { applyScenario(scenarioId) }
+        minPriceText = if (f.minPrice > 0f) f.minPrice.toInt().toString() else ""
+        maxPriceText = if (f.maxPrice < Float.MAX_VALUE) f.maxPrice.toInt().toString() else ""
+        maxDistanceKm = f.maxDistanceKm
+        timeSlot = f.timeSlot
+        mealNeed = f.mealNeed
+        groupSize = f.groupSize
+        activeScenario = f.studentScenario
+        isSeatingOnly = f.isSeatingOnly
+        isAirConditionerOnly = f.isAirConditionerOnly
+        isWifiOnly = f.isWifiOnly
+        isStudySpaceOnly = f.isStudySpaceOnly
+        isParkingOnly = f.isParkingOnly
+        isQrPaymentOnly = f.isQrPaymentOnly
+        isDeliveryOnly = f.isDeliveryOnly
+        isOpenOnly = f.isOpenOnly
+        minRating = f.minRating
+        sortMode = f.sortMode
+    }
 
-    val statusOptions = listOf(
-        FilterToggleOption("Đang mở cửa", Icons.Rounded.AccessTime, isOpenOnly) { isOpenOnly = !isOpenOnly },
-        FilterToggleOption("SV yêu thích", Icons.Rounded.Favorite, isStudentFavOnly) { isStudentFavOnly = !isStudentFavOnly },
-        FilterToggleOption("Cứu đói sau 22h", Icons.Rounded.NightsStay, isNightFoodOnly) { isNightFoodOnly = !isNightFoodOnly },
-        FilterToggleOption("Quán học bài / Ổ cắm", Icons.Rounded.LaptopMac, isStudySpaceOnly) { isStudySpaceOnly = !isStudySpaceOnly },
-        FilterToggleOption("Ăn nhanh vào ca", Icons.Rounded.Fastfood, isQuickMealOnly) { isQuickMealOnly = !isQuickMealOnly },
-        FilterToggleOption("Đi nhóm chia bill", Icons.Rounded.Groups, isGroupFriendlyOnly) { isGroupFriendlyOnly = !isGroupFriendlyOnly },
-        FilterToggleOption("Đối tác xác thực", Icons.Rounded.Verified, isPartner) { isPartner = !isPartner }
-    )
+    val scenarioOptions = remember {
+        listOf(
+            FilterOptionChip(CategoryFilter.SCENARIO_BUDGET_25K, "Có 25K ăn gì?", Icons.Rounded.AccountBalanceWallet),
+            FilterOptionChip(CategoryFilter.SCENARIO_NEAR_CAMPUS, "Ngon gần trường", Icons.Rounded.LocationOn),
+            FilterOptionChip(CategoryFilter.SCENARIO_GROUP_BILL, "Nhóm 4 người", Icons.Rounded.Groups),
+            FilterOptionChip(CategoryFilter.SCENARIO_LATE_NIGHT, "Đồ ăn đêm", Icons.Rounded.NightsStay),
+            FilterOptionChip(CategoryFilter.SCENARIO_GOOD_AND_CHEAP, "Vừa ngon vừa rẻ", Icons.Rounded.WorkspacePremium),
+            FilterOptionChip(CategoryFilter.SCENARIO_STUDY_DEADLINE, "Ngồi học bài", Icons.Rounded.LaptopMac)
+        )
+    }
 
-    val amenityOptions = listOf(
-        FilterToggleOption("Wi-Fi", Icons.Rounded.Wifi, isWifiOnly) { isWifiOnly = !isWifiOnly },
-        FilterToggleOption("Điều hòa", Icons.Rounded.AcUnit, isAirConditionerOnly) { isAirConditionerOnly = !isAirConditionerOnly },
-        FilterToggleOption("Gửi xe", Icons.Rounded.LocalParking, isParkingOnly) { isParkingOnly = !isParkingOnly },
-        FilterToggleOption("Thanh toán QR", Icons.Rounded.QrCode2, isQrPaymentOnly) { isQrPaymentOnly = !isQrPaymentOnly },
-        FilterToggleOption("Giao hàng", Icons.Rounded.DeliveryDining, isDeliveryOnly) { isDeliveryOnly = !isDeliveryOnly }
-    )
+    val pricePresets = remember {
+        listOf(
+            Triple("Dưới 20K", 0, 20000),
+            Triple("20K – 35K", 20000, 35000),
+            Triple("35K – 50K", 35000, 50000),
+            Triple("Trên 50K", 50000, -1)
+        )
+    }
 
-    val parsedMinPrice = minPriceText.toFloatOrNull() ?: 0f
-    val parsedMaxPrice = maxPriceText.toFloatOrNull() ?: Float.MAX_VALUE
-    val hasPriceOrderWarning = maxPriceText.isNotBlank() && parsedMinPrice > parsedMaxPrice
+    val distanceOptions = remember {
+        listOf(
+            0.5f to "≤ 500m",
+            1f to "≤ 1km",
+            3f to "≤ 3km"
+        )
+    }
+
+    val timeSlotOptions = remember {
+        listOf(
+            FilterOptionChip(CategoryFilter.TIME_MORNING, "Sáng", Icons.Rounded.WbTwilight),
+            FilterOptionChip(CategoryFilter.TIME_NOON, "Trưa", Icons.Rounded.WbSunny),
+            FilterOptionChip(CategoryFilter.TIME_EVENING, "Tối", Icons.Rounded.AccessTime),
+            FilterOptionChip(CategoryFilter.TIME_LATE_NIGHT, "Đêm", Icons.Rounded.NightsStay)
+        )
+    }
+
+    val mealNeedOptions = remember {
+        listOf(
+            FilterOptionChip(CategoryFilter.NEED_FILLING, "Ăn no", Icons.Rounded.Restaurant),
+            FilterOptionChip(CategoryFilter.NEED_SNACK, "Ăn vặt", Icons.Rounded.Cookie),
+            FilterOptionChip(CategoryFilter.NEED_DRINK, "Uống nước", Icons.Rounded.LocalCafe)
+        )
+    }
+
+    val groupOptions = remember {
+        listOf(
+            FilterOptionChip(CategoryFilter.GROUP_SOLO, "Đi một mình", Icons.Rounded.Person),
+            FilterOptionChip(CategoryFilter.GROUP_COUPLE, "Đi đôi", Icons.Rounded.Groups),
+            FilterOptionChip(CategoryFilter.GROUP_FRIENDS, "Nhóm bạn", Icons.Rounded.Groups)
+        )
+    }
+
+    val sortOptions = remember {
+        listOf(
+            SortOptionItem(CategoryFilter.SORT_DEFAULT, "Phù hợp nhất", Icons.Rounded.AutoAwesome),
+            SortOptionItem(CategoryFilter.SORT_GOOD_AND_CHEAP, "Vừa ngon vừa rẻ", Icons.Rounded.WorkspacePremium),
+            SortOptionItem(CategoryFilter.SORT_NEAREST, "Gần tôi nhất", Icons.Rounded.NearMe),
+            SortOptionItem(CategoryFilter.SORT_TOP_RATED, "Đánh giá cao nhất", Icons.Rounded.Star),
+            SortOptionItem(CategoryFilter.SORT_CHEAPEST, "Giá rẻ nhất", Icons.Rounded.AttachMoney),
+            SortOptionItem(CategoryFilter.SORT_POPULAR, "Phổ biến nhất", Icons.Rounded.TrendingUp)
+        )
+    }
+
+    val ratingOptions = remember { listOf(3.5f, 4.0f, 4.5f) }
+
+    val activeFilterCount = listOf(
+        minPriceText.isNotBlank() || maxPriceText.isNotBlank(),
+        maxDistanceKm > 0f,
+        !timeSlot.isNullOrBlank(),
+        !mealNeed.isNullOrBlank(),
+        !groupSize.isNullOrBlank(),
+        isSeatingOnly,
+        isAirConditionerOnly,
+        isWifiOnly,
+        isStudySpaceOnly,
+        isParkingOnly,
+        isQrPaymentOnly,
+        isDeliveryOnly,
+        isOpenOnly,
+        minRating > 0f,
+        sortMode != CategoryFilter.SORT_DEFAULT
+    ).count { it }
 
     StudentAmbientBackground {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-            HomeTopBar(
-                title = "Bộ lọc nâng cao",
-                onBack = onBack,
-                trailingContent = {
-                    if (activeFilterCount > 0) {
-                        Surface(
-                            modifier = Modifier
-                                .padding(end = dimens.spacingS)
-                                .clip(CircleShape)
-                                .clickable(onClick = ::resetAllFilters),
-                            shape = CircleShape,
-                            color = studentColors.brandSoftContainer
-                        ) {
-                            Text(
-                                text = "Đặt lại ($activeFilterCount)",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = studentColors.brandText,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = dimens.spacingL, vertical = dimens.spacingS),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                // 0. Combo lọc nhanh chuẩn HSSV (1 chạm)
-                FilterSectionCard(
-                    title = "Combo chuẩn HSSV",
-                    badgeText = "1 chạm"
-                ) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        studentPresets.forEach { preset ->
-                            FilterPillChip(
-                                label = preset.label,
-                                selected = preset.selected,
-                                onClick = preset.onToggle,
-                                leadingIcon = preset.icon
-                            )
-                        }
-                    }
-                }
-
-                // 1. Sắp xếp theo
-                FilterSectionCard(title = "Sắp xếp theo") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        sortOptions.forEach { option ->
-                            val selected = sortMode == option.mode
+            Column(modifier = Modifier.fillMaxSize()) {
+                HomeTopBar(
+                    title = "Bộ lọc 6 tiêu chí",
+                    onBack = onBack,
+                    trailingContent = {
+                        if (activeFilterCount > 0) {
                             Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable { sortMode = option.mode },
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (selected) {
-                                    studentColors.brandSoftContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                                },
-                                border = BorderStroke(
-                                    width = if (selected) 1.2.dp else 1.dp,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                                shape = CircleShape,
+                                color = studentColors.brandSoftContainer
+                            ) {
+                                Text(
+                                    text = "$activeFilterCount tiêu chí",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.5.sp
+                                    ),
+                                    color = studentColors.brandText,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                )
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = dimens.spacingL, vertical = dimens.spacingS),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Kịch bản nhu cầu sinh viên nhanh
+                    FilterSectionCard(
+                        title = "Chọn nhanh theo tình huống",
+                        badgeText = "1 chạm"
+                    ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            scenarioOptions.forEach { sc ->
+                                FilterPillChip(
+                                    label = sc.label,
+                                    selected = activeScenario == sc.id,
+                                    leadingIcon = sc.icon,
+                                    onClick = { toggleScenario(sc.id) }
+                                )
+                            }
+                        }
+                    }
+
+                    // 1. Theo ngân sách
+                    FilterSectionCard(
+                        title = "1. Theo ngân sách",
+                        badgeText = formatPriceBadge(minPriceText, maxPriceText)
+                    ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            pricePresets.forEach { (label, minVal, maxVal) ->
+                                val expMin = if (minVal > 0) minVal.toString() else ""
+                                val expMax = if (maxVal > 0) maxVal.toString() else ""
+                                val isSelected = minPriceText == expMin && maxPriceText == expMax
+                                FilterPillChip(
+                                    label = label,
+                                    selected = isSelected,
+                                    leadingIcon = Icons.Rounded.AccountBalanceWallet,
+                                    onClick = {
+                                        activeScenario = null
+                                        if (isSelected) {
+                                            minPriceText = ""
+                                            maxPriceText = ""
+                                        } else {
+                                            minPriceText = expMin
+                                            maxPriceText = expMax
+                                        }
                                     }
                                 )
-                            ) {
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            StudentTextField(
+                                value = minPriceText,
+                                onValueChange = { input ->
+                                    activeScenario = null
+                                    minPriceText = input.filter { it.isDigit() }
+                                },
+                                label = "Từ (đ)",
+                                placeholder = "0",
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "–",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            StudentTextField(
+                                value = maxPriceText,
+                                onValueChange = { input ->
+                                    activeScenario = null
+                                    maxPriceText = input.filter { it.isDigit() }
+                                },
+                                label = "Đến (đ)",
+                                placeholder = "50000",
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    // 2. Theo khoảng cách
+                    FilterSectionCard(
+                        title = "2. Theo khoảng cách",
+                        badgeText = when (maxDistanceKm) {
+                            0.5f -> "≤ 500m"
+                            1f -> "≤ 1km"
+                            3f -> "≤ 3km"
+                            else -> null
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            distanceOptions.forEach { (km, label) ->
+                                val selected = maxDistanceKm == km
+                                FilterEqualTile(
+                                    label = label,
+                                    icon = Icons.Rounded.LocationOn,
+                                    selected = selected,
+                                    onClick = {
+                                        activeScenario = null
+                                        maxDistanceKm = if (selected) 0f else km
+                                        if (!selected && sortMode == CategoryFilter.SORT_DEFAULT) {
+                                            sortMode = CategoryFilter.SORT_NEAREST
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+
+                    // 3. Theo thời điểm
+                    FilterSectionCard(
+                        title = "3. Theo thời điểm",
+                        badgeText = timeSlotOptions.firstOrNull { it.id == timeSlot }?.label
+                    ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            timeSlotOptions.forEach { slot ->
+                                val selected = timeSlot == slot.id
+                                FilterPillChip(
+                                    label = slot.label,
+                                    selected = selected,
+                                    leadingIcon = slot.icon,
+                                    onClick = {
+                                        activeScenario = null
+                                        timeSlot = if (selected) null else slot.id
+                                    }
+                                )
+                            }
+                            FilterPillChip(
+                                label = "Đang mở cửa",
+                                selected = isOpenOnly,
+                                leadingIcon = Icons.Rounded.AccessTime,
+                                onClick = { isOpenOnly = !isOpenOnly }
+                            )
+                        }
+                    }
+
+                    // 4. Theo nhu cầu
+                    FilterSectionCard(
+                        title = "4. Theo nhu cầu ăn uống",
+                        badgeText = mealNeedOptions.firstOrNull { it.id == mealNeed }?.label
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            mealNeedOptions.forEach { item ->
+                                val selected = mealNeed == item.id
+                                FilterEqualTile(
+                                    label = item.label,
+                                    icon = item.icon,
+                                    selected = selected,
+                                    onClick = {
+                                        activeScenario = null
+                                        mealNeed = if (selected) null else item.id
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+
+                    // 5. Theo nhóm
+                    FilterSectionCard(
+                        title = "5. Đi cùng ai (Nhóm)",
+                        badgeText = groupOptions.firstOrNull { it.id == groupSize }?.label
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            groupOptions.forEach { item ->
+                                val selected = groupSize == item.id
+                                FilterEqualTile(
+                                    label = item.label,
+                                    icon = item.icon,
+                                    selected = selected,
+                                    onClick = {
+                                        activeScenario = null
+                                        groupSize = if (selected) null else item.id
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+
+                    // 6. Theo tiện ích (Chọn nhiều)
+                    FilterSectionCard(
+                        title = "6. Theo tiện ích quán",
+                        badgeText = "Chọn nhiều"
+                    ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterPillChip(
+                                label = "Có chỗ ngồi",
+                                selected = isSeatingOnly,
+                                leadingIcon = Icons.Rounded.Chair,
+                                onClick = { activeScenario = null; isSeatingOnly = !isSeatingOnly }
+                            )
+                            FilterPillChip(
+                                label = "Điều hòa",
+                                selected = isAirConditionerOnly,
+                                leadingIcon = Icons.Rounded.AcUnit,
+                                onClick = { activeScenario = null; isAirConditionerOnly = !isAirConditionerOnly }
+                            )
+                            FilterPillChip(
+                                label = "Wi-Fi",
+                                selected = isWifiOnly,
+                                leadingIcon = Icons.Rounded.Wifi,
+                                onClick = { activeScenario = null; isWifiOnly = !isWifiOnly }
+                            )
+                            FilterPillChip(
+                                label = "Chỗ học bài",
+                                selected = isStudySpaceOnly,
+                                leadingIcon = Icons.Rounded.LaptopMac,
+                                onClick = { activeScenario = null; isStudySpaceOnly = !isStudySpaceOnly }
+                            )
+                            FilterPillChip(
+                                label = "Gửi xe",
+                                selected = isParkingOnly,
+                                leadingIcon = Icons.Rounded.LocalParking,
+                                onClick = { activeScenario = null; isParkingOnly = !isParkingOnly }
+                            )
+                            FilterPillChip(
+                                label = "Thanh toán QR",
+                                selected = isQrPaymentOnly,
+                                leadingIcon = Icons.Rounded.QrCode2,
+                                onClick = { activeScenario = null; isQrPaymentOnly = !isQrPaymentOnly }
+                            )
+                            FilterPillChip(
+                                label = "Giao hàng",
+                                selected = isDeliveryOnly,
+                                leadingIcon = Icons.Rounded.DeliveryDining,
+                                onClick = { activeScenario = null; isDeliveryOnly = !isDeliveryOnly }
+                            )
+                        }
+                    }
+
+                    // Đánh giá tối thiểu
+                    FilterSectionCard(
+                        title = "Đánh giá tối thiểu",
+                        badgeText = if (minRating > 0f) "≥ ${minRating}★" else null
+                    ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterPillChip(
+                                label = "Mọi mức",
+                                selected = minRating == 0f,
+                                onClick = { activeScenario = null; minRating = 0f }
+                            )
+                            ratingOptions.forEach { rating ->
+                                FilterPillChip(
+                                    label = "Từ ${rating}★",
+                                    selected = minRating == rating,
+                                    leadingIcon = Icons.Rounded.Star,
+                                    leadingIconTint = if (minRating == rating) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        Color(0xFFF59E0B)
+                                    },
+                                    onClick = {
+                                        activeScenario = null
+                                        minRating = if (minRating == rating) 0f else rating
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Sắp xếp kết quả
+                    FilterSectionCard(title = "Sắp xếp theo") {
+                        Column {
+                            sortOptions.forEachIndexed { idx, opt ->
+                                val selected = sortMode == opt.mode
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable(role = Role.RadioButton) {
+                                            sortMode = opt.mode
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 11.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (selected) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.surface
-                                                }
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = option.icon,
-                                            contentDescription = null,
-                                            tint = if (selected) {
-                                                MaterialTheme.colorScheme.onPrimary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = opt.icon,
+                                        contentDescription = null,
+                                        tint = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(19.dp)
+                                    )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
-                                        text = option.label,
+                                        text = opt.label,
                                         style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontSize = 13.5.sp,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                         ),
                                         color = if (selected) {
-                                            studentColors.brandText
+                                            MaterialTheme.colorScheme.primary
                                         } else {
                                             MaterialTheme.colorScheme.onSurface
                                         },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
                                     Icon(
@@ -430,173 +669,38 @@ fun FilterCategoryScreen(
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
+                                if (idx < sortOptions.lastIndex) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                    )
+                                }
                             }
                         }
                     }
-                }
-
-                // 2. Khoảng giá
-                FilterSectionCard(
-                    title = "Khoảng giá (VNĐ)",
-                    badgeText = formatPriceBadge(minPriceText, maxPriceText)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        StudentTextField(
-                            value = minPriceText,
-                            onValueChange = { s -> minPriceText = s.filter(Char::isDigit).take(7) },
-                            label = "Tối thiểu",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "–",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        StudentTextField(
-                            value = maxPriceText,
-                            onValueChange = { s -> maxPriceText = s.filter(Char::isDigit).take(7) },
-                            label = "Tối đa",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    if (hasPriceOrderWarning) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Giá tối thiểu đang lớn hơn tối đa — hệ thống sẽ tự đảo lại khi áp dụng.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
 
                     Spacer(modifier = Modifier.height(12.dp))
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        pricePresets.forEach { (label, min, max) ->
-                            val curMin = minPriceText.toIntOrNull() ?: 0
-                            val curMax = maxPriceText.toIntOrNull() ?: -1
-                            val selected = (minPriceText.isNotEmpty() || maxPriceText.isNotEmpty()) &&
-                                curMin == min && curMax == max
-                            FilterPillChip(
-                                label = label,
-                                selected = selected,
-                                onClick = {
-                                    if (selected) {
-                                        minPriceText = ""
-                                        maxPriceText = ""
-                                    } else {
-                                        minPriceText = if (min > 0) min.toString() else ""
-                                        maxPriceText = if (max > 0) max.toString() else ""
-                                    }
-                                }
-                            )
-                        }
-                    }
                 }
 
-                // 3. Đánh giá tối thiểu
-                FilterSectionCard(
-                    title = "Đánh giá tối thiểu",
-                    badgeText = if (minRating > 0f) "★ $minRating+" else null
+                // Bottom sticky CTA bar (touch target >= 48dp)
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                    shadowElevation = 6.dp
                 ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ratingOptions.forEach { rating ->
-                            val selected = minRating == rating
-                            FilterPillChip(
-                                label = if (rating >= 5.0f) "5.0" else "$rating+",
-                                selected = selected,
-                                leadingIcon = Icons.Rounded.Star,
-                                leadingIconTint = if (selected) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    studentColors.starGold
-                                },
-                                onClick = { minRating = if (selected) 0f else rating }
-                            )
-                        }
-                    }
-                }
-
-                // 4. Trạng thái & Ưu tiên
-                FilterSectionCard(title = "Trạng thái & Nổi bật") {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        statusOptions.forEach { opt ->
-                            FilterPillChip(
-                                label = opt.label,
-                                selected = opt.selected,
-                                leadingIcon = opt.icon,
-                                onClick = opt.onToggle
-                            )
-                        }
-                    }
-                }
-
-                // 5. Tiện ích quán ăn
-                FilterSectionCard(title = "Tiện ích quán ăn") {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        amenityOptions.forEach { opt ->
-                            FilterPillChip(
-                                label = opt.label,
-                                selected = opt.selected,
-                                leadingIcon = opt.icon,
-                                onClick = opt.onToggle
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-            }
-
-            // Sticky Bottom CTA Bar
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 0.dp
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = dimens.spacingL, vertical = dimens.spacingM),
+                            .padding(horizontal = dimens.spacingL, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         StudentOutlinedPillButton(
                             text = "Đặt lại",
-                            onClick = ::resetAllFilters,
-                            height = 48.dp,
+                            onClick = { resetAllFilters() },
                             modifier = Modifier.weight(0.36f)
                         )
                         StudentGradientButton(
-                            text = if (activeFilterCount > 0) {
-                                "Áp dụng ($activeFilterCount)"
-                            } else {
-                                "Áp dụng bộ lọc"
-                            },
-                            height = 48.dp,
+                            text = if (activeFilterCount > 0) "Áp dụng ($activeFilterCount)" else "Áp dụng bộ lọc",
                             showTrailingChevron = false,
                             onClick = {
                                 val rawMin = minPriceText.toFloatOrNull() ?: 0f
@@ -607,12 +711,17 @@ fun FilterCategoryScreen(
                                 val result = copyFilter(initialFilter).apply {
                                     minPrice = finalMin
                                     maxPrice = finalMax
+                                    this.maxDistanceKm = maxDistanceKm
+                                    this.timeSlot = timeSlot
+                                    this.mealNeed = mealNeed
+                                    this.groupSize = groupSize
+                                    this.studentScenario = activeScenario
                                     this.minRating = minRating
                                     this.sortMode = sortMode
                                     this.isOpenOnly = isOpenOnly
-                                    this.isStudentFavOnly = isStudentFavOnly
-                                    this.isNightFoodOnly = isNightFoodOnly
-                                    this.isPartner = isPartner
+                                    this.isSeatingOnly = isSeatingOnly
+                                    this.isNightFoodOnly = timeSlot == CategoryFilter.TIME_LATE_NIGHT
+                                    this.isGroupFriendlyOnly = groupSize == CategoryFilter.GROUP_FRIENDS
                                     this.isWifiOnly = isWifiOnly
                                     this.isAirConditionerOnly = isAirConditionerOnly
                                     this.isParkingOnly = isParkingOnly
@@ -620,8 +729,6 @@ fun FilterCategoryScreen(
                                     this.isQrPaymentOnly = isQrPaymentOnly
                                     this.isDeliveryOnly = isDeliveryOnly
                                     this.isStudySpaceOnly = isStudySpaceOnly
-                                    this.isQuickMealOnly = isQuickMealOnly
-                                    this.isGroupFriendlyOnly = isGroupFriendlyOnly
                                 }
                                 onApplyFilter(result)
                             },
@@ -630,6 +737,59 @@ fun FilterCategoryScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun FilterEqualTile(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .height(56.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        },
+        border = if (selected) {
+            null
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 11.5.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                ),
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -666,7 +826,7 @@ private fun FilterSectionCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 15.sp,
+                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
@@ -709,9 +869,9 @@ private fun FilterPillChip(
     val dimens = StudentTheme.dimens
     Surface(
         modifier = Modifier
-            .height(35.dp)
+            .height(38.dp)
             .clip(CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         shape = CircleShape,
         color = if (selected) {
             MaterialTheme.colorScheme.primary
@@ -740,7 +900,7 @@ private fun FilterPillChip(
                     },
                     modifier = Modifier.size(15.dp)
                 )
-                Spacer(modifier = Modifier.width(5.dp))
+                Spacer(modifier = Modifier.width(6.dp))
             }
             Text(
                 text = label,
@@ -763,45 +923,33 @@ private fun formatPriceBadge(minText: String, maxText: String): String? {
     val min = minText.toIntOrNull()
     val max = maxText.toIntOrNull()
     if (min == null && max == null) return null
-    fun fmt(v: Int): String = if (v >= 1000 && v % 1000 == 0) "${v / 1000}k" else "${v}đ"
+    fun fmt(v: Int): String = if (v >= 1000 && v % 1000 == 0) "${v / 1000}K" else "${v}đ"
     return when {
-        min != null && max != null -> "${fmt(min)} - ${fmt(max)}"
+        min != null && max != null -> "${fmt(min)} – ${fmt(max)}"
         min != null -> "Từ ${fmt(min)}"
-        max != null -> "Đến ${fmt(max)}"
+        max != null -> "≤ ${fmt(max)}"
         else -> null
     }
 }
 
-// ==================== PREVIEWS ====================
-
-@Preview(showBackground = true, showSystemUi = true, name = "Filter Category - Light")
+@Preview(showBackground = true, showSystemUi = true, name = "Filter 6 Dimensions - Light")
 @Composable
 private fun FilterCategoryLightPreview() {
     StudentTheme(darkTheme = false) {
         FilterCategoryScreen(
-            initialFilter = CategoryFilter().apply {
-                minPrice = 30000f
-                maxPrice = 50000f
-                minRating = 4.0f
-                sortMode = 3
-                isOpenOnly = true
-                isWifiOnly = true
-            },
+            initialFilter = CategoryFilter().apply { applyScenario(CategoryFilter.SCENARIO_STUDY_DEADLINE) },
             onBack = {},
             onApplyFilter = {}
         )
     }
 }
 
-@Preview(showBackground = true, showSystemUi = true, name = "Filter Category - Dark")
+@Preview(showBackground = true, showSystemUi = true, name = "Filter 6 Dimensions - Dark")
 @Composable
 private fun FilterCategoryDarkPreview() {
     StudentTheme(darkTheme = true) {
         FilterCategoryScreen(
-            initialFilter = CategoryFilter().apply {
-                isStudentFavOnly = true
-                isDeliveryOnly = true
-            },
+            initialFilter = CategoryFilter().apply { applyScenario(CategoryFilter.SCENARIO_GROUP_BILL) },
             onBack = {},
             onApplyFilter = {}
         )

@@ -17,21 +17,31 @@ public interface ReviewRepository extends JpaRepository<Review, String> {
 
     Page<Review> findByRestaurantPlaceIdAndActiveTrue(String placeId, Pageable pageable);
 
+    List<Review> findByRestaurantPlaceIdAndActiveTrue(String placeId);
+
     Page<Review> findByRestaurantPlaceIdAndActiveTrueAndRating(String placeId, BigDecimal rating, Pageable pageable);
 
     @Query("SELECT r FROM Review r JOIN r.user u LEFT JOIN u.university uni WHERE r.restaurant.placeId = :placeId AND r.active = true " +
-            "AND (:rating IS NULL OR r.rating = :rating) " +
+            "AND (:rating IS NULL OR (r.rating >= :rating AND r.rating < (:rating + 1.0))) " +
             "AND (:verifiedOnly = false OR r.verifiedCheckin = true) " +
             "AND (:universityId IS NULL OR uni.id = :universityId) " +
-            "AND (:withMedia = false OR (r.mediaUrls IS NOT NULL AND r.mediaUrls <> '' AND r.mediaUrls <> '[]'))")
+            "AND (:withMedia = false OR (r.mediaUrls IS NOT NULL AND r.mediaUrls <> '' AND r.mediaUrls <> '[]')) " +
+            "AND (:withPrice = false OR (r.spentAmount IS NOT NULL AND r.spentAmount > 0))")
     Page<Review> findFilteredPlaceReviews(
             @Param("placeId") String placeId,
             @Param("rating") BigDecimal rating,
             @Param("verifiedOnly") boolean verifiedOnly,
             @Param("universityId") String universityId,
             @Param("withMedia") boolean withMedia,
+            @Param("withPrice") boolean withPrice,
             Pageable pageable
     );
+
+    long countByUserUserIdAndCreatedAtAfter(String userId, java.time.Instant since);
+
+    Optional<Review> findTopByUserUserIdOrderByCreatedAtDesc(String userId);
+
+    List<Review> findByUserUserIdAndCreatedAtAfterAndActiveTrue(String userId, java.time.Instant since);
 
     @Query("SELECT AVG(r.tasteRating), AVG(r.priceRating), AVG(r.spaceRating), AVG(r.serviceRating), " +
             "AVG(r.spentAmount), SUM(CASE WHEN r.verifiedCheckin = true THEN 1 ELSE 0 END) " +
@@ -88,4 +98,14 @@ public interface ReviewRepository extends JpaRepository<Review, String> {
             "WHERE r.active = true AND r.createdAt >= :since " +
             "GROUP BY r.restaurant.placeId")
     List<Object[]> countActiveReviewsByPlaceSince(@Param("since") java.time.Instant since);
+
+    @Query("SELECT r FROM Review r JOIN FETCH r.user u LEFT JOIN FETCH u.university " +
+            "WHERE r.restaurant.placeId IN :placeIds AND r.active = true " +
+            "ORDER BY r.createdAt DESC")
+    List<Review> findRecentActiveByPlaceIds(@Param("placeIds") java.util.Collection<String> placeIds);
+
+    @Query("SELECT r FROM Review r JOIN FETCH r.user u LEFT JOIN FETCH u.university " +
+            "WHERE r.restaurant.placeId = :placeId AND r.active = true " +
+            "ORDER BY r.verifiedCheckin DESC, r.createdAt DESC")
+    List<Review> findTopPreviewReviewsByPlaceId(@Param("placeId") String placeId, Pageable pageable);
 }

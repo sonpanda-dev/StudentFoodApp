@@ -17,6 +17,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -74,6 +76,23 @@ public class ReportService {
 
         Report saved = reportRepository.save(report);
         log.info("User {} created report #{} for {} {}", currentUserId, saved.getReportId(), targetType, targetId);
+
+        // Chống review giả / spam: nếu bài REVIEW bị >= 3 sinh viên khác nhau báo cáo PENDING -> tạm ẩn chờ Admin duyệt
+        if ("REVIEW".equals(targetType)) {
+            long pendingDistinctReporters = reportRepository.countDistinctReportersByTargetAndStatus("REVIEW", targetId, "PENDING");
+            if (pendingDistinctReporters >= 3) {
+                reviewRepository.findById(targetId).ifPresent(review -> {
+                    if (review.isActive()) {
+                        review.setActive(false);
+                        reviewRepository.save(review);
+                        recalculatePlaceRatingSafe(review.getRestaurant());
+                        log.warn("Auto-moderation: Temporarily hidden review {} after {} distinct pending reports",
+                                targetId, pendingDistinctReporters);
+                    }
+                });
+            }
+        }
+
         return toReportResponse(saved, targetName);
     }
 
@@ -193,6 +212,9 @@ public class ReportService {
             case "REVIEW":
                 Review rev = reviewRepository.findById(targetId)
                         .orElseThrow(() -> new BusinessException(ErrorCode.TARGET_NOT_FOUND));
+                if (rev.getUser() != null && currentUserId.equals(rev.getUser().getUserId())) {
+                    throw new BusinessException(ErrorCode.CANNOT_REPORT_SELF);
+                }
                 return "Đánh giá của " + (rev.getUser() != null ? rev.getUser().getFullName() : "N/A");
             case "COMMENT":
                 Comment c = commentRepository.findById(targetId)
@@ -245,12 +267,22 @@ public class ReportService {
                 reviewRepository.findById(report.getTargetId()).ifPresent(review -> {
                     review.setActive(false);
                     reviewRepository.save(review);
+                    recalculatePlaceRatingSafe(review.getRestaurant());
                     log.info("Moderation: Soft-hidden review {}", review.getReviewId());
                 });
             }
         } catch (Exception e) {
             log.warn("Failed to apply penalty for report #{}: {}", report.getReportId(), e.getMessage());
         }
+    }
+
+    private void recalculatePlaceRatingSafe(Restaurant restaurant) {
+        if (restaurant == null || restaurant.getPlaceId() == null) return;
+        Double avg = reviewRepository.calculateAverageRating(restaurant.getPlaceId());
+        Long total = reviewRepository.countActiveReviews(restaurant.getPlaceId());
+        restaurant.setRating(avg != null ? BigDecimal.valueOf(avg).setScale(1, RoundingMode.HALF_UP) : BigDecimal.ZERO);
+        restaurant.setTotalReviews(total != null ? total.intValue() : 0);
+        restaurantRepository.save(restaurant);
     }
 
     private ReportResponse toReportResponse(Report r, String targetName) {

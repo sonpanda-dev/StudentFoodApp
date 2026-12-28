@@ -136,17 +136,29 @@ export const LoginPage: React.FC = () => {
         : 'Đăng nhập — SFood';
   }, [mode]);
 
+  const resolvePostLoginPath = (userRole?: string): string => {
+    const role = (userRole || '').toUpperCase();
+    const safeRedirect =
+      redirectPath && redirectPath.startsWith('/') && !redirectPath.startsWith('//')
+        ? redirectPath
+        : '';
+
+    if (role === 'ADMIN') {
+      if (safeRedirect && !safeRedirect.startsWith('/student')) return safeRedirect;
+      return '/';
+    }
+    if (role === 'OWNER') {
+      if (safeRedirect && safeRedirect.startsWith('/owner')) return safeRedirect;
+      return '/owner';
+    }
+    if (safeRedirect && safeRedirect.startsWith('/student')) return safeRedirect;
+    return '/student';
+  };
+
   useEffect(() => {
     if (isAuthenticated) {
-      if (redirectPath && redirectPath.startsWith('/')) {
-        navigate(redirectPath, { replace: true });
-      } else if (isAdmin) {
-        navigate('/', { replace: true });
-      } else if (isOwner) {
-        navigate('/owner', { replace: true });
-      } else {
-        navigate('/student', { replace: true });
-      }
+      const currentRole = isAdmin ? 'ADMIN' : isOwner ? 'OWNER' : 'STUDENT';
+      navigate(resolvePostLoginPath(currentRole), { replace: true });
     }
   }, [isAuthenticated, isAdmin, isOwner, navigate, redirectPath]);
 
@@ -181,16 +193,7 @@ export const LoginPage: React.FC = () => {
   };
 
   const redirectAfterAuth = (userRole?: string) => {
-    const role = (userRole || '').toUpperCase();
-    if (redirectPath && redirectPath.startsWith('/')) {
-      navigate(redirectPath, { replace: true });
-    } else if (role === 'ADMIN') {
-      navigate('/', { replace: true });
-    } else if (role === 'OWNER') {
-      navigate('/owner', { replace: true });
-    } else {
-      navigate('/student', { replace: true });
-    }
+    navigate(resolvePostLoginPath(userRole), { replace: true });
   };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {

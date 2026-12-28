@@ -76,6 +76,9 @@ const StudentHomePage = lazy(() =>
 const StudentExplorePage = lazy(() =>
   import('./pages/student/StudentExplorePage').then((m) => ({ default: m.StudentExplorePage }))
 );
+const StudentComparePage = lazy(() =>
+  import('./pages/student/StudentComparePage').then((m) => ({ default: m.StudentComparePage }))
+);
 const StudentNearbyPage = lazy(() =>
   import('./pages/student/StudentNearbyPage').then((m) => ({ default: m.StudentNearbyPage }))
 );
@@ -166,10 +169,11 @@ const RouteFallback: React.FC = () => (
   </div>
 );
 
-const AuthGuard: React.FC<{ children: React.ReactNode; requireAdmin?: boolean }> = ({
-  children,
-  requireAdmin = false,
-}) => {
+const AuthGuard: React.FC<{
+  children: React.ReactNode;
+  requireAdmin?: boolean;
+  requireOwner?: boolean;
+}> = ({ children, requireAdmin = false, requireOwner = false }) => {
   const { isAuthenticated, isLoading, isAdmin, isOwner } = useAuth();
   if (isLoading) {
     return (
@@ -184,6 +188,9 @@ const AuthGuard: React.FC<{ children: React.ReactNode; requireAdmin?: boolean }>
   }
   if (requireAdmin && !isAdmin) {
     return <Navigate to={isOwner ? '/owner' : '/student'} replace />;
+  }
+  if (requireOwner && !isOwner && !isAdmin) {
+    return <Navigate to="/student" replace />;
   }
   return <>{children}</>;
 };
@@ -244,6 +251,14 @@ export function App() {
                         element={
                           <Suspense fallback={<RouteFallback />}>
                             <StudentNearbyPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="compare"
+                        element={
+                          <Suspense fallback={<RouteFallback />}>
+                            <StudentComparePage />
                           </Suspense>
                         }
                       />
@@ -432,7 +447,7 @@ export function App() {
                     <Route
                       path="/owner"
                       element={
-                        <AuthGuard>
+                        <AuthGuard requireOwner>
                           <OwnerLayout />
                         </AuthGuard>
                       }

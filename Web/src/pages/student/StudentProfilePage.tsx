@@ -26,9 +26,7 @@ import {
   Settings,
   Shield,
   Star,
-  Store,
   Sun,
-  UtensilsCrossed,
 } from 'lucide-react';
 import { studentApi } from '../../api/studentApi';
 import { extractErrorMessage } from '../../api/client';
@@ -58,10 +56,6 @@ const FAQ_ITEMS = [
   {
     q: 'Làm sao để cài SFood Web như ứng dụng trên điện thoại?',
     a: 'Trên iPhone (Safari) bấm Chia sẻ → "Thêm vào MH chính". Trên Android (Chrome) bấm ⋮ → "Cài đặt ứng dụng".',
-  },
-  {
-    q: 'Làm sao đăng ký làm Chủ quán trên SFood?',
-    a: 'Bấm vào mục "Đăng ký làm Chủ quán" ngay trong trang Hồ sơ và đính kèm giấy phép/ảnh mặt tiền quán.',
   },
 ];
 
@@ -218,7 +212,7 @@ export const StudentProfilePage: React.FC = () => {
     return (
       <StudentGuestLoginCard
         title="Hồ sơ & Điểm thưởng Sinh viên"
-        description="Đăng nhập để theo dõi điểm thưởng, mở khóa danh hiệu, chỉnh sửa hồ sơ và nâng cấp tài khoản Chủ quán."
+        description="Đăng nhập để theo dõi điểm thưởng, mở khóa danh hiệu, lưu quán yêu thích và chỉnh sửa hồ sơ sinh viên."
         redirect="/student/profile"
       />
     );
@@ -903,11 +897,11 @@ export const StudentProfilePage: React.FC = () => {
               </div>
             </button>
 
-            {/* Section: Nâng cấp tài khoản (exact profile.png!) */}
-            <section className="space-y-2.5">
-              <AndroidSectionHeader title="Nâng cấp tài khoản" />
-              <div className="rounded-[22px] bg-sf-surface border border-sf-outline-variant/80 divide-y divide-sf-outline-variant/50 overflow-hidden">
-                {isAdmin && (
+            {/* Section: Quản trị hệ thống (chỉ hiển thị với tài khoản Admin) */}
+            {isAdmin && (
+              <section className="space-y-2.5">
+                <AndroidSectionHeader title="Quản trị hệ thống" />
+                <div className="rounded-[22px] bg-sf-surface border border-sf-outline-variant/80 divide-y divide-sf-outline-variant/50 overflow-hidden">
                   <Link
                     to="/"
                     className="p-3.5 flex items-center justify-between hover:bg-sf-soft/40 transition"
@@ -920,25 +914,9 @@ export const StudentProfilePage: React.FC = () => {
                     </span>
                     <ChevronRight aria-hidden="true" className="w-4 h-4 text-sf-primary" />
                   </Link>
-                )}
-                <Link
-                  to={isOwner ? '/owner' : '/owner/claims'}
-                  className="p-3.5 flex items-center justify-between hover:bg-sf-soft/40 transition"
-                >
-                  <span className="flex items-center gap-3 text-sm font-extrabold text-sf-on-primary-container">
-                    <span className="w-10 h-10 rounded-xl bg-sf-primary text-white flex items-center justify-center">
-                      {isOwner ? (
-                        <Store aria-hidden="true" className="w-5 h-5" />
-                      ) : (
-                        <UtensilsCrossed aria-hidden="true" className="w-5 h-5" />
-                      )}
-                    </span>
-                    {isOwner ? 'Quản lý Quán ăn (Chủ quán)' : 'Đăng ký làm Chủ quán'}
-                  </span>
-                  <ChevronRight aria-hidden="true" className="w-4 h-4 text-sf-primary" />
-                </Link>
-              </div>
-            </section>
+                </div>
+              </section>
+            )}
 
             {/* Section: Tài khoản (exact profile.png!) */}
             <section className="space-y-2.5">
@@ -1108,7 +1086,7 @@ export const StudentProfilePage: React.FC = () => {
             })}
           </AdminCard>
 
-          {/* Portal Upgrades & Quick Actions */}
+          {/* Quick Actions */}
           <AdminCard className="divide-y divide-sf-outline-variant/55 overflow-hidden">
             {isAdmin && (
               <Link
@@ -1124,22 +1102,6 @@ export const StudentProfilePage: React.FC = () => {
                 <ChevronRight aria-hidden="true" className="w-4 h-4 text-sf-primary" />
               </Link>
             )}
-            <Link
-              to={isOwner ? '/owner' : '/owner/claims'}
-              className="p-3.5 flex items-center justify-between hover:bg-sf-soft/40 transition"
-            >
-              <span className="flex items-center gap-3 text-xs font-extrabold text-sf-on-primary-container">
-                <span className="w-8 h-8 rounded-xl bg-sf-primary text-white flex items-center justify-center">
-                  {isOwner ? (
-                    <Store aria-hidden="true" className="w-4 h-4" />
-                  ) : (
-                    <UtensilsCrossed aria-hidden="true" className="w-4 h-4" />
-                  )}
-                </span>
-                {isOwner ? 'Quản lý Quán ăn (Chủ quán)' : 'Đăng ký làm Chủ quán'}
-              </span>
-              <ChevronRight aria-hidden="true" className="w-4 h-4 text-sf-primary" />
-            </Link>
             <Link
               to="/student/suggest-place"
               className="p-3.5 flex items-center justify-between hover:bg-sf-soft/40 transition"

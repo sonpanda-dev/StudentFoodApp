@@ -1,9 +1,7 @@
 package com.example.studentfood.feature.student.nearby
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -24,13 +22,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.asFlow
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.studentfood.core.location.GeocodingHelper
 import com.example.studentfood.core.location.LocationHelper
+import com.example.studentfood.core.map.MapLibreConfig
 import com.example.studentfood.domain.model.place.Place
 import com.example.studentfood.feature.home.header.location.LocationViewModel
 import com.example.studentfood.feature.place.PlaceUiMapper
@@ -38,14 +36,16 @@ import com.example.studentfood.feature.place.PlaceViewModel
 import com.example.studentfood.feature.student.nearby.map.NearbyClusterManager
 import com.example.studentfood.feature.student.nearby.map.NearbyMapController
 import com.example.studentfood.feature.student.nearby.map.NearbyMarkerManager
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.GoogleMap
-import com.google.android.gms.maps.MapView
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
 import kotlin.math.abs
 
 /**
- * Stateful Compose Route cho màn hình Lân cận:
- * nối [NearbyViewModel], [LocationViewModel], [PlaceViewModel], Google Maps [MapView],
+ * Stateful Compose Route cho màn hình Lân cận (MapLibre GL Vector Map — đồng bộ 100% với Web):
+ * nối [NearbyViewModel], [LocationViewModel], [PlaceViewModel], MapLibre [MapView],
  * clustering ([NearbyClusterManager] + [NearbyMarkerManager]) và Quick Info BottomSheet.
  */
 @Composable
@@ -82,7 +82,7 @@ fun NearbyRoute(
     }.collectAsState(initial = placeViewModel.getIsLoading().value)
 
     var sheetSnap by rememberSaveable { mutableStateOf(nearbyViewModel.savedSheetSnap) }
-    var googleMap by remember { mutableStateOf<GoogleMap?>(null) }
+    var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var clusterManager by remember { mutableStateOf<NearbyClusterManager?>(null) }
     var markerManager by remember { mutableStateOf<NearbyMarkerManager?>(null) }
     var mapController by remember { mutableStateOf<NearbyMapController?>(null) }
@@ -91,25 +91,21 @@ fun NearbyRoute(
     var lastMapTopPad by remember { mutableIntStateOf(-1) }
     var lastMapBottomPad by remember { mutableIntStateOf(-1) }
 
-    // Khởi chạy cập nhật vị trí từ ViewModel dùng chung
     LaunchedEffect(locationViewModel) {
         locationViewModel.currentLatLng?.let { nearbyViewModel.updateUserLocation(it) }
         locationViewModel.startLocationUpdates()
     }
 
-    // Đồng bộ trạng thái locating
     LaunchedEffect(isLocating) {
         nearbyViewModel.updateLocatingState(isLocating == true)
     }
 
-    // Đồng bộ địa chỉ đã chọn
     LaunchedEffect(selectedAddress) {
         if (!selectedAddress.isNullOrBlank()) {
             nearbyViewModel.updateCurrentAddress(selectedAddress)
         }
     }
 
-    // Đồng bộ tọa độ đã chọn và tự động tải quán nếu chưa có dữ liệu hợp lệ
     LaunchedEffect(selectedLatLng) {
         val latLng = selectedLatLng ?: return@LaunchedEffect
         nearbyViewModel.updateUserLocation(latLng)
@@ -120,33 +116,46 @@ fun NearbyRoute(
         }
     }
 
-    // Tự động di chuyển camera khi vị trí thay đổi đáng kể
     LaunchedEffect(locationChangedSignificantly) {
         if (locationChangedSignificantly == true) {
             locationViewModel.currentLatLng?.let { nearbyViewModel.animateToLocation(it) }
         }
     }
 
-    // Đồng bộ danh sách quán từ PlaceViewModel dùng chung
     LaunchedEffect(placeUiState, isPlacesLoading) {
         nearbyViewModel.syncPlacesFromSharedState(placeUiState, isPlacesLoading == true)
     }
 
-    // Đồng bộ marker trên bản đồ theo danh sách quán đã lọc (danh mục + bộ lọc nhanh)
     LaunchedEffect(uiState.filteredPlaces, clusterManager) {
         clusterManager?.updateItems(uiState.filteredPlaces.toMutableList())
     }
 
-    // Thực thi lệnh di chuyển / animate camera
-    LaunchedEffect(uiState.animateCameraTo, uiState.moveCameraTo, googleMap) {
-        val map = googleMap ?: return@LaunchedEffect
+    // Vẽ vòng tròn bán kính & ghim tâm trường (Campus Mode) đồng bộ 1:1 với Web MapLibre GL
+    LaunchedEffect(uiState.selectedUniversity, uiState.userLocation, uiState.radiusKm, mapController) {
+        val controller = mapController ?: return@LaunchedEffect
+        val uni = uiState.selectedUniversity
+        val center = if (uni != null && uni.hasCoordinates()) {
+            LatLng(uni.latitude!!, uni.longitude!!)
+        } else {
+            uiState.userLocation
+        }
+        controller.updateSearchRadiusCircle(center, uiState.radiusKm, uiState.isCampusMode)
+        controller.updateCampusAnchorMarker(
+            if (uni != null && uni.hasCoordinates()) center else null,
+            uni?.shortName?.takeIf { it.isNotBlank() } ?: uni?.name
+        )
+    }
+
+    LaunchedEffect(uiState.animateCameraTo, uiState.moveCameraTo, mapLibreMap) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        val zoom = (NearbyMapHelpers.cameraZoomForRadius(uiState.radiusKm) - 0.4f).toDouble()
         var handled = false
         uiState.animateCameraTo?.let { target ->
-            map.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 15f))
+            map.animateCamera(CameraUpdateFactory.newLatLngZoom(target, zoom))
             handled = true
         }
         uiState.moveCameraTo?.let { target ->
-            map.moveCamera(CameraUpdateFactory.newLatLngZoom(target, 15f))
+            map.moveCamera(CameraUpdateFactory.newLatLngZoom(target, zoom))
             handled = true
         }
         if (handled) {
@@ -154,7 +163,6 @@ fun NearbyRoute(
         }
     }
 
-    // Hiển thị thông báo lỗi (nếu có)
     LaunchedEffect(uiState.errorMessage) {
         val msg = uiState.errorMessage
         if (!msg.isNullOrBlank()) {
@@ -163,7 +171,6 @@ fun NearbyRoute(
         }
     }
 
-    // Hiển thị thông báo thành công (ghim quán vỉa hè, báo trạng thái đang bán)
     LaunchedEffect(uiState.actionMessage) {
         val msg = uiState.actionMessage
         if (!msg.isNullOrBlank()) {
@@ -172,12 +179,15 @@ fun NearbyRoute(
         }
     }
 
-    // Xin quyền vị trí khi bấm MyLocation
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            enableMyLocationSafely(context, googleMap)
+            val map = mapLibreMap
+            val style = map?.style
+            if (map != null && style != null) {
+                MapLibreConfig.enableLocationComponentSafely(context, map, style)
+            }
             locationViewModel.getCurrentLocation()
             sheetSnap = NearbySheetSnap.HALF
             nearbyViewModel.savedSheetSnap = NearbySheetSnap.HALF
@@ -190,7 +200,6 @@ fun NearbyRoute(
         }
     }
 
-    // Nút Back: đóng quick-info trước, sau đó hạ dần sheet xuống từng nấc
     val shouldInterceptBack = uiState.selectedPlace != null || sheetSnap != NearbySheetSnap.COLLAPSED
     BackHandler(enabled = shouldInterceptBack) {
         when {
@@ -209,8 +218,10 @@ fun NearbyRoute(
         }
     }
 
-    // Lifecycle cho MapView + tự động refresh quán mỗi lần quay lại màn hình (ON_START)
-    val mapView = remember { MapView(context) }
+    val mapView = remember {
+        MapLibre.getInstance(context)
+        MapView(context)
+    }
     DisposableEffect(lifecycleOwner, mapView) {
         var mapCreated = false
         val observer = LifecycleEventObserver { _, event ->
@@ -247,6 +258,7 @@ fun NearbyRoute(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             markerManager?.clear()
+            clusterManager?.clear()
             mapController?.clear()
             geocodingHelper.clear()
             runCatching { mapView.onPause() }
@@ -267,7 +279,11 @@ fun NearbyRoute(
             if (!LocationHelper.hasLocationPermission(context)) {
                 permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
             } else {
-                enableMyLocationSafely(context, googleMap)
+                val map = mapLibreMap
+                val style = map?.style
+                if (map != null && style != null) {
+                    MapLibreConfig.enableLocationComponentSafely(context, map, style)
+                }
                 locationViewModel.getCurrentLocation()
                 locationViewModel.currentLatLng?.let { nearbyViewModel.animateToLocation(it) }
                 sheetSnap = NearbySheetSnap.HALF
@@ -275,7 +291,7 @@ fun NearbyRoute(
             }
         },
         onPinStreetFoodClick = {
-            val mapCenter = googleMap?.cameraPosition?.target
+            val mapCenter = mapLibreMap?.cameraPosition?.target
             val fallbackLoc = uiState.userLocation ?: locationViewModel.currentLatLng
             val pinLat = mapCenter?.latitude ?: fallbackLoc?.latitude ?: 21.0282
             val pinLng = mapCenter?.longitude ?: fallbackLoc?.longitude ?: 105.8034
@@ -284,6 +300,24 @@ fun NearbyRoute(
         onCategorySelected = { categoryId ->
             nearbyViewModel.selectCategory(categoryId)
         },
+        onSelectRadius = { km ->
+            nearbyViewModel.selectRadius(km)
+            val uni = uiState.selectedUniversity
+            val target = if (uni != null && uni.hasCoordinates()) {
+                LatLng(uni.latitude!!, uni.longitude!!)
+            } else {
+                uiState.userLocation ?: locationViewModel.currentLatLng
+            }
+            if (target != null) {
+                mapLibreMap?.animateCamera(
+                    CameraUpdateFactory.newLatLngZoom(
+                        target,
+                        (NearbyMapHelpers.cameraZoomForRadius(km) - 0.4f).toDouble()
+                    )
+                )
+            }
+        },
+        onSelectBudgetOption = nearbyViewModel::selectBudgetOption,
         onSelectBudget = nearbyViewModel::selectBudget,
         onToggleDistanceUnder500m = nearbyViewModel::toggleDistanceUnder500m,
         onToggleOpenNow = nearbyViewModel::toggleOpenNow,
@@ -297,7 +331,6 @@ fun NearbyRoute(
         onSelectUniversity = { university ->
             nearbyViewModel.selectUniversity(university)
             if (university == null) {
-                // Quay về vị trí hiện tại của người dùng
                 locationViewModel.currentLatLng?.let { nearbyViewModel.animateToLocation(it) }
                 locationViewModel.getSelectedLatLng().value?.let { latLng ->
                     placeViewModel.loadPlaces(
@@ -315,12 +348,14 @@ fun NearbyRoute(
             nearbyViewModel.showQuickInfo(place)
         },
         onMapInsetsChanged = { topPad, bottomPad ->
-            val map = googleMap ?: return@NearbyScreen
+            val map = mapLibreMap ?: return@NearbyScreen
             if (lastMapTopPad < 0 ||
                 abs(lastMapTopPad - topPad) >= 6 ||
                 abs(lastMapBottomPad - bottomPad) >= 6
             ) {
-                map.setPadding(0, topPad, 0, bottomPad)
+                map.moveCamera(
+                    CameraUpdateFactory.paddingTo(0.0, topPad.toDouble(), 0.0, bottomPad.toDouble())
+                )
                 lastMapTopPad = topPad
                 lastMapBottomPad = bottomPad
             }
@@ -330,45 +365,22 @@ fun NearbyRoute(
             factory = { mapView },
             modifier = Modifier.fillMaxSize(),
             update = { view ->
-                if (googleMap == null) {
+                if (mapLibreMap == null) {
                     view.getMapAsync { map ->
-                        googleMap = map
+                        mapLibreMap = map
 
-                        val controller = NearbyMapController(context, map).also {
-                            it.applyMapStyle()
+                        map.uiSettings.apply {
+                            isCompassEnabled = false
+                            isLogoEnabled = false
+                            isAttributionEnabled = true
+                            isTiltGesturesEnabled = false
                         }
-                        mapController = controller
 
+                        val controller = NearbyMapController(context, map)
                         val cluster = NearbyClusterManager(context, map)
                         val markers = NearbyMarkerManager(cluster).also {
                             it.onCustomCategoryFilter { place ->
                                 nearbyViewModel.matchesSelectedCategory(place)
-                            }
-                        }
-                        clusterManager = cluster
-                        markerManager = markers
-
-                        enableMyLocationSafely(context, map)
-                        map.uiSettings.apply {
-                            isMyLocationButtonEnabled = false
-                            isMapToolbarEnabled = false
-                            isCompassEnabled = false
-                        }
-
-                        var isUserDrag = false
-                        map.setOnCameraMoveStartedListener { reason ->
-                            isUserDrag =
-                                (reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE)
-                        }
-                        map.setOnCameraIdleListener {
-                            cluster.onCameraIdle()
-                            if (!isUserDrag) return@setOnCameraIdleListener
-                            isUserDrag = false
-                            val center = map.cameraPosition.target
-                            geocodingHelper.getAddressWithDebounce(center) { resolved ->
-                                if (!resolved.isNullOrBlank()) {
-                                    nearbyViewModel.updateCurrentAddress(resolved)
-                                }
                             }
                         }
 
@@ -380,32 +392,54 @@ fun NearbyRoute(
                             }
                             true
                         }
-
-                        map.setOnMapClickListener {
+                        cluster.setOnEmptyMapClickListener {
                             cluster.clearHighlight()
                             nearbyViewModel.dismissQuickInfo()
                         }
 
-                        // Nạp ngay danh sách marker đã lọc nếu có sẵn
-                        if (uiState.filteredPlaces.isNotEmpty()) {
-                            cluster.updateItems(uiState.filteredPlaces.toMutableList())
-                        } else {
-                            val existing = placeViewModel.getUiState().value
-                            if (existing != null && !existing.all.isNullOrEmpty()) {
-                                markers.updatePlaceMarkers(
-                                    existing.markets,
-                                    existing.vending,
-                                    existing.cafe,
-                                    existing.fastFood,
-                                    existing.restaurant
-                                )
+                        mapController = controller
+                        clusterManager = cluster
+                        markerManager = markers
+
+                        var isUserDrag = false
+                        map.addOnCameraMoveStartedListener { reason ->
+                            isUserDrag =
+                                (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE)
+                        }
+                        map.addOnCameraIdleListener {
+                            if (!isUserDrag) return@addOnCameraIdleListener
+                            isUserDrag = false
+                            val center = map.cameraPosition.target ?: return@addOnCameraIdleListener
+                            geocodingHelper.getAddressWithDebounce(center) { resolved ->
+                                if (!resolved.isNullOrBlank()) {
+                                    nearbyViewModel.updateCurrentAddress(resolved)
+                                }
+                            }
+                        }
+
+                        controller.applyMapStyle { style ->
+                            MapLibreConfig.enableLocationComponentSafely(context, map, style)
+                            cluster.onStyleLoaded(style)
+                            if (uiState.filteredPlaces.isNotEmpty()) {
+                                cluster.updateItems(uiState.filteredPlaces.toMutableList())
+                            } else {
+                                val existing = placeViewModel.getUiState().value
+                                if (existing != null && !existing.all.isNullOrEmpty()) {
+                                    markers.updatePlaceMarkers(
+                                        existing.markets,
+                                        existing.vending,
+                                        existing.cafe,
+                                        existing.fastFood,
+                                        existing.restaurant
+                                    )
+                                }
                             }
                         }
 
                         val savedLoc = locationViewModel.getSelectedLatLng().value
                             ?: locationViewModel.currentLatLng
                         if (savedLoc != null) {
-                            map.moveCamera(CameraUpdateFactory.newLatLngZoom(savedLoc, 15f))
+                            map.moveCamera(CameraUpdateFactory.newLatLngZoom(savedLoc, 14.5))
                             if (!placeViewModel.hasAnyData()) {
                                 placeViewModel.loadPlaces(savedLoc.latitude, savedLoc.longitude)
                             }
@@ -416,17 +450,29 @@ fun NearbyRoute(
         )
     }
 
-    // BottomSheet thông tin nhanh của quán ăn đang chọn
     val selectedPlace = uiState.selectedPlace
     if (selectedPlace != null) {
-        val effectiveLoc = uiState.userLocation ?: locationViewModel.currentLatLng
+        val uni = uiState.selectedUniversity
+        val effectiveLoc = if (uni != null && uni.hasCoordinates()) {
+            LatLng(uni.latitude!!, uni.longitude!!)
+        } else {
+            uiState.userLocation ?: locationViewModel.currentLatLng
+        }
         val refLat = effectiveLoc?.latitude ?: 0.0
         val refLng = effectiveLoc?.longitude ?: 0.0
+        val anchorLabel = if (uni != null && uni.hasCoordinates()) {
+            uni.shortName?.takeIf { it.isNotBlank() } ?: uni.name
+        } else {
+            null
+        }
 
         NearbyQuickInfoBottomSheet(
             place = selectedPlace,
             refLat = refLat,
             refLng = refLng,
+            preview = uiState.selectedPlacePreview,
+            isPreviewLoading = uiState.isPreviewLoading,
+            anchorLabel = anchorLabel,
             isReportingLiveStatus = uiState.isReportingLiveStatus,
             onReportLiveStatus = { place, status ->
                 nearbyViewModel.reportLiveStatus(place, status)
@@ -450,34 +496,16 @@ fun NearbyRoute(
                 val lat = place.lat
                 val lon = place.lon
                 if (lat != null && lon != null && (lat != 0.0 || lon != 0.0)) {
-                    val uri = Uri.parse("google.navigation:q=$lat,$lon")
+                    val uri = Uri.parse("geo:$lat,$lon?q=$lat,$lon(${Uri.encode(PlaceUiMapper.getName(place))})")
                     try {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, uri).setPackage("com.google.android.apps.maps")
-                        )
+                        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
                     } catch (_: Exception) {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        } catch (_: Exception) {
-                            Toast.makeText(context, "Không tìm thấy ứng dụng bản đồ", Toast.LENGTH_SHORT).show()
-                        }
+                        Toast.makeText(context, "Không tìm thấy ứng dụng bản đồ", Toast.LENGTH_SHORT).show()
                     }
                 } else {
                     Toast.makeText(context, "Địa điểm chưa có tọa độ bản đồ", Toast.LENGTH_SHORT).show()
                 }
             }
         )
-    }
-}
-
-@SuppressLint("MissingPermission")
-private fun enableMyLocationSafely(context: android.content.Context, googleMap: GoogleMap?) {
-    if (googleMap == null) return
-    if (ActivityCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-    ) {
-        googleMap.isMyLocationEnabled = true
     }
 }

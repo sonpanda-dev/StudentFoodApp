@@ -15,7 +15,7 @@ import com.example.studentfood.domain.model.place.Category
 import com.example.studentfood.domain.model.place.Place
 import com.example.studentfood.domain.repository.user.UserRepository
 import com.example.studentfood.domain.usecase.place.PlaceUseCases
-import com.google.android.gms.maps.model.LatLng
+import org.maplibre.android.geometry.LatLng
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID

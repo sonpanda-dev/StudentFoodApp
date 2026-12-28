@@ -1,29 +1,16 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import * as maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
 import { Crosshair, ExternalLink, Loader2, Lock, MapPin, Search } from 'lucide-react';
-
-interface NominatimAddress {
-  house_number?: string;
-  road?: string;
-  quarter?: string;
-  suburb?: string;
-  neighbourhood?: string;
-  city_district?: string;
-  county?: string;
-  district?: string;
-  city?: string;
-  town?: string;
-  state?: string;
-}
-
-interface NominatimResult {
-  place_id: number;
-  display_name: string;
-  lat: string;
-  lon: string;
-  address?: NominatimAddress;
-}
+import { useTheme } from '../context/ThemeContext';
+import {
+  createBrandPinElement,
+  ensureMapLibreWorker,
+  getMapLibreStyleUrl,
+  reverseGeocodeVietnam,
+  searchVietnamAddresses,
+  type MapAddressSuggestion,
+} from '../utils/mapLibreConfig';
 
 interface MapAddressPickerProps {
   address: string;
@@ -37,47 +24,6 @@ interface MapAddressPickerProps {
 const DEFAULT_LAT = 21.028511;
 const DEFAULT_LNG = 105.804817;
 
-function formatVietnameseAddress(item: { display_name?: string; address?: NominatimAddress }): string {
-  const a = item.address;
-  if (!a) return item.display_name || '';
-
-  const street = [a.house_number, a.road].filter(Boolean).join(' ').trim();
-  const ward = a.suburb || a.quarter || a.neighbourhood || '';
-  const district = a.city_district || a.district || a.county || '';
-  const city = a.city || a.town || a.state || '';
-
-  const parts = [street, ward, district, city].filter((p, idx, arr) => p && arr.indexOf(p) === idx);
-  if (parts.length >= 2) {
-    return parts.join(', ');
-  }
-  return item.display_name || parts.join(', ');
-}
-
-function createPinIcon() {
-  return L.divIcon({
-    className: 'sf-map-pin-wrapper',
-    html: `
-      <div style="
-        position: relative;
-        width: 34px;
-        height: 44px;
-        display: flex;
-        align-items: flex-start;
-        justify-content: center;
-        filter: drop-shadow(0 4px 8px rgba(0,0,0,0.32));
-      ">
-        <svg viewBox="0 0 32 42" width="34" height="44" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <path d="M16 0C7.16 0 0 7.16 0 16c0 10.67 14.1 24.42 15.17 25.43a1.2 1.2 0 0 0 1.66 0C17.9 40.42 32 26.67 32 16 32 7.16 24.84 0 16 0z" fill="var(--sf-primary, #C81E1E)" stroke="#ffffff" stroke-width="2"/>
-          <circle cx="16" cy="15.5" r="6" fill="#ffffff"/>
-          <circle cx="16" cy="15.5" r="2.8" fill="var(--sf-primary, #C81E1E)"/>
-        </svg>
-      </div>
-    `,
-    iconSize: [34, 44],
-    iconAnchor: [17, 42],
-  });
-}
-
 export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
   address,
   latitude,
@@ -86,10 +32,13 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
   heightClass = 'h-[280px] sm:h-[320px]',
   onChange,
 }) => {
+  const { isDark } = useTheme();
+
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const searchWrapRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const markerRef = useRef<L.Marker | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markerRef = useRef<maplibregl.Marker | null>(null);
+  const currentStyleRef = useRef<string>('');
   const onChangeRef = useRef(onChange);
   const addressRef = useRef(address);
 
@@ -101,7 +50,7 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searching, setSearching] = useState(false);
-  const [results, setResults] = useState<NominatimResult[]>([]);
+  const [results, setResults] = useState<MapAddressSuggestion[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
   const [activeResultIdx, setActiveResultIdx] = useState(-1);
   const [resolving, setResolving] = useState(false);
@@ -132,7 +81,6 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
     }
   }, [hasValidCoords, latitude, longitude]);
 
-  // Dismiss suggestions dropdown on outside click
   useEffect(() => {
     if (!showDropdown) return;
     const handlePointerDown = (e: MouseEvent) => {
@@ -150,17 +98,7 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
     setResolving(true);
     setMapNotice('');
     try {
-      const url = `https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${encodeURIComponent(
-        lat
-      )}&lon=${encodeURIComponent(lng)}&zoom=18&accept-language=vi`;
-      const resp = await fetch(url, {
-        headers: {
-          Accept: 'application/json',
-        },
-      });
-      if (!resp.ok) throw new Error('reverse_failed');
-      const data: NominatimResult = await resp.json();
-      const formatted = formatVietnameseAddress(data);
+      const formatted = await reverseGeocodeVietnam(lat, lng);
       onChangeRef.current({
         address: formatted || addressRef.current,
         latitude: Number(lat.toFixed(6)),
@@ -178,43 +116,51 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
     }
   };
 
-  // Initialize Leaflet map once
+  // Initialize MapLibre GL vector map once
   useEffect(() => {
     const el = mapContainerRef.current;
     if (!el || mapRef.current) return;
+    ensureMapLibreWorker();
 
     const initialLat = hasValidCoords ? (latitude as number) : DEFAULT_LAT;
     const initialLng = hasValidCoords ? (longitude as number) : DEFAULT_LNG;
+    const initialStyle = getMapLibreStyleUrl(isDark);
+    currentStyleRef.current = initialStyle;
 
-    const map = L.map(el, {
-      center: [initialLat, initialLng],
+    const map = new maplibregl.Map({
+      container: el,
+      style: initialStyle,
+      center: [initialLng, initialLat],
       zoom: hasValidCoords ? 16 : 13,
-      zoomControl: true,
-      keyboard: true,
+      attributionControl: false,
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
-      maxZoom: 19,
-    }).addTo(map);
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
 
-    const marker = L.marker([initialLat, initialLng], {
+    const pinEl = createBrandPinElement('#C81E1E');
+    if (readOnly) {
+      pinEl.style.cursor = 'default';
+    }
+
+    const marker = new maplibregl.Marker({
+      element: pinEl,
       draggable: !readOnly,
-      icon: createPinIcon(),
-      alt: 'Ghim vị trí quán ăn',
-    }).addTo(map);
+      anchor: 'bottom',
+    })
+      .setLngLat([initialLng, initialLat])
+      .addTo(map);
 
     if (!readOnly) {
       marker.on('dragend', () => {
-        const pos = marker.getLatLng();
+        const pos = marker.getLngLat();
         reverseGeocode(pos.lat, pos.lng);
       });
 
-      map.on('click', (ev: L.LeafletMouseEvent) => {
-        marker.setLatLng(ev.latlng);
-        map.panTo(ev.latlng);
-        reverseGeocode(ev.latlng.lat, ev.latlng.lng);
+      map.on('click', (ev) => {
+        marker.setLngLat(ev.lngLat);
+        map.easeTo({ center: ev.lngLat, duration: 250 });
+        reverseGeocode(ev.lngLat.lat, ev.lngLat.lng);
       });
     }
 
@@ -222,11 +168,12 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
     markerRef.current = marker;
 
     const timer = window.setTimeout(() => {
-      map.invalidateSize();
-    }, 200);
+      map.resize();
+    }, 180);
 
     return () => {
       window.clearTimeout(timer);
+      marker.remove();
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
@@ -234,15 +181,30 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readOnly]);
 
+  // Sync Dark / Light MapLibre GL vector style dynamically
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const nextStyle = getMapLibreStyleUrl(isDark);
+    if (currentStyleRef.current !== nextStyle) {
+      currentStyleRef.current = nextStyle;
+      map.setStyle(nextStyle);
+    }
+  }, [isDark]);
+
   // Sync external lat/lng updates
   useEffect(() => {
     if (!hasValidCoords || !mapRef.current || !markerRef.current) return;
     const lat = latitude as number;
     const lng = longitude as number;
-    const current = markerRef.current.getLatLng();
+    const current = markerRef.current.getLngLat();
     if (Math.abs(current.lat - lat) > 0.00001 || Math.abs(current.lng - lng) > 0.00001) {
-      markerRef.current.setLatLng([lat, lng]);
-      mapRef.current.setView([lat, lng], Math.max(mapRef.current.getZoom(), 16));
+      markerRef.current.setLngLat([lng, lat]);
+      mapRef.current.flyTo({
+        center: [lng, lat],
+        zoom: Math.max(mapRef.current.getZoom(), 16),
+        duration: 300,
+      });
     }
   }, [hasValidCoords, latitude, longitude]);
 
@@ -252,14 +214,7 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
     setSearching(true);
     setMapNotice('');
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=vn&limit=5&accept-language=vi&q=${encodeURIComponent(
-        q
-      )}`;
-      const resp = await fetch(url, {
-        headers: { Accept: 'application/json' },
-      });
-      if (!resp.ok) throw new Error('search_failed');
-      const data: NominatimResult[] = await resp.json();
+      const data = await searchVietnamAddresses(q);
       setResults(data);
       setShowDropdown(data.length > 0);
       setActiveResultIdx(data.length > 0 ? 0 : -1);
@@ -277,18 +232,15 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
     }
   };
 
-  const handleSelectSuggestion = (item: NominatimResult) => {
-    const lat = Number(parseFloat(item.lat).toFixed(6));
-    const lng = Number(parseFloat(item.lon).toFixed(6));
-    const formatted = formatVietnameseAddress(item);
+  const handleSelectSuggestion = (item: MapAddressSuggestion) => {
     setShowDropdown(false);
     setActiveResultIdx(-1);
-    setSearchQuery(formatted);
+    setSearchQuery(item.fullAddress);
     if (mapRef.current && markerRef.current) {
-      markerRef.current.setLatLng([lat, lng]);
-      mapRef.current.setView([lat, lng], 17);
+      markerRef.current.setLngLat([item.lng, item.lat]);
+      mapRef.current.flyTo({ center: [item.lng, item.lat], zoom: 17, duration: 350 });
     }
-    onChange?.({ address: formatted, latitude: lat, longitude: lng });
+    onChange?.({ address: item.fullAddress, latitude: item.lat, longitude: item.lng });
   };
 
   const handleApplyManualCoords = () => {
@@ -306,8 +258,8 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
       return;
     }
     if (mapRef.current && markerRef.current) {
-      markerRef.current.setLatLng([lat, lng]);
-      mapRef.current.setView([lat, lng], 17);
+      markerRef.current.setLngLat([lng, lat]);
+      mapRef.current.flyTo({ center: [lng, lat], zoom: 17, duration: 300 });
     }
     reverseGeocode(lat, lng);
   };
@@ -324,8 +276,8 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
         if (mapRef.current && markerRef.current) {
-          markerRef.current.setLatLng([lat, lng]);
-          mapRef.current.setView([lat, lng], 17);
+          markerRef.current.setLngLat([lng, lat]);
+          mapRef.current.flyTo({ center: [lng, lat], zoom: 17, duration: 350 });
         }
         setLocating(false);
         reverseGeocode(lat, lng);
@@ -364,7 +316,6 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  // Guard Vietnamese IME composition before handling Enter
                   if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === 'Escape') {
                     if (showDropdown) {
@@ -433,7 +384,6 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
             </div>
           </div>
 
-          {/* Search suggestions dropdown */}
           {showDropdown && results.length > 0 && (
             <div
               id={listboxId}
@@ -445,7 +395,7 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
                 const isActive = idx === activeResultIdx;
                 return (
                   <button
-                    key={item.place_id}
+                    key={item.id}
                     type="button"
                     role="option"
                     aria-selected={isActive}
@@ -457,10 +407,10 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
                     <MapPin aria-hidden="true" className="w-3.5 h-3.5 text-sf-primary mt-0.5 shrink-0" />
                     <div className="min-w-0">
                       <p className="font-semibold text-sf-on-surface line-clamp-1">
-                        {formatVietnameseAddress(item)}
+                        {item.primaryText}
                       </p>
                       <p className="text-[11px] text-sf-on-surface-variant line-clamp-1">
-                        {item.display_name}
+                        {item.secondaryText}
                       </p>
                     </div>
                   </button>
@@ -471,16 +421,15 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
         </div>
       )}
 
-      {/* Leaflet Map Container */}
+      {/* MapLibre GL Vector Map Container */}
       <div
         role="region"
-        aria-label="Bản đồ vị trí quán ăn (dùng phím mũi tên để di chuyển, +/- để phóng to thu nhỏ)"
+        aria-label="Bản đồ MapLibre vị trí quán ăn"
         className="relative rounded-2xl overflow-hidden border border-sf-outline-variant bg-sf-surface-variant"
         style={{ isolation: 'isolate' }}
       >
         <div ref={mapContainerRef} className={`w-full ${heightClass} z-0`} />
 
-        {/* Coordinate & status overlay */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-sf-surface border-t border-sf-outline-variant/70 text-[11px] text-sf-on-surface-variant">
           <span className="inline-flex items-center gap-1.5">
             {readOnly ? (
@@ -517,7 +466,7 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-sf-primary font-bold hover:underline"
                 >
-                  Google Maps
+                  Chỉ đường
                   <ExternalLink aria-hidden="true" className="w-3 h-3" />
                   <span className="sr-only"> (mở trong tab mới)</span>
                 </a>
@@ -527,7 +476,7 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
         </div>
       </div>
 
-      {/* Keyboard / non-drag coordinate input alternative (WCAG 2.5.7 Dragging Movements) */}
+      {/* Keyboard / non-drag coordinate input alternative */}
       {!readOnly && (
         <details className="rounded-xl border border-sf-outline-variant/70 bg-sf-surface-variant/30 px-3.5 py-2 text-xs">
           <summary className="cursor-pointer font-semibold text-sf-on-surface-variant hover:text-sf-on-surface select-none">
@@ -585,7 +534,6 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
         </p>
       )}
 
-      {/* Locked Address Display vs Editable Address Field */}
       {readOnly ? (
         <div className="p-3.5 rounded-xl bg-sf-surface-variant/50 border border-sf-outline-variant flex items-start justify-between gap-3">
           <div className="min-w-0">

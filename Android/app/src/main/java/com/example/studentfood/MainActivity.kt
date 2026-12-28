@@ -54,7 +54,7 @@ import com.example.studentfood.navigation.AppRootRoute
 import com.example.studentfood.navigation.RootNavCommand
 import com.example.studentfood.core.ui.components.FullScreenVideoDialog
 import com.example.studentfood.core.ui.theme.StudentTheme
-import com.google.android.gms.maps.model.LatLng
+import org.maplibre.android.geometry.LatLng
 import com.google.firebase.auth.FirebaseAuth
 import dagger.hilt.android.AndroidEntryPoint
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers

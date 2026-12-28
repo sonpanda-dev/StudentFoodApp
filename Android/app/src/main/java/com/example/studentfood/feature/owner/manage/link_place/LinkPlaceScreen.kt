@@ -62,20 +62,19 @@ import androidx.lifecycle.asFlow
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.example.studentfood.R
-import com.example.studentfood.core.media.image.MapBitmapUtils
+import com.example.studentfood.core.map.MapLibreConfig
 import com.example.studentfood.domain.model.place.Place
 import com.example.studentfood.feature.place.PlaceUiMapper
-import com.example.studentfood.feature.student.nearby.map.MarkerType
+import com.example.studentfood.feature.student.nearby.map.NearbyClusterManager
 import com.example.studentfood.core.ui.theme.StudentAmbientBackground
 import com.example.studentfood.core.ui.theme.StudentSearchField
 import com.example.studentfood.core.ui.theme.StudentTheme
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.GoogleMap
-import com.google.android.gms.maps.MapView
-import com.google.android.gms.maps.model.BitmapDescriptorFactory
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.LatLngBounds
-import com.google.android.gms.maps.model.MarkerOptions
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
 import java.util.Locale
 
 @Composable
@@ -445,8 +444,12 @@ private fun LinkPlaceMapContainer(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val mapView = remember { MapView(context) }
-    var googleMap by remember { mutableStateOf<GoogleMap?>(null) }
+    val mapView = remember {
+        MapLibre.getInstance(context)
+        MapView(context)
+    }
+    var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
+    var clusterManager by remember { mutableStateOf<NearbyClusterManager?>(null) }
 
     DisposableEffect(lifecycleOwner, mapView) {
         var created = false
@@ -473,51 +476,27 @@ private fun LinkPlaceMapContainer(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            clusterManager?.clear()
             runCatching { mapView.onPause() }
             runCatching { mapView.onStop() }
             runCatching { mapView.onDestroy() }
         }
     }
 
-    LaunchedEffect(googleMap, places) {
-        val map = googleMap ?: return@LaunchedEffect
-        map.clear()
+    LaunchedEffect(mapLibreMap, clusterManager, places) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        clusterManager?.updateItems(places.toMutableList())
         if (places.isEmpty()) return@LaunchedEffect
-        val builder = LatLngBounds.Builder()
-        var hasPoints = false
-        places.forEach { place ->
+        val validPoints = places.mapNotNull { place ->
             val lat = place.lat
             val lng = place.lon
-            if (lat != null && lng != null && (lat != 0.0 || lng != 0.0)) {
-                val pos = LatLng(lat, lng)
-                val marker = map.addMarker(
-                    MarkerOptions()
-                        .position(pos)
-                        .title(place.name)
-                        .snippet(place.address)
-                        .icon(BitmapDescriptorFactory.defaultMarker())
-                )
-                if (marker != null) {
-                    marker.tag = place
-                    val avatarUrl = PlaceUiMapper.getAvatarUrl(place)
-                    val markerType = MarkerType.fromPlaceType(place.type)
-                    val placeholderRes = com.example.studentfood.feature.home.common.resolvePlacePlaceholder(place)
-                    MapBitmapUtils.createCustomMarker(
-                        context,
-                        avatarUrl,
-                        placeholderRes,
-                        markerType
-                    ) { descriptor ->
-                        if (marker.isVisible && descriptor != null) {
-                            marker.setIcon(descriptor)
-                        }
-                    }
-                }
-                builder.include(pos)
-                hasPoints = true
-            }
+            if (lat != null && lng != null && (lat != 0.0 || lng != 0.0)) LatLng(lat, lng) else null
         }
-        if (hasPoints) {
+        if (validPoints.size == 1) {
+            map.animateCamera(CameraUpdateFactory.newLatLngZoom(validPoints[0], 15.5))
+        } else if (validPoints.size >= 2) {
+            val builder = LatLngBounds.Builder()
+            validPoints.forEach { builder.include(it) }
             runCatching {
                 map.animateCamera(CameraUpdateFactory.newLatLngBounds(builder.build(), 100))
             }
@@ -528,14 +507,25 @@ private fun LinkPlaceMapContainer(
         factory = { mapView },
         modifier = modifier,
         update = { view ->
-            if (googleMap == null) {
+            if (mapLibreMap == null) {
                 view.getMapAsync { map ->
-                    googleMap = map
-                    map.uiSettings.isZoomControlsEnabled = true
-                    map.setOnMarkerClickListener { marker ->
-                        val p = marker.tag as? Place
+                    mapLibreMap = map
+                    map.uiSettings.apply {
+                        isLogoEnabled = false
+                        isAttributionEnabled = true
+                    }
+                    val cluster = NearbyClusterManager(context, map)
+                    cluster.setOnClusterItemClickListener { item ->
+                        val p = item?.place
                         if (p != null) onMarkerPlaceClick(p)
                         true
+                    }
+                    clusterManager = cluster
+                    map.setStyle(MapLibreConfig.styleUrlForContext(context)) { style ->
+                        cluster.onStyleLoaded(style)
+                        if (places.isNotEmpty()) {
+                            cluster.updateItems(places.toMutableList())
+                        }
                     }
                 }
             }

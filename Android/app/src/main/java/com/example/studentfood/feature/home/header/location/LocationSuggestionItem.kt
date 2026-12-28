@@ -1,6 +1,6 @@
 package com.example.studentfood.feature.home.header.location
 
-import com.google.android.gms.maps.model.LatLng
+import org.maplibre.android.geometry.LatLng
 import java.util.Objects
 
 /**

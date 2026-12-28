@@ -1,59 +1,47 @@
 package com.example.studentfood.feature.student.nearby.map
 
 import com.example.studentfood.domain.model.place.Place
-import com.google.android.gms.maps.model.LatLng
-import com.google.maps.android.clustering.ClusterItem
+import org.maplibre.android.geometry.LatLng
 import java.util.Objects
 
 class NearbyClusterItem @JvmOverloads constructor(
     place: Place,
-    snippet: String? = if (place.address != null) place.address else ""
-) : ClusterItem {
+    snippet: String? = place.address ?: ""
+) {
     @JvmField
-    val place: Place?
+    val place: Place? = place
+
     private val position: LatLng
     private val title: String
     private val snippet: String
 
     init {
-        this.place = place
-        val lat: Double = (if (place.lat != null) place.lat else 0.0)!!
-        val lon: Double = (if (place.lon != null) place.lon else 0.0)!!
+        val lat = place.lat ?: 0.0
+        val lon = place.lon ?: 0.0
         this.position = LatLng(lat, lon)
-        this.title = (if (place.name != null) place.name else "Quán ăn")!!
-        this.snippet = if (snippet != null) snippet else ""
+        this.title = place.name ?: "Quán ăn"
+        this.snippet = snippet ?: ""
     }
 
-    override fun getPosition(): LatLng {
-        return position
-    }
+    fun getPosition(): LatLng = position
 
-    override fun getTitle(): String? {
-        return title
-    }
+    fun getTitle(): String = title
 
-    override fun getSnippet(): String? {
-        return snippet
-    }
+    fun getSnippet(): String = snippet
 
-    override fun getZIndex(): Float? {
-        return 0f
-    }
-
-    override fun equals(o: Any?): Boolean {
-        if (this === o) return true
-        if (o !is NearbyClusterItem) return false
-        val that = o
-        val thisId = if (place != null) place.placeId else null
-        val thatId = if (that.place != null) that.place.placeId else null
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is NearbyClusterItem) return false
+        val thisId = place?.placeId
+        val thatId = other.place?.placeId
         if (thisId != null || thatId != null) {
-            return thisId == thatId && position == that.position
+            return thisId == thatId && position == other.position
         }
-        return position == that.position && title == that.title
+        return position == other.position && title == other.title
     }
 
     override fun hashCode(): Int {
-        val id = if (place != null) place.placeId else null
+        val id = place?.placeId
         return if (id != null) Objects.hash(id, position) else Objects.hash(position, title)
     }
 }

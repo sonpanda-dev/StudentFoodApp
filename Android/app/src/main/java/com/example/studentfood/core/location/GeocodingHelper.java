@@ -9,7 +9,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.example.studentfood.core.common.AppSchedulers;
-import com.google.android.gms.maps.model.LatLng;
+import org.maplibre.android.geometry.LatLng;
 
 import java.io.IOException;
 import java.util.List;
@@ -70,7 +70,7 @@ public final class GeocodingHelper {
             requestDisposable.dispose();
         }
 
-        requestDisposable = Maybe.fromCallable(() -> getAddressSync(context, latLng.latitude, latLng.longitude))
+        requestDisposable = Maybe.fromCallable(() -> getAddressSync(context, latLng.getLatitude(), latLng.getLongitude()))
                 .timeout(10, TimeUnit.SECONDS)
                 .subscribeOn(AppSchedulers.io())
                 .observeOn(AppSchedulers.main())

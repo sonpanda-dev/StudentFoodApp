@@ -66,70 +66,106 @@ fun CategoryDetailScreen(
         ?: uiState.searchQuery?.takeIf { it.isNotBlank() }?.let { "Tìm kiếm: $it" }
         ?: "Danh mục quán ăn"
 
+    val activeCount = filter.activeFilterCount()
+
     val quickChips = listOf(
-        QuickFilterChipModel("p_endmonth", "Cuối tháng < 25k", filter.minPrice == 0f && filter.maxPrice == 25000f) {
+        QuickFilterChipModel("b_under20", "Dưới 20K", filter.minPrice == 0f && filter.maxPrice == 20000f) {
             onMutateFilter {
-                if (minPrice == 0f && maxPrice == 25000f) {
+                studentScenario = null
+                if (minPrice == 0f && maxPrice == 20000f) {
                     minPrice = 0f; maxPrice = Float.MAX_VALUE
                 } else {
-                    minPrice = 0f; maxPrice = 25000f; sortMode = 1
+                    minPrice = 0f; maxPrice = 20000f
                 }
             }
         },
-        QuickFilterChipModel("p_lunch", "Cơm trưa 25k–40k", filter.minPrice == 25000f && filter.maxPrice == 40000f) {
+        QuickFilterChipModel("b_20_35", "20–35K", filter.minPrice == 20000f && filter.maxPrice == 35000f) {
             onMutateFilter {
-                if (minPrice == 25000f && maxPrice == 40000f) {
+                studentScenario = null
+                if (minPrice == 20000f && maxPrice == 35000f) {
                     minPrice = 0f; maxPrice = Float.MAX_VALUE
                 } else {
-                    minPrice = 25000f; maxPrice = 40000f
+                    minPrice = 20000f; maxPrice = 35000f
                 }
             }
         },
-        QuickFilterChipModel("study", "Chạy deadline", filter.isStudySpaceOnly) {
-            onMutateFilter { isStudySpaceOnly = !isStudySpaceOnly }
+        QuickFilterChipModel("b_35_50", "35–50K", filter.minPrice == 35000f && filter.maxPrice == 50000f) {
+            onMutateFilter {
+                studentScenario = null
+                if (minPrice == 35000f && maxPrice == 50000f) {
+                    minPrice = 0f; maxPrice = Float.MAX_VALUE
+                } else {
+                    minPrice = 35000f; maxPrice = 50000f
+                }
+            }
         },
-        QuickFilterChipModel("quick_meal", "Ăn nhanh vào ca", filter.isQuickMealOnly) {
-            onMutateFilter { isQuickMealOnly = !isQuickMealOnly }
+        QuickFilterChipModel("dist_500m", "≤ 500m", filter.maxDistanceKm == 0.5f) {
+            onMutateFilter {
+                studentScenario = null
+                maxDistanceKm = if (maxDistanceKm == 0.5f) 0f else 0.5f
+                if (maxDistanceKm > 0f && sortMode == CategoryFilter.SORT_DEFAULT) sortMode = CategoryFilter.SORT_NEAREST
+            }
         },
-        QuickFilterChipModel("group", "Đi nhóm chia bill", filter.isGroupFriendlyOnly) {
-            onMutateFilter { isGroupFriendlyOnly = !isGroupFriendlyOnly }
+        QuickFilterChipModel("dist_1km", "≤ 1km", filter.maxDistanceKm == 1f) {
+            onMutateFilter {
+                studentScenario = null
+                maxDistanceKm = if (maxDistanceKm == 1f) 0f else 1f
+                if (maxDistanceKm > 0f && sortMode == CategoryFilter.SORT_DEFAULT) sortMode = CategoryFilter.SORT_NEAREST
+            }
         },
-        QuickFilterChipModel("night", "Cứu đói sau 22h", filter.isNightFoodOnly) {
-            onMutateFilter { isNightFoodOnly = !isNightFoodOnly }
+        QuickFilterChipModel("time_night", "Đồ ăn đêm", filter.timeSlot == CategoryFilter.TIME_LATE_NIGHT || filter.isNightFoodOnly) {
+            onMutateFilter {
+                studentScenario = null
+                val next = !(timeSlot == CategoryFilter.TIME_LATE_NIGHT || isNightFoodOnly)
+                timeSlot = if (next) CategoryFilter.TIME_LATE_NIGHT else null
+                isNightFoodOnly = next
+            }
+        },
+        QuickFilterChipModel("need_filling", "Ăn no", filter.mealNeed == CategoryFilter.NEED_FILLING) {
+            onMutateFilter {
+                studentScenario = null
+                mealNeed = if (mealNeed == CategoryFilter.NEED_FILLING) null else CategoryFilter.NEED_FILLING
+            }
+        },
+        QuickFilterChipModel("need_snack", "Ăn vặt", filter.mealNeed == CategoryFilter.NEED_SNACK) {
+            onMutateFilter {
+                studentScenario = null
+                mealNeed = if (mealNeed == CategoryFilter.NEED_SNACK) null else CategoryFilter.NEED_SNACK
+            }
+        },
+        QuickFilterChipModel("need_drink", "Uống nước", filter.mealNeed == CategoryFilter.NEED_DRINK) {
+            onMutateFilter {
+                studentScenario = null
+                mealNeed = if (mealNeed == CategoryFilter.NEED_DRINK) null else CategoryFilter.NEED_DRINK
+            }
+        },
+        QuickFilterChipModel("group_friends", "Nhóm bạn", filter.groupSize == CategoryFilter.GROUP_FRIENDS || filter.isGroupFriendlyOnly) {
+            onMutateFilter {
+                studentScenario = null
+                val next = !(groupSize == CategoryFilter.GROUP_FRIENDS || isGroupFriendlyOnly)
+                groupSize = if (next) CategoryFilter.GROUP_FRIENDS else null
+                isGroupFriendlyOnly = next
+            }
+        },
+        QuickFilterChipModel("seating", "Có chỗ ngồi", filter.isSeatingOnly) {
+            onMutateFilter { studentScenario = null; isSeatingOnly = !isSeatingOnly }
+        },
+        QuickFilterChipModel("ac", "Điều hòa", filter.isAirConditionerOnly) {
+            onMutateFilter { studentScenario = null; isAirConditionerOnly = !isAirConditionerOnly }
+        },
+        QuickFilterChipModel("wifi", "Wi-Fi", filter.isWifiOnly) {
+            onMutateFilter { studentScenario = null; isWifiOnly = !isWifiOnly }
+        },
+        QuickFilterChipModel("study", "Học bài", filter.isStudySpaceOnly) {
+            onMutateFilter { studentScenario = null; isStudySpaceOnly = !isStudySpaceOnly }
+        },
+        QuickFilterChipModel("value", "Vừa ngon vừa rẻ", filter.sortMode == CategoryFilter.SORT_GOOD_AND_CHEAP) {
+            onMutateFilter {
+                sortMode = if (sortMode == CategoryFilter.SORT_GOOD_AND_CHEAP) CategoryFilter.SORT_DEFAULT else CategoryFilter.SORT_GOOD_AND_CHEAP
+            }
         },
         QuickFilterChipModel("open", "Đang mở", filter.isOpenOnly) {
             onMutateFilter { isOpenOnly = !isOpenOnly }
-        },
-        QuickFilterChipModel("nearest", "Gần nhất", filter.sortMode == 3) {
-            onMutateFilter { sortMode = if (sortMode == 3) 0 else 3 }
-        },
-        QuickFilterChipModel("rating4", "4.0★ trở lên", filter.minRating >= 4.0f) {
-            onMutateFilter { minRating = if (minRating >= 4.0f) 0f else 4.0f }
-        },
-        QuickFilterChipModel("student", "SV yêu thích", filter.isStudentFavOnly) {
-            onMutateFilter { isStudentFavOnly = !isStudentFavOnly }
-        },
-        QuickFilterChipModel("partner", "Đối tác", filter.isPartner) {
-            onMutateFilter { isPartner = !isPartner }
-        },
-        QuickFilterChipModel("ac", "Điều hòa", filter.isAirConditionerOnly) {
-            onMutateFilter { isAirConditionerOnly = !isAirConditionerOnly }
-        },
-        QuickFilterChipModel("wifi", "Wi-Fi", filter.isWifiOnly) {
-            onMutateFilter { isWifiOnly = !isWifiOnly }
-        },
-        QuickFilterChipModel("parking", "Gửi xe", filter.isParkingOnly || filter.isFreeParkingOnly) {
-            onMutateFilter {
-                val next = !(isParkingOnly || isFreeParkingOnly)
-                isParkingOnly = next
-                isFreeParkingOnly = next
-            }
-        },
-        QuickFilterChipModel("qr", "QR / Thẻ", filter.isQrPaymentOnly) {
-            onMutateFilter { isQrPaymentOnly = !isQrPaymentOnly }
-        },
-        QuickFilterChipModel("delivery", "Giao hàng", filter.isDeliveryOnly) {
-            onMutateFilter { isDeliveryOnly = !isDeliveryOnly }
         }
     )
 
@@ -147,17 +183,19 @@ fun CategoryDetailScreen(
                     IconButton(onClick = onOpenAdvancedFilter) {
                         BadgedBox(
                             badge = {
-                                if (uiState.hasActiveFilter) {
+                                if (activeCount > 0) {
                                     Badge(
-                                        containerColor = MaterialTheme.colorScheme.tertiary,
-                                        modifier = Modifier.size(8.dp)
-                                    )
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ) {
+                                        Text(text = activeCount.toString())
+                                    }
                                 }
                             }
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Tune,
-                                contentDescription = "Bộ lọc nâng cao",
+                                contentDescription = "Bộ lọc 6 tiêu chí",
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
                         }

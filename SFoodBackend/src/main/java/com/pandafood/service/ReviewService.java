@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -29,6 +30,9 @@ import java.util.stream.Collectors;
 @Slf4j
 public class ReviewService {
 
+    private static final int MAX_REVIEWS_PER_24H = 5;
+    private static final long MIN_COOLDOWN_SECONDS = 120L;
+
     private final ReviewRepository reviewRepository;
     private final RestaurantRepository restaurantRepository;
     private final UserRepository userRepository;
@@ -37,6 +41,7 @@ public class ReviewService {
     private final CheckInRepository checkInRepository;
     private final CommentRepository commentRepository;
     private final NotificationRepository notificationRepository;
+    private final ReportRepository reportRepository;
     private final RedisTemplate<String, Object> redisTemplate;
     private final ObjectMapper objectMapper;
     private final ContentModerationService contentModerationService;
@@ -49,7 +54,7 @@ public class ReviewService {
     public PageResponse<ReviewResponse> getPlaceReviews(
             String placeId, BigDecimal ratingFilter, String sortBy, int page, int size, String currentUserId
     ) {
-        return getPlaceReviews(placeId, ratingFilter, sortBy, null, null, null, page, size, currentUserId);
+        return getPlaceReviews(placeId, ratingFilter, sortBy, null, null, null, null, page, size, currentUserId);
     }
 
     @Transactional(readOnly = true)
@@ -64,12 +69,29 @@ public class ReviewService {
             int size,
             String currentUserId
     ) {
+        return getPlaceReviews(placeId, ratingFilter, sortBy, verifiedOnly, universityId, withMedia, null, page, size, currentUserId);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<ReviewResponse> getPlaceReviews(
+            String placeId,
+            BigDecimal ratingFilter,
+            String sortBy,
+            Boolean verifiedOnly,
+            String universityId,
+            Boolean withMedia,
+            Boolean withPrice,
+            int page,
+            int size,
+            String currentUserId
+    ) {
         if (!restaurantRepository.existsById(placeId)) {
             throw new AppException(ErrorCode.RESTAURANT_NOT_FOUND);
         }
 
+        boolean sortByTrusted = "trusted".equalsIgnoreCase(sortBy) || "most_trusted".equalsIgnoreCase(sortBy);
         Sort sort = Sort.by(Sort.Direction.DESC, "createdAt");
-        if ("most_helpful".equalsIgnoreCase(sortBy)) {
+        if ("most_helpful".equalsIgnoreCase(sortBy) || "helpful".equalsIgnoreCase(sortBy)) {
             sort = Sort.by(
                     Sort.Order.desc("helpfulCount"),
                     Sort.Order.desc("likeCount"),
@@ -77,8 +99,14 @@ public class ReviewService {
             );
         } else if ("most_liked".equalsIgnoreCase(sortBy)) {
             sort = Sort.by(Sort.Direction.DESC, "likeCount");
-        } else if ("highest_rating".equalsIgnoreCase(sortBy)) {
-            sort = Sort.by(Sort.Direction.DESC, "rating");
+        } else if ("highest_rating".equalsIgnoreCase(sortBy) || "highest".equalsIgnoreCase(sortBy)) {
+            sort = Sort.by(Sort.Order.desc("rating"), Sort.Order.desc("createdAt"));
+        } else if (sortByTrusted) {
+            sort = Sort.by(
+                    Sort.Order.desc("verifiedCheckin"),
+                    Sort.Order.desc("helpfulCount"),
+                    Sort.Order.desc("createdAt")
+            );
         }
 
         int safePage = Math.max(0, page);
@@ -86,15 +114,30 @@ public class ReviewService {
         Pageable pageable = PageRequest.of(safePage, safeSize, sort);
         boolean verifiedFlag = Boolean.TRUE.equals(verifiedOnly);
         boolean mediaFlag = Boolean.TRUE.equals(withMedia);
+        boolean priceFlag = Boolean.TRUE.equals(withPrice);
         String cleanUniId = (universityId != null && !universityId.isBlank()) ? universityId.trim() : null;
 
         Page<Review> reviewPage = reviewRepository.findFilteredPlaceReviews(
-                placeId, ratingFilter, verifiedFlag, cleanUniId, mediaFlag, pageable
+                placeId, ratingFilter, verifiedFlag, cleanUniId, mediaFlag, priceFlag, pageable
         );
 
         List<ReviewResponse> content = reviewPage.getContent().stream()
                 .map(r -> mapToResponse(r, currentUserId))
                 .collect(Collectors.toList());
+
+        if (sortByTrusted) {
+            content.sort((a, b) -> {
+                int scoreCmp = Integer.compare(
+                        b.getTrustScore() != null ? b.getTrustScore() : 0,
+                        a.getTrustScore() != null ? a.getTrustScore() : 0
+                );
+                if (scoreCmp != 0) return scoreCmp;
+                return Integer.compare(
+                        b.getHelpfulCount() != null ? b.getHelpfulCount() : 0,
+                        a.getHelpfulCount() != null ? a.getHelpfulCount() : 0
+                );
+            });
+        }
 
         return PageResponse.<ReviewResponse>builder()
                 .content(content)
@@ -127,7 +170,7 @@ public class ReviewService {
     }
 
     /**
-     * API 3: Sinh viên viết đánh giá quán ăn mới (UC-20)
+     * API 3: Sinh viên viết đánh giá quán ăn mới (UC-20) — có cấu trúc & chống spam/giả mạo
      */
     @Transactional
     public ReviewCreateResponse createReview(String userId, String placeId, ReviewCreateRequest request) {
@@ -138,37 +181,88 @@ public class ReviewService {
             throw new AppException(ErrorCode.RESTAURANT_NOT_FOUND);
         }
 
-        // Kiểm tra mỗi sinh viên chỉ đánh giá 1 lần duy nhất cho mỗi quán
+        // 1. Chặn chủ quán tự đánh giá quán của chính mình (chống seeding)
+        if (restaurant.getOwner() != null && userId.equals(restaurant.getOwner().getUserId())) {
+            throw new AppException(ErrorCode.CANNOT_REVIEW_OWN_PLACE);
+        }
+
+        // 2. Kiểm tra mỗi sinh viên chỉ đánh giá 1 lần duy nhất cho mỗi quán
         if (reviewRepository.existsByRestaurantPlaceIdAndUserUserIdAndActiveTrue(placeId, userId)) {
             throw new AppException(ErrorCode.REVIEW_ALREADY_EXISTS);
         }
 
-        validateRating(request.getRating());
-        validateOptionalRating(request.getTasteRating());
-        validateOptionalRating(request.getPriceRating());
-        validateOptionalRating(request.getSpaceRating());
-        validateOptionalRating(request.getServiceRating());
-        contentModerationService.validateContent(request.getTitle(), request.getContent());
-
         User author = userRepository.findById(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
 
+        // 3. Chống spam tần suất & copy-paste hàng loạt trên nhiều quán (trừ Admin)
+        boolean isAdmin = author.getRole() != null && "ADMIN".equalsIgnoreCase(author.getRole().name());
+        if (!isAdmin) {
+            enforceReviewAntiSpamLimits(userId, placeId, request.getContent());
+        }
+
+        // 4. Kiểm duyệt nội dung chặt chẽ & kiểm tra các tiêu chí cấu trúc
+        StructuredReviewMeta.ParsedOrderedItems parsedIncoming =
+                StructuredReviewMeta.extractFromOrderedItems(request.getOrderedItems(), objectMapper);
+
+        BigDecimal taste = StructuredReviewMeta.normalizeHalfStep(request.getTasteRating());
+        BigDecimal portion = StructuredReviewMeta.normalizeHalfStep(
+                request.getPortionRating() != null ? request.getPortionRating() : parsedIncoming.getMeta().getPortionRating()
+        );
+        BigDecimal hygiene = StructuredReviewMeta.normalizeHalfStep(
+                request.getHygieneRating() != null ? request.getHygieneRating() : parsedIncoming.getMeta().getHygieneRating()
+        );
+        BigDecimal price = StructuredReviewMeta.normalizeHalfStep(request.getPriceRating());
+        BigDecimal space = StructuredReviewMeta.normalizeHalfStep(request.getSpaceRating());
+        BigDecimal service = StructuredReviewMeta.normalizeHalfStep(request.getServiceRating());
+
+        BigDecimal overallRating = StructuredReviewMeta.normalizeHalfStep(request.getRating());
+        validateRating(overallRating);
+        validateOptionalRating(taste);
+        validateOptionalRating(portion);
+        validateOptionalRating(hygiene);
+        validateOptionalRating(price);
+        validateOptionalRating(space);
+        validateOptionalRating(service);
+
+        contentModerationService.validateReviewContent(request.getTitle(), request.getContent(), request.getSpentAmount());
+
+        String diningMode = StructuredReviewMeta.normalizeDiningMode(
+                request.getDiningMode() != null ? request.getDiningMode() : parsedIncoming.getMeta().getDiningMode()
+        );
+        String visitTimeSlot = StructuredReviewMeta.normalizeVisitTimeSlot(
+                request.getVisitTimeSlot() != null ? request.getVisitTimeSlot() : parsedIncoming.getMeta().getVisitTimeSlot()
+        );
+        String visitedAt = StructuredReviewMeta.normalizeVisitedAt(
+                request.getVisitedAt() != null ? request.getVisitedAt() : parsedIncoming.getMeta().getVisitedAt()
+        );
+
+        StructuredReviewMeta metaToPersist = StructuredReviewMeta.builder()
+                .portionRating(portion)
+                .hygieneRating(hygiene)
+                .diningMode(diningMode)
+                .visitTimeSlot(visitTimeSlot)
+                .visitedAt(visitedAt)
+                .build();
+
+        List<String> encodedOrderedItems = StructuredReviewMeta.encodeIntoOrderedItems(
+                parsedIncoming.getDishes(), metaToPersist, objectMapper
+        );
         String mediaJson = serializeList(request.getMediaUrls());
-        String orderedItemsJson = serializeList(request.getOrderedItems());
+        String orderedItemsJson = serializeList(encodedOrderedItems);
         boolean isVerifiedCheckin = checkInRepository.countByUserIdAndPlaceId(userId, placeId) > 0;
 
         Review review = Review.builder()
                 .reviewId(UUID.randomUUID().toString())
                 .restaurant(restaurant)
                 .user(author)
-                .rating(request.getRating())
-                .tasteRating(request.getTasteRating())
-                .priceRating(request.getPriceRating())
-                .spaceRating(request.getSpaceRating())
-                .serviceRating(request.getServiceRating())
+                .rating(overallRating)
+                .tasteRating(taste)
+                .priceRating(price)
+                .spaceRating(space)
+                .serviceRating(service)
                 .spentAmount(request.getSpentAmount())
                 .orderedItems(orderedItemsJson)
-                .title(request.getTitle())
+                .title(request.getTitle() != null ? request.getTitle().trim() : null)
                 .content(request.getContent().trim())
                 .tags(request.getTags())
                 .mediaUrls(mediaJson)
@@ -186,12 +280,19 @@ public class ReviewService {
         // Tái tính toán điểm rating trung bình & chi phí trung bình của quán
         recalculatePlaceRating(restaurant);
 
-        // Cộng điểm thưởng (+10 cơ bản, +5 bonus nếu đã check-in hoặc có chấm điểm chi tiết/ảnh)
-        boolean hasDetailBonus = isVerifiedCheckin
-                || (request.getMediaUrls() != null && !request.getMediaUrls().isEmpty())
-                || request.getTasteRating() != null
-                || request.getSpentAmount() != null;
-        int rewardPointsAdded = hasDetailBonus ? 15 : 10;
+        // Chấm điểm tin cậy & thưởng điểm sinh viên (+20 cho review cấu trúc đầy đủ có ảnh + giá, +15 chi tiết, +10 cơ bản)
+        StructuredReviewMeta.TrustAssessment trust = StructuredReviewMeta.evaluateTrust(
+                isVerifiedCheckin,
+                request.getMediaUrls(),
+                request.getSpentAmount(),
+                parsedIncoming.getDishes(),
+                taste, portion, hygiene, service, space, price,
+                diningMode, visitTimeSlot,
+                saved.getContent(),
+                author.getUniversity() != null
+        );
+
+        int rewardPointsAdded = trust.getScore() >= 75 ? 20 : (trust.getScore() >= 45 ? 15 : 10);
         studentProfileService.awardPoints(
                 userId,
                 rewardPointsAdded,
@@ -209,11 +310,16 @@ public class ReviewService {
                 .placeId(placeId)
                 .rating(saved.getRating())
                 .tasteRating(saved.getTasteRating())
+                .portionRating(portion)
+                .hygieneRating(hygiene)
                 .priceRating(saved.getPriceRating())
                 .spaceRating(saved.getSpaceRating())
                 .serviceRating(saved.getServiceRating())
                 .spentAmount(saved.getSpentAmount())
-                .orderedItems(parseJsonList(saved.getOrderedItems()))
+                .orderedItems(parsedIncoming.getDishes())
+                .diningMode(diningMode)
+                .visitTimeSlot(visitTimeSlot)
+                .visitedAt(visitedAt)
                 .title(saved.getTitle())
                 .content(saved.getContent())
                 .tags(saved.getTags())
@@ -222,6 +328,9 @@ public class ReviewService {
                 .commentCount(0)
                 .helpfulCount(0)
                 .isVerifiedCheckin(saved.isVerifiedCheckin())
+                .trustScore(trust.getScore())
+                .trustLevel(trust.getLevel())
+                .trustBadges(trust.getBadges())
                 .rewardPointsAdded(rewardPointsAdded)
                 .newPlaceRating(restaurant.getRating())
                 .newTotalReviews(restaurant.getTotalReviews())
@@ -241,21 +350,87 @@ public class ReviewService {
             throw new AppException(ErrorCode.FORBIDDEN_NOT_AUTHOR);
         }
 
-        validateRating(request.getRating());
-        validateOptionalRating(request.getTasteRating());
-        validateOptionalRating(request.getPriceRating());
-        validateOptionalRating(request.getSpaceRating());
-        validateOptionalRating(request.getServiceRating());
-        contentModerationService.validateContent(request.getTitle(), request.getContent());
+        StructuredReviewMeta.ParsedOrderedItems existingParsed =
+                StructuredReviewMeta.extractFromOrderedItems(parseJsonList(review.getOrderedItems()), objectMapper);
+        StructuredReviewMeta.ParsedOrderedItems incomingParsed =
+                StructuredReviewMeta.extractFromOrderedItems(request.getOrderedItems(), objectMapper);
 
-        review.setRating(request.getRating());
-        if (request.getTasteRating() != null) review.setTasteRating(request.getTasteRating());
-        if (request.getPriceRating() != null) review.setPriceRating(request.getPriceRating());
-        if (request.getSpaceRating() != null) review.setSpaceRating(request.getSpaceRating());
-        if (request.getServiceRating() != null) review.setServiceRating(request.getServiceRating());
+        BigDecimal overallRating = StructuredReviewMeta.normalizeHalfStep(request.getRating());
+        BigDecimal taste = StructuredReviewMeta.normalizeHalfStep(request.getTasteRating());
+        BigDecimal portion = StructuredReviewMeta.normalizeHalfStep(
+                request.getPortionRating() != null
+                        ? request.getPortionRating()
+                        : (incomingParsed.getMeta().getPortionRating() != null
+                        ? incomingParsed.getMeta().getPortionRating()
+                        : existingParsed.getMeta().getPortionRating())
+        );
+        BigDecimal hygiene = StructuredReviewMeta.normalizeHalfStep(
+                request.getHygieneRating() != null
+                        ? request.getHygieneRating()
+                        : (incomingParsed.getMeta().getHygieneRating() != null
+                        ? incomingParsed.getMeta().getHygieneRating()
+                        : existingParsed.getMeta().getHygieneRating())
+        );
+        BigDecimal price = StructuredReviewMeta.normalizeHalfStep(request.getPriceRating());
+        BigDecimal space = StructuredReviewMeta.normalizeHalfStep(request.getSpaceRating());
+        BigDecimal service = StructuredReviewMeta.normalizeHalfStep(request.getServiceRating());
+
+        validateRating(overallRating);
+        validateOptionalRating(taste);
+        validateOptionalRating(portion);
+        validateOptionalRating(hygiene);
+        validateOptionalRating(price);
+        validateOptionalRating(space);
+        validateOptionalRating(service);
+
+        contentModerationService.validateReviewContent(
+                request.getTitle(),
+                request.getContent(),
+                request.getSpentAmount() != null ? request.getSpentAmount() : review.getSpentAmount()
+        );
+
+        String diningMode = StructuredReviewMeta.normalizeDiningMode(
+                request.getDiningMode() != null
+                        ? request.getDiningMode()
+                        : (incomingParsed.getMeta().getDiningMode() != null
+                        ? incomingParsed.getMeta().getDiningMode()
+                        : existingParsed.getMeta().getDiningMode())
+        );
+        String visitTimeSlot = StructuredReviewMeta.normalizeVisitTimeSlot(
+                request.getVisitTimeSlot() != null
+                        ? request.getVisitTimeSlot()
+                        : (incomingParsed.getMeta().getVisitTimeSlot() != null
+                        ? incomingParsed.getMeta().getVisitTimeSlot()
+                        : existingParsed.getMeta().getVisitTimeSlot())
+        );
+        String visitedAt = StructuredReviewMeta.normalizeVisitedAt(
+                request.getVisitedAt() != null
+                        ? request.getVisitedAt()
+                        : (incomingParsed.getMeta().getVisitedAt() != null
+                        ? incomingParsed.getMeta().getVisitedAt()
+                        : existingParsed.getMeta().getVisitedAt())
+        );
+
+        StructuredReviewMeta mergedMeta = StructuredReviewMeta.builder()
+                .portionRating(portion)
+                .hygieneRating(hygiene)
+                .diningMode(diningMode)
+                .visitTimeSlot(visitTimeSlot)
+                .visitedAt(visitedAt)
+                .build();
+
+        List<String> finalDishes = request.getOrderedItems() != null
+                ? incomingParsed.getDishes()
+                : existingParsed.getDishes();
+
+        review.setRating(overallRating);
+        if (taste != null) review.setTasteRating(taste);
+        if (price != null) review.setPriceRating(price);
+        if (space != null) review.setSpaceRating(space);
+        if (service != null) review.setServiceRating(service);
         if (request.getSpentAmount() != null) review.setSpentAmount(request.getSpentAmount());
-        if (request.getOrderedItems() != null) review.setOrderedItems(serializeList(request.getOrderedItems()));
-        review.setTitle(request.getTitle());
+        review.setOrderedItems(serializeList(StructuredReviewMeta.encodeIntoOrderedItems(finalDishes, mergedMeta, objectMapper)));
+        review.setTitle(request.getTitle() != null ? request.getTitle().trim() : null);
         review.setContent(request.getContent().trim());
         review.setTags(request.getTags());
         if (request.getMediaUrls() != null) {
@@ -269,6 +444,55 @@ public class ReviewService {
         evictPlaceCache(review.getRestaurant().getPlaceId());
 
         return mapToResponse(saved, userId);
+    }
+
+    private void enforceReviewAntiSpamLimits(String userId, String placeId, String rawContent) {
+        Instant now = Instant.now();
+
+        // 1. Cooldown tối thiểu 2 phút giữa 2 bài đánh giá liên tiếp
+        reviewRepository.findTopByUserUserIdOrderByCreatedAtDesc(userId).ifPresent(lastReview -> {
+            if (lastReview.getCreatedAt() != null) {
+                long elapsedSeconds = Duration.between(lastReview.getCreatedAt(), now).getSeconds();
+                if (elapsedSeconds >= 0 && elapsedSeconds < MIN_COOLDOWN_SECONDS) {
+                    long remain = MIN_COOLDOWN_SECONDS - elapsedSeconds;
+                    throw new AppException(
+                            ErrorCode.REVIEW_RATE_LIMITED,
+                            "Bạn vừa đăng một đánh giá khác. Vui lòng đợi " + remain + " giây để tránh spam."
+                    );
+                }
+            }
+        });
+
+        // 2. Giới hạn tối đa 5 bài đánh giá / 24 giờ mỗi sinh viên
+        long countLast24h = reviewRepository.countByUserUserIdAndCreatedAtAfter(userId, now.minus(Duration.ofHours(24)));
+        if (countLast24h >= MAX_REVIEWS_PER_24H) {
+            throw new AppException(
+                    ErrorCode.REVIEW_RATE_LIMITED,
+                    "Bạn đã đạt giới hạn " + MAX_REVIEWS_PER_24H + " bài đánh giá trong 24 giờ qua. Hãy quay lại sau nhé!"
+            );
+        }
+
+        // 3. Chặn copy-paste nguyên văn nội dung review sang quán khác trong 7 ngày gần nhất
+        if (rawContent != null && !rawContent.isBlank()) {
+            String normalizedIncoming = normalizeForDuplicateCheck(rawContent);
+            if (normalizedIncoming.length() >= 20) {
+                List<Review> recentByUser = reviewRepository.findByUserUserIdAndCreatedAtAfterAndActiveTrue(
+                        userId, now.minus(Duration.ofDays(7))
+                );
+                for (Review prev : recentByUser) {
+                    if (prev.getPlaceId() != null && prev.getPlaceId().equals(placeId)) continue;
+                    String normalizedPrev = normalizeForDuplicateCheck(prev.getContent());
+                    if (normalizedIncoming.equals(normalizedPrev)) {
+                        throw new AppException(ErrorCode.DUPLICATE_REVIEW_CONTENT);
+                    }
+                }
+            }
+        }
+    }
+
+    private String normalizeForDuplicateCheck(String text) {
+        if (text == null) return "";
+        return text.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
     }
 
     /**
@@ -641,6 +865,48 @@ public class ReviewService {
         Long verifiedCount = (row != null && row.length > 5 && row[5] instanceof Number)
                 ? ((Number) row[5]).longValue() : 0L;
 
+        // Tính thêm avgPortionRating, avgHygieneRating, withPhotoCount, structuredReviewCount từ các bài review active
+        List<Review> activeReviews = reviewRepository.findByRestaurantPlaceIdAndActiveTrue(placeId);
+        double portionSum = 0.0;
+        int portionCnt = 0;
+        double hygieneSum = 0.0;
+        int hygieneCnt = 0;
+        long withPhotoCount = 0L;
+        long structuredReviewCount = 0L;
+
+        for (Review r : activeReviews) {
+            List<String> media = parseJsonList(r.getMediaUrls());
+            if (!media.isEmpty()) withPhotoCount++;
+
+            StructuredReviewMeta.ParsedOrderedItems parsed =
+                    StructuredReviewMeta.extractFromOrderedItems(parseJsonList(r.getOrderedItems()), objectMapper);
+            StructuredReviewMeta meta = parsed.getMeta();
+            if (meta.getPortionRating() != null) {
+                portionSum += meta.getPortionRating().doubleValue();
+                portionCnt++;
+            }
+            if (meta.getHygieneRating() != null) {
+                hygieneSum += meta.getHygieneRating().doubleValue();
+                hygieneCnt++;
+            }
+
+            int criteriaFilled = 0;
+            if (r.getTasteRating() != null) criteriaFilled++;
+            if (meta.getPortionRating() != null) criteriaFilled++;
+            if (meta.getHygieneRating() != null) criteriaFilled++;
+            if (r.getPriceRating() != null) criteriaFilled++;
+            if (r.getSpaceRating() != null) criteriaFilled++;
+            if (r.getServiceRating() != null) criteriaFilled++;
+            if (criteriaFilled >= 4 || (r.getSpentAmount() != null && r.getSpentAmount().compareTo(BigDecimal.ZERO) > 0)) {
+                structuredReviewCount++;
+            }
+        }
+
+        BigDecimal avgPortion = portionCnt > 0
+                ? BigDecimal.valueOf(portionSum / portionCnt).setScale(1, RoundingMode.HALF_UP) : null;
+        BigDecimal avgHygiene = hygieneCnt > 0
+                ? BigDecimal.valueOf(hygieneSum / hygieneCnt).setScale(1, RoundingMode.HALF_UP) : null;
+
         return PlaceReviewSummaryResponse.builder()
                 .placeId(placeId)
                 .avgRating(avgRating != null
@@ -648,11 +914,15 @@ public class ReviewService {
                         : restaurant.getRating())
                 .totalReviews(totalReviews != null ? totalReviews : 0L)
                 .avgTasteRating(avgTaste)
+                .avgPortionRating(avgPortion)
+                .avgHygieneRating(avgHygiene)
                 .avgPriceRating(avgPrice)
                 .avgSpaceRating(avgSpace)
                 .avgServiceRating(avgService)
                 .avgSpentAmount(avgSpent)
                 .verifiedCheckinCount(verifiedCount)
+                .withPhotoCount(withPhotoCount)
+                .structuredReviewCount(structuredReviewCount)
                 .ratingDistribution(distMap)
                 .build();
     }
@@ -712,6 +982,7 @@ public class ReviewService {
         boolean isLiked = false;
         boolean isSaved = false;
         boolean isHelpful = false;
+        boolean isReportedByMe = false;
         if (currentUserId != null) {
             isLiked = interactionRepository.existsByUserUserIdAndRefIdAndRefTypeAndInteractionType(
                     currentUserId, r.getReviewId(), "REVIEW", "LIKE"
@@ -722,15 +993,24 @@ public class ReviewService {
             isHelpful = interactionRepository.existsByUserUserIdAndRefIdAndRefTypeAndInteractionType(
                     currentUserId, r.getReviewId(), "REVIEW", "HELPFUL"
             );
+            isReportedByMe = reportRepository.existsByReporterUserIdAndTargetTypeAndTargetId(
+                    currentUserId, "REVIEW", r.getReviewId()
+            );
         }
 
+        long reportCount = reportRepository.countByTargetTypeAndTargetId("REVIEW", r.getReviewId());
         long commentCount = commentRepository.countByTargetIdAndTargetTypeAndDeletedFalse(r.getReviewId(), "REVIEW");
 
         List<String> media = parseJsonList(r.getMediaUrls());
-        List<String> orderedItems = parseJsonList(r.getOrderedItems());
+        StructuredReviewMeta.ParsedOrderedItems parsedOrdered =
+                StructuredReviewMeta.extractFromOrderedItems(parseJsonList(r.getOrderedItems()), objectMapper);
+        List<String> orderedItems = parsedOrdered.getDishes();
+        StructuredReviewMeta meta = parsedOrdered.getMeta();
 
         ReviewResponse.AuthorSummary author = null;
+        boolean hasUniversity = false;
         if (r.getUser() != null) {
+            hasUniversity = r.getUser().getUniversity() != null;
             StudentProfile sp = r.getUser().getStudentProfile();
             int pts = sp != null && sp.getRewardPoints() != null ? sp.getRewardPoints() : 0;
             int revs = sp != null && sp.getTotalReviews() != null ? sp.getTotalReviews() : 0;
@@ -741,11 +1021,28 @@ public class ReviewService {
                     .userId(r.getUser().getUserId())
                     .fullName(r.getUser().getFullName())
                     .avatarUrl(r.getUser().getAvatarUrl())
-                    .universityName(r.getUser().getUniversity() != null ? r.getUser().getUniversity().getName() : null)
+                    .universityName(hasUniversity ? r.getUser().getUniversity().getName() : null)
                     .reviewerBadge(badge)
                     .totalReviews(revs)
                     .build();
         }
+
+        StructuredReviewMeta.TrustAssessment trust = StructuredReviewMeta.evaluateTrust(
+                r.isVerifiedCheckin(),
+                media,
+                r.getSpentAmount(),
+                orderedItems,
+                r.getTasteRating(),
+                meta.getPortionRating(),
+                meta.getHygieneRating(),
+                r.getServiceRating(),
+                r.getSpaceRating(),
+                r.getPriceRating(),
+                meta.getDiningMode(),
+                meta.getVisitTimeSlot(),
+                r.getContent(),
+                hasUniversity
+        );
 
         return ReviewResponse.builder()
                 .reviewId(r.getReviewId())
@@ -755,11 +1052,16 @@ public class ReviewService {
                 .author(author)
                 .rating(r.getRating())
                 .tasteRating(r.getTasteRating())
+                .portionRating(meta.getPortionRating())
+                .hygieneRating(meta.getHygieneRating())
                 .priceRating(r.getPriceRating())
                 .spaceRating(r.getSpaceRating())
                 .serviceRating(r.getServiceRating())
                 .spentAmount(r.getSpentAmount())
                 .orderedItems(orderedItems)
+                .diningMode(meta.getDiningMode())
+                .visitTimeSlot(meta.getVisitTimeSlot())
+                .visitedAt(meta.getVisitedAt())
                 .title(r.getTitle())
                 .content(r.getContent())
                 .tags(r.getTags())
@@ -773,6 +1075,11 @@ public class ReviewService {
                 .isSaved(isSaved)
                 .isHelpful(isHelpful)
                 .isVerifiedCheckin(r.isVerifiedCheckin())
+                .trustScore(trust.getScore())
+                .trustLevel(trust.getLevel())
+                .trustBadges(trust.getBadges())
+                .reportCount(reportCount)
+                .isReportedByMe(isReportedByMe)
                 .ownerReply(r.getOwnerReply())
                 .ownerReplyAt(r.getReplyTimestamp())
                 .newPlaceRating(r.getRestaurant() != null ? r.getRestaurant().getRating() : null)

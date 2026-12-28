@@ -1,6 +1,6 @@
 package com.example.studentfood.feature.home.header.map
 
-import com.google.android.gms.maps.model.LatLng
+import org.maplibre.android.geometry.LatLng
 
 data class MapUiState(
     val address: String = "Đang xác định vị trí...",

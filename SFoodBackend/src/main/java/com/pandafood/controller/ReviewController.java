@@ -37,13 +37,14 @@ public class ReviewController {
             @RequestParam(required = false) Boolean verifiedOnly,
             @RequestParam(required = false) String universityId,
             @RequestParam(required = false) Boolean withMedia,
+            @RequestParam(required = false) Boolean withPrice,
             @RequestParam(required = false, defaultValue = "0") int page,
             @RequestParam(required = false, defaultValue = "10") int size,
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
         String currentUserId = userDetails != null ? userDetails.getUserId() : null;
         PageResponse<ReviewResponse> response = reviewService.getPlaceReviews(
-                placeId, rating, sortBy, verifiedOnly, universityId, withMedia, page, size, currentUserId
+                placeId, rating, sortBy, verifiedOnly, universityId, withMedia, withPrice, page, size, currentUserId
         );
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách đánh giá thành công.", response));
     }

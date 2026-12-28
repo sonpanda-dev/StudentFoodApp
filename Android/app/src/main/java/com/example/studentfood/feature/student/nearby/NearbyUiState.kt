@@ -3,7 +3,7 @@ package com.example.studentfood.feature.student.nearby
 import com.example.studentfood.domain.model.place.Category
 import com.example.studentfood.domain.model.place.Place
 import com.example.studentfood.domain.model.user.University
-import com.google.android.gms.maps.model.LatLng
+import org.maplibre.android.geometry.LatLng
 
 /**
  * Ba mức neo (snap) của BottomSheet trên màn hình Lân cận.
@@ -19,7 +19,8 @@ enum class NearbySheetSnap {
  */
 enum class NearbySortMode {
     DISTANCE,
-    RATING
+    RATING,
+    PRICE_ASC
 }
 
 /**
@@ -32,6 +33,10 @@ data class NearbyUiState(
     val moveCameraTo: LatLng? = null,
     val selectedCategoryId: String? = null,
     val categories: List<Category> = emptyList(),
+    // Bán kính tìm kiếm quanh trường / vị trí hiện tại (km)
+    val radiusKm: Double = 2.0,
+    // Bộ lọc ngân sách chuẩn sinh viên (ALL | UNDER_20K | 20_35K | 35_50K | OVER_50K)
+    val budgetOptionId: String = "ALL",
     // Bộ lọc nhanh dành cho sinh viên
     val budgetMaxPrice: Int? = null,
     val distanceUnder500m: Boolean = false,
@@ -47,6 +52,9 @@ data class NearbyUiState(
     val universities: List<University> = emptyList(),
     val selectedUniversity: University? = null,
     val selectedPlace: Place? = null,
+    val selectedPlacePreview: NearbyPlacePreviewUi? = null,
+    val isPreviewLoading: Boolean = false,
+    val verifiedOpenCountInRadius: Int = 0,
     val sourcePlaces: List<Place> = emptyList(),
     val filteredPlaces: List<Place> = emptyList(),
     val isLoading: Boolean = false,
@@ -57,9 +65,9 @@ data class NearbyUiState(
     val errorMessage: String? = null
 ) {
     val hasActiveQuickFilters: Boolean
-        get() = budgetMaxPrice != null || distanceUnder500m || openNow || openAfter22h ||
-            highRating || streetFoodOnly || hasStudentDeal || groupFriendlyOnly ||
-            studyFriendlyOnly || selectedCategoryId != null
+        get() = budgetOptionId != "ALL" || budgetMaxPrice != null || distanceUnder500m ||
+            openNow || openAfter22h || highRating || streetFoodOnly || hasStudentDeal ||
+            groupFriendlyOnly || studyFriendlyOnly || selectedCategoryId != null
 
     val isCampusMode: Boolean
         get() = selectedUniversity != null

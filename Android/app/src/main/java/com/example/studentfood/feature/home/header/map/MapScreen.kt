@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.example.studentfood.R
 import com.example.studentfood.core.ui.theme.StudentPrimaryButton
 import com.example.studentfood.core.ui.theme.StudentTheme
-import com.google.android.gms.maps.model.LatLng
+import org.maplibre.android.geometry.LatLng
 
 @Composable
 fun MapScreen(

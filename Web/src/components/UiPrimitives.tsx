@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, Info, RefreshCw, X } from 'lucide-react';
 
 /**
@@ -471,7 +472,7 @@ export const AccessibleModal: React.FC<{
 
   if (!open) return null;
 
-  return (
+  const modalContent = (
     <div
       className="fixed inset-0 z-modal flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]"
       onClick={() => {
@@ -512,6 +513,8 @@ export const AccessibleModal: React.FC<{
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };
 
 /* ============================================================================
