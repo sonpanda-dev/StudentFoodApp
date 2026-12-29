@@ -18,6 +18,9 @@ interface MapAddressPickerProps {
   longitude?: number | null;
   readOnly?: boolean;
   heightClass?: string;
+  addressLabel?: string;
+  searchPlaceholder?: string;
+  showManualCoords?: boolean;
   onChange?: (next: { address: string; latitude?: number; longitude?: number }) => void;
 }
 
@@ -30,6 +33,9 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
   longitude,
   readOnly = false,
   heightClass = 'h-[280px] sm:h-[320px]',
+  addressLabel = 'Địa chỉ mới hiển thị cho sinh viên *',
+  searchPlaceholder = 'Tìm địa chỉ, tên đường, trường ĐH... (VD: 3 Cầu Giấy, Đống Đa)',
+  showManualCoords = true,
   onChange,
 }) => {
   const { isDark } = useTheme();
@@ -348,7 +354,7 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
                     handleSearch();
                   }
                 }}
-                placeholder="Tìm địa chỉ, tên đường, trường ĐH... (VD: 3 Cầu Giấy, Đống Đa)"
+                placeholder={searchPlaceholder}
                 className="w-full pl-10 pr-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-sf-outline-variant bg-sf-surface text-sf-on-surface focus:border-sf-primary focus-visible:ring-2 focus-visible:ring-sf-primary/30"
               />
             </div>
@@ -477,7 +483,7 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
       </div>
 
       {/* Keyboard / non-drag coordinate input alternative */}
-      {!readOnly && (
+      {!readOnly && showManualCoords && (
         <details className="rounded-xl border border-sf-outline-variant/70 bg-sf-surface-variant/30 px-3.5 py-2 text-xs">
           <summary className="cursor-pointer font-semibold text-sf-on-surface-variant hover:text-sf-on-surface select-none">
             Nhập tọa độ thủ công (thay thế kéo thả ghim)
@@ -555,7 +561,7 @@ export const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
             htmlFor={addressInputId}
             className="block text-xs font-semibold text-sf-on-surface-variant mb-1.5"
           >
-            Địa chỉ mới hiển thị cho sinh viên *
+            {addressLabel}
           </label>
           <input
             id={addressInputId}

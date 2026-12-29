@@ -29,6 +29,7 @@ import { StudentBrandLogo } from '../BrandLogo';
 import { ConfirmDialog } from '../UiPrimitives';
 import { AiAssistantModal } from './AiAssistantModal';
 import { UniversityPickerModal } from './UniversityPickerModal';
+import { UserLocationPickerModal } from './UserLocationPickerModal';
 
 // Exact 5 Android bottom nav tabs (home.png, nearby.png, feed.png, saved.png, profile.png)
 const STUDENT_TABS = [
@@ -72,6 +73,7 @@ export const StudentLayout: React.FC = () => {
     selectedUniversity,
     location: studentLoc,
     openUniPicker,
+    openLocationPicker,
     unreadNotifications,
     isOnline,
     aiOpen,
@@ -130,9 +132,10 @@ export const StudentLayout: React.FC = () => {
     };
   }, [accountMenuOpen]);
 
-  const locationLabel = selectedUniversity
+  const userAddressLabel = studentLoc.label;
+  const universityLabel = selectedUniversity
     ? selectedUniversity.shortName || selectedUniversity.name
-    : studentLoc.label;
+    : 'Tất cả trường';
 
   return (
     <div className="min-h-dvh flex flex-col bg-sf-bg text-sf-on-surface sf-theme-transition">
@@ -180,12 +183,13 @@ export const StudentLayout: React.FC = () => {
 
             <button
               type="button"
-              onClick={openUniPicker}
-              className="flex items-center gap-1.5 min-w-0 max-w-[155px] sm:max-w-[190px] xl:max-w-[215px] h-9 px-3 rounded-full bg-sf-surface-variant/70 hover:bg-sf-soft border border-transparent hover:border-sf-card-border text-xs font-semibold text-sf-on-surface transition overflow-hidden"
-              title={`Khu vực hiện tại: ${locationLabel}. Bấm để đổi trường hoặc vị trí`}
+              onClick={openLocationPicker}
+              className="flex items-center gap-1.5 min-w-0 max-w-[175px] sm:max-w-[215px] xl:max-w-[255px] h-9 px-3 rounded-full bg-sf-surface-variant/70 hover:bg-sf-soft border border-transparent hover:border-sf-card-border text-xs font-semibold text-sf-on-surface transition overflow-hidden"
+              title={`Địa chỉ của bạn: ${userAddressLabel}. Bấm để mở bản đồ chọn địa chỉ khác`}
+              aria-label={`Địa chỉ hiện tại: ${userAddressLabel}. Bấm để mở bản đồ chọn địa chỉ khác`}
             >
               <MapPin aria-hidden="true" className="w-3.5 h-3.5 text-sf-primary shrink-0" />
-              <span className="truncate whitespace-nowrap">{locationLabel}</span>
+              <span className="truncate whitespace-nowrap">{userAddressLabel}</span>
               <ChevronDown
                 aria-hidden="true"
                 className="w-3.5 h-3.5 text-sf-on-surface-variant shrink-0"
@@ -523,7 +527,7 @@ export const StudentLayout: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-sf-soft border border-sf-card-border text-xs font-bold text-sf-primary hover:opacity-90 transition"
               >
                 <GraduationCap aria-hidden="true" className="w-3.5 h-3.5" />
-                Khu vực: {locationLabel}
+                Trường: {universityLabel}
               </button>
             </div>
 
@@ -689,6 +693,7 @@ export const StudentLayout: React.FC = () => {
         </div>
       </nav>
 
+      <UserLocationPickerModal />
       <UniversityPickerModal />
 
       <ConfirmDialog

@@ -275,10 +275,10 @@ export const StudentExplorePage: React.FC = () => {
   const searchInputId = useId();
   const desktopSearchInputId = useId();
 
-  // Reference coordinates for distance filtering (selected university or user GPS)
+  // Reference coordinates for distance filtering (explicitly filtered university, else user's own address)
   const activeUniversityObj = useMemo(
-    () => universities.find((u) => u.id === universityId) || selectedUniversity,
-    [universities, universityId, selectedUniversity]
+    () => (universityId ? universities.find((u) => u.id === universityId) || null : null),
+    [universities, universityId]
   );
   const refLat = activeUniversityObj?.latitude ?? location.latitude;
   const refLng = activeUniversityObj?.longitude ?? location.longitude;

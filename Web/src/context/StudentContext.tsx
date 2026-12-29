@@ -4,13 +4,21 @@ import { useAuth } from './AuthContext';
 import type { UniversityItem } from '../types/student';
 
 const SELECTED_UNI_KEY = 'sfood_student_selected_uni';
-const DEFAULT_COORDS = { latitude: 21.028511, longitude: 105.803582, label: 'Khu vực Cầu Giấy, Hà Nội' };
+const USER_LOCATION_KEY = 'sfood_student_user_location';
+const DEFAULT_COORDS: StudentLocationState = {
+  latitude: 21.028511,
+  longitude: 105.803582,
+  label: 'Cầu Giấy, Hà Nội',
+  isGps: false,
+  isCustom: false,
+};
 
 export interface StudentLocationState {
   latitude: number;
   longitude: number;
   label: string;
   isGps?: boolean;
+  isCustom?: boolean;
 }
 
 interface StudentContextValue {
@@ -33,9 +41,39 @@ interface StudentContextValue {
   uniPickerOpen: boolean;
   openUniPicker: () => void;
   closeUniPicker: () => void;
+  locationPickerOpen: boolean;
+  openLocationPicker: () => void;
+  closeLocationPicker: () => void;
 }
 
 const StudentContext = createContext<StudentContextValue | null>(null);
+
+function readSavedUserLocation(): StudentLocationState | null {
+  try {
+    const raw = localStorage.getItem(USER_LOCATION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StudentLocationState>;
+    if (
+      typeof parsed.latitude === 'number' &&
+      typeof parsed.longitude === 'number' &&
+      Number.isFinite(parsed.latitude) &&
+      Number.isFinite(parsed.longitude) &&
+      typeof parsed.label === 'string' &&
+      parsed.label.trim().length > 0
+    ) {
+      return {
+        latitude: parsed.latitude,
+        longitude: parsed.longitude,
+        label: parsed.label.trim(),
+        isGps: Boolean(parsed.isGps),
+        isCustom: parsed.isCustom !== false,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 export const StudentProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, isAuthenticated } = useAuth();
@@ -49,7 +87,9 @@ export const StudentProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return null;
     }
   });
-  const [location, setLocation] = useState<StudentLocationState>(DEFAULT_COORDS);
+  const [location, setLocationState] = useState<StudentLocationState>(
+    () => readSavedUserLocation() || DEFAULT_COORDS
+  );
   const [gpsLoading, setGpsLoading] = useState(false);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [isOnline, setIsOnline] = useState(() =>
@@ -58,6 +98,23 @@ export const StudentProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [aiOpen, setAiOpen] = useState(false);
   const [aiInitialPrompt, setAiInitialPrompt] = useState('');
   const [uniPickerOpen, setUniPickerOpen] = useState(false);
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false);
+
+  const setLocation = useCallback((loc: StudentLocationState) => {
+    const normalized: StudentLocationState = {
+      latitude: loc.latitude,
+      longitude: loc.longitude,
+      label: loc.label.trim() || DEFAULT_COORDS.label,
+      isGps: Boolean(loc.isGps),
+      isCustom: loc.isCustom !== false,
+    };
+    setLocationState(normalized);
+    try {
+      localStorage.setItem(USER_LOCATION_KEY, JSON.stringify(normalized));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
 
   // Online / Offline indicator
   useEffect(() => {
@@ -103,22 +160,6 @@ export const StudentProvider: React.FC<{ children: React.ReactNode }> = ({ child
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.universityId]);
 
-  // Sync location to selected university when not using live GPS
-  useEffect(() => {
-    if (
-      selectedUniversity?.latitude &&
-      selectedUniversity?.longitude &&
-      !location.isGps
-    ) {
-      setLocation({
-        latitude: selectedUniversity.latitude,
-        longitude: selectedUniversity.longitude,
-        label: selectedUniversity.shortName || selectedUniversity.name,
-        isGps: false,
-      });
-    }
-  }, [selectedUniversity, location.isGps]);
-
   const refreshUnreadCount = useCallback(async () => {
     if (!isAuthenticated) {
       setUnreadNotifications(0);
@@ -147,14 +188,6 @@ export const StudentProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } catch {
       // ignore
     }
-    if (uni?.latitude && uni?.longitude) {
-      setLocation({
-        latitude: uni.latitude,
-        longitude: uni.longitude,
-        label: uni.shortName || uni.name,
-        isGps: false,
-      });
-    }
   }, []);
 
   const requestGpsLocation = useCallback(async (): Promise<StudentLocationState | null> => {
@@ -164,12 +197,23 @@ export const StudentProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setGpsLoading(true);
     return new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(
-        (pos) => {
+        async (pos) => {
+          const lat = Number(pos.coords.latitude.toFixed(6));
+          const lng = Number(pos.coords.longitude.toFixed(6));
+          let resolvedLabel = 'Vị trí hiện tại của bạn';
+          try {
+            const { reverseGeocodeVietnam } = await import('../utils/mapLibreConfig');
+            const addr = await reverseGeocodeVietnam(lat, lng);
+            if (addr && addr.trim()) resolvedLabel = addr.trim();
+          } catch {
+            // keep fallback label
+          }
           const next: StudentLocationState = {
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-            label: 'Vị trí hiện tại của bạn',
+            latitude: lat,
+            longitude: lng,
+            label: resolvedLabel,
             isGps: true,
+            isCustom: true,
           };
           setLocation(next);
           setGpsLoading(false);
@@ -182,7 +226,26 @@ export const StudentProvider: React.FC<{ children: React.ReactNode }> = ({ child
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
       );
     });
-  }, []);
+  }, [setLocation]);
+
+  // If browser geolocation was already granted and user hasn't picked a custom address yet,
+  // hydrate the top address bar automatically with their real address without prompting.
+  useEffect(() => {
+    if (readSavedUserLocation()) return;
+    if (typeof navigator === 'undefined' || !navigator.permissions?.query) return;
+    let active = true;
+    navigator.permissions
+      .query({ name: 'geolocation' as PermissionName })
+      .then((status) => {
+        if (active && status.state === 'granted') {
+          requestGpsLocation().catch(() => {});
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [requestGpsLocation]);
 
   const openAi = useCallback((initialPrompt?: string) => {
     if (initialPrompt) setAiInitialPrompt(initialPrompt);
@@ -211,6 +274,9 @@ export const StudentProvider: React.FC<{ children: React.ReactNode }> = ({ child
         uniPickerOpen,
         openUniPicker: () => setUniPickerOpen(true),
         closeUniPicker: () => setUniPickerOpen(false),
+        locationPickerOpen,
+        openLocationPicker: () => setLocationPickerOpen(true),
+        closeLocationPicker: () => setLocationPickerOpen(false),
       }}
     >
       {children}

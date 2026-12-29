@@ -20,6 +20,7 @@ import {
   getCategoryAccentByDbIcon,
 } from '../components/student/CategoryDbIcon';
 import { DB_CATEGORY_ICON_KEYS } from '../components/student/categoryDbIconData';
+import { resolveBannerImageUrl } from '../utils/bannerAssets';
 
 type TabKey = 'banners' | 'categories' | 'universities' | 'tags';
 
@@ -331,15 +332,20 @@ export const MasterDataPage: React.FC = () => {
                     <tr key={id} className="hover:bg-sf-soft/40 transition">
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
-                          {typeof item.imageUrl === 'string' &&
-                            /^https?:\/\//i.test(item.imageUrl) && (
+                          {(() => {
+                            const resolvedBanner =
+                              typeof item.imageUrl === 'string'
+                                ? resolveBannerImageUrl(item.imageUrl)
+                                : { src: '', isBuiltInArtwork: false };
+                            return resolvedBanner.src ? (
                               <img
-                                src={item.imageUrl}
+                                src={resolvedBanner.src}
                                 alt={`Ảnh banner ${label}`}
                                 loading="lazy"
-                                className="w-14 h-9 rounded-lg object-cover border border-sf-outline-variant shrink-0"
+                                className="w-16 h-9 rounded-lg object-cover border border-sf-outline-variant shrink-0 bg-[#141517]"
                               />
-                            )}
+                            ) : null;
+                          })()}
                           {tab === 'categories' && (
                             <div
                               className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 overflow-hidden ${getCategoryAccentByDbIcon(

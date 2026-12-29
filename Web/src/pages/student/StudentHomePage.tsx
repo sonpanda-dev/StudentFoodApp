@@ -5,6 +5,8 @@ import {
   ArrowUpRight,
   Bell,
   Check,
+  ChevronLeft,
+  ChevronRight,
   CloudSun,
   Copy,
   Dice5,
@@ -58,6 +60,7 @@ import {
   CategoryDbIcon,
   getCategoryAccentByDbIcon,
 } from '../../components/student/CategoryDbIcon';
+import { resolveBannerImageUrl, resolveBannerRoute } from '../../utils/bannerAssets';
 import {
   refinePlacesForStudentNeeds,
   STUDENT_AMENITY_OPTIONS,
@@ -151,13 +154,13 @@ const BannerCover: React.FC<{ src?: string; alt: string; className?: string }> =
   className = 'w-full h-full object-cover',
 }) => {
   const [failed, setFailed] = useState(false);
-  const hasValidUrl = Boolean(src && /^https?:\/\//i.test(src.trim()));
-  if (!hasValidUrl || failed) {
+  const resolved = resolveBannerImageUrl(src);
+  if (!resolved.src || failed) {
     return <div className="w-full h-full sf-home-hero" />;
   }
   return (
     <img
-      src={src!}
+      src={resolved.src}
       alt={alt}
       loading="lazy"
       onError={() => setFailed(true)}
@@ -215,7 +218,14 @@ const HomeContentSkeleton: React.FC = () => (
 
 export const StudentHomePage: React.FC = () => {
   const { isAuthenticated } = useAuth();
-  const { selectedUniversity, location, openUniPicker, openAi, unreadNotifications } = useStudent();
+  const {
+    selectedUniversity,
+    location,
+    openUniPicker,
+    openLocationPicker,
+    openAi,
+    unreadNotifications,
+  } = useStudent();
   const { showSuccess, showError } = useToast();
   const navigate = useNavigate();
 
@@ -227,6 +237,9 @@ export const StudentHomePage: React.FC = () => {
 
   const [banners, setBanners] = useState<BannerItem[]>([]);
   const [slideIdx, setSlideIdx] = useState(0);
+  const [mobileCarouselPaused, setMobileCarouselPaused] = useState(false);
+  const [desktopSlideIdx, setDesktopSlideIdx] = useState(0);
+  const [desktopCarouselPaused, setDesktopCarouselPaused] = useState(false);
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [deals, setDeals] = useState<PromotionItem[]>([]);
@@ -264,12 +277,10 @@ export const StudentHomePage: React.FC = () => {
 
   const uniId = selectedUniversity?.id;
   const uniShort = selectedUniversity?.shortName || selectedUniversity?.name || '';
-  const heroAreaLabel = uniShort || location.label;
-  const refLat = selectedUniversity?.latitude ?? location.latitude;
-  const refLng = selectedUniversity?.longitude ?? location.longitude;
-  const headerLocationText = selectedUniversity
-    ? selectedUniversity.address || selectedUniversity.name
-    : location.label;
+  const heroAreaLabel = location.label;
+  const refLat = location.latitude;
+  const refLng = location.longitude;
+  const headerLocationText = location.label;
 
   // Rotate search placeholder smoothly; pause when input focused or prefers-reduced-motion
   useEffect(() => {
@@ -506,6 +517,46 @@ export const StudentHomePage: React.FC = () => {
   }, [selectedCategory, uniId]);
 
   const totalSlides = useMemo(() => 2 + banners.length, [banners.length]);
+  const desktopTotalSlides = useMemo(() => 1 + banners.length, [banners.length]);
+
+  useEffect(() => {
+    if (desktopSlideIdx >= desktopTotalSlides) setDesktopSlideIdx(0);
+  }, [desktopSlideIdx, desktopTotalSlides]);
+
+  useEffect(() => {
+    if (slideIdx >= totalSlides) setSlideIdx(0);
+  }, [slideIdx, totalSlides]);
+
+  // Auto-rotate desktop banners smoothly next to the weather card; pause on hover or typing
+  useEffect(() => {
+    if (desktopTotalSlides <= 1) return;
+    if (desktopCarouselPaused || searchFocused || quickQuery.trim().length > 0) return;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setDesktopSlideIdx((prev) => (prev + 1) % desktopTotalSlides);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [desktopTotalSlides, desktopCarouselPaused, searchFocused, quickQuery]);
+
+  // Auto-rotate mobile hero carousel smoothly
+  useEffect(() => {
+    if (totalSlides <= 1 || mobileCarouselPaused) return;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setSlideIdx((prev) => (prev + 1) % totalSlides);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [totalSlides, mobileCarouselPaused]);
 
   const handleQuickSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -579,9 +630,10 @@ export const StudentHomePage: React.FC = () => {
 
           <button
             type="button"
-            onClick={openUniPicker}
+            onClick={openLocationPicker}
             className="flex-1 min-w-0 flex items-center gap-1.5 h-10 px-2.5 rounded-full bg-sf-surface-variant/85 border border-sf-outline-variant/50 text-left hover:opacity-90 transition overflow-hidden"
-            title="Đổi địa chỉ hoặc trường đại học"
+            title={`Địa chỉ của bạn: ${headerLocationText}. Bấm để mở bản đồ chọn địa chỉ khác`}
+            aria-label={`Địa chỉ của bạn: ${headerLocationText}. Bấm để mở bản đồ chọn địa chỉ khác`}
           >
             <span className="w-6 h-6 rounded-full bg-sf-surface flex items-center justify-center shrink-0 shadow-sm">
               <MapPin aria-hidden="true" className="w-3.5 h-3.5 text-sf-primary" />
@@ -662,7 +714,14 @@ export const StudentHomePage: React.FC = () => {
         </form>
 
         {/* Mobile Hero Carousel */}
-        <section aria-label="Thẻ nổi bật trang chủ" className="space-y-2">
+        <section
+          aria-label="Thẻ nổi bật trang chủ"
+          className="space-y-2"
+          onMouseEnter={() => setMobileCarouselPaused(true)}
+          onMouseLeave={() => setMobileCarouselPaused(false)}
+          onTouchStart={() => setMobileCarouselPaused(true)}
+          onTouchEnd={() => setMobileCarouselPaused(false)}
+        >
           <div className="relative overflow-hidden rounded-[24px] shadow-md">
             {slideIdx === 0 ? (
               <div className="relative sf-home-hero rounded-[24px] p-5 text-white overflow-hidden min-h-[168px] flex flex-col justify-between">
@@ -732,16 +791,26 @@ export const StudentHomePage: React.FC = () => {
               (() => {
                 const b = banners[slideIdx - 2];
                 if (!b) return null;
+                const resolved = resolveBannerImageUrl(b.imageUrl);
                 return (
-                  <div className="relative rounded-[24px] overflow-hidden h-[184px] bg-sf-surface-variant">
-                    <BannerCover src={b.imageUrl} alt={b.title} className="w-full h-full object-cover" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent p-5 flex flex-col justify-end text-white">
-                      <p className="text-base font-extrabold line-clamp-1">{b.title}</p>
-                      {b.subtitle && (
-                        <p className="text-xs text-white/85 line-clamp-2 mt-0.5">{b.subtitle}</p>
-                      )}
-                    </div>
-                  </div>
+                  <Link
+                    to={resolveBannerRoute(b)}
+                    className="block relative rounded-[24px] overflow-hidden h-[184px] bg-[#141517]"
+                  >
+                    <BannerCover
+                      src={b.imageUrl}
+                      alt={b.title}
+                      className="w-full h-full object-cover object-center"
+                    />
+                    {!resolved.isBuiltInArtwork && (
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent p-5 flex flex-col justify-end text-white">
+                        <p className="text-base font-extrabold line-clamp-1">{b.title}</p>
+                        {b.subtitle && (
+                          <p className="text-xs text-white/85 line-clamp-2 mt-0.5">{b.subtitle}</p>
+                        )}
+                      </div>
+                    )}
+                  </Link>
                 );
               })()
             )}
@@ -768,102 +837,249 @@ export const StudentHomePage: React.FC = () => {
       </div>
 
       {/* =====================================================================
-          FLAGSHIP DESKTOP EDITORIAL HERO + BENTO SHOWCASE (lg+)
+          FLAGSHIP DESKTOP SLIDING HERO CAROUSEL + WEATHER BENTO (lg+)
          ===================================================================== */}
       <section className="hidden lg:grid lg:grid-cols-12 gap-5 items-stretch">
-        {/* Left 8 Cols: Theme-Harmonized Editorial Hero + Elevated Search */}
-        <div className="lg:col-span-7 xl:col-span-8 relative sf-home-hero rounded-[28px] p-8 xl:p-10 text-white overflow-hidden flex flex-col justify-between gap-7 shadow-[0_20px_50px_-24px_rgba(0,0,0,0.45)] border border-white/10">
-          {/* Subtle Architectural Grid & Ambient Highlights */}
+        {/* Left 8 Cols: Auto-Sliding Banner Carousel right next to the Weather Card */}
+        <div
+          role="region"
+          aria-roledescription="carousel"
+          aria-label="Banner nổi bật trang chủ"
+          onMouseEnter={() => setDesktopCarouselPaused(true)}
+          onMouseLeave={() => setDesktopCarouselPaused(false)}
+          className="group/carousel lg:col-span-7 xl:col-span-8 relative rounded-[28px] overflow-hidden shadow-[0_20px_50px_-24px_rgba(0,0,0,0.45)] border border-white/10 bg-[#141517] min-h-[372px]"
+        >
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 sf-home-hero-grid opacity-30"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-12 -top-12 w-72 h-72 rounded-full bg-white/10 blur-2xl"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-4 -top-4 w-44 h-44 rounded-full border border-white/10 flex items-center justify-center"
+            className="flex h-full transition-transform duration-500 ease-out motion-reduce:transition-none"
+            style={{ transform: `translateX(-${desktopSlideIdx * 100}%)` }}
           >
-            <GraduationCap className="w-24 h-24 text-white/12" />
-          </div>
-
-          <div className="relative z-10 space-y-3 max-w-2xl">
-            <h1 className="text-[30px] xl:text-[38px] font-extrabold tracking-[-0.025em] leading-[1.15] text-balance">
-              {getTimeGreeting()}, hôm nay bạn muốn ăn gì{' '}
-              {uniShort ? `quanh ${uniShort}` : 'quanh đây'}?
-            </h1>
-            <p className="text-sm text-white/85 max-w-xl leading-relaxed">
-              Tìm nhanh quán cơm bình dân, bún phở, xe đẩy vỉa hè mở khuya, săn ưu đãi độc quyền và đọc đánh giá chân thực từ sinh viên cùng trường.
-            </p>
-          </div>
-
-          {/* Integrated Clean Search Bar + Quick Actions */}
-          <div className="relative z-10 space-y-3.5">
-            <form onSubmit={handleQuickSearch} className="flex items-center gap-2.5 max-w-2xl">
-              <div className="sf-hero-search flex-1 h-[56px] rounded-full flex items-center pl-5 pr-2 gap-3">
-                <Search aria-hidden="true" className="w-5 h-5 text-sf-primary shrink-0" />
-                <label htmlFor={desktopSearchId} className="sr-only">
-                  Tìm món ăn, quán ngon, địa chỉ
-                </label>
-                <input
-                  id={desktopSearchId}
-                  type="search"
-                  value={quickQuery}
-                  onFocus={() => setSearchFocused(true)}
-                  onBlur={() => setSearchFocused(false)}
-                  onChange={(e) => setQuickQuery(e.target.value)}
-                  placeholder={PLACEHOLDER_ROTATION[phIdx]}
-                  className="w-full bg-transparent text-sm font-medium text-sf-on-surface placeholder:text-sf-on-surface-variant/75 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="h-10 px-5 rounded-full sf-gradient-btn text-white text-xs font-extrabold shrink-0 whitespace-nowrap"
-                >
-                  Tìm kiếm
-                </button>
+            {/* Slide 0: Editorial Welcome Hero + Search + Quick Actions */}
+            <div
+              aria-hidden={desktopSlideIdx !== 0}
+              className="w-full shrink-0 h-full relative sf-home-hero p-8 xl:p-10 pb-14 xl:pb-14 text-white overflow-hidden flex flex-col justify-between gap-6"
+            >
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 sf-home-hero-grid opacity-30"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-12 -top-12 w-72 h-72 rounded-full bg-white/10 blur-2xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-4 -top-4 w-44 h-44 rounded-full border border-white/10 flex items-center justify-center"
+              >
+                <GraduationCap className="w-24 h-24 text-white/12" />
               </div>
-            </form>
 
-            {/* Quick action pills */}
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="relative z-10 space-y-3 max-w-2xl">
+                <h1 className="text-[30px] xl:text-[38px] font-extrabold tracking-[-0.025em] leading-[1.15] text-balance">
+                  {getTimeGreeting()}, hôm nay bạn muốn ăn gì{' '}
+                  {uniShort ? `quanh ${uniShort}` : 'quanh đây'}?
+                </h1>
+                <p className="text-sm text-white/85 max-w-xl leading-relaxed">
+                  Tìm nhanh quán cơm bình dân, bún phở, xe đẩy vỉa hè mở khuya, săn ưu đãi độc quyền và đọc đánh giá chân thực từ sinh viên cùng trường.
+                </p>
+              </div>
+
+              {/* Integrated Clean Search Bar + Quick Actions */}
+              <div className="relative z-10 space-y-3.5">
+                <form onSubmit={handleQuickSearch} className="flex items-center gap-2.5 max-w-2xl">
+                  <div className="sf-hero-search flex-1 h-[56px] rounded-full flex items-center pl-5 pr-2 gap-3">
+                    <Search aria-hidden="true" className="w-5 h-5 text-sf-primary shrink-0" />
+                    <label htmlFor={desktopSearchId} className="sr-only">
+                      Tìm món ăn, quán ngon, địa chỉ
+                    </label>
+                    <input
+                      id={desktopSearchId}
+                      type="search"
+                      value={quickQuery}
+                      onFocus={() => setSearchFocused(true)}
+                      onBlur={() => setSearchFocused(false)}
+                      onChange={(e) => setQuickQuery(e.target.value)}
+                      placeholder={PLACEHOLDER_ROTATION[phIdx]}
+                      className="w-full bg-transparent text-sm font-medium text-sf-on-surface placeholder:text-sf-on-surface-variant/75 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="h-10 px-5 rounded-full sf-gradient-btn text-white text-xs font-extrabold shrink-0 whitespace-nowrap"
+                    >
+                      Tìm kiếm
+                    </button>
+                  </div>
+                </form>
+
+                {/* Quick action pills */}
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    disabled={randomLoading}
+                    onClick={handlePickRandom}
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-white text-neutral-900 font-extrabold hover:bg-white/92 shadow-sm transition whitespace-nowrap"
+                  >
+                    {randomLoading ? (
+                      <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Dice5 aria-hidden="true" className="w-3.5 h-3.5" />
+                    )}
+                    <span>Quay ngẫu nhiên quán ăn</span>
+                  </button>
+                  <Link
+                    to="/student/compare"
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white/15 hover:bg-white/24 border border-white/15 font-bold transition whitespace-nowrap"
+                  >
+                    <Scale aria-hidden="true" className="w-3.5 h-3.5" />
+                    <span>So sánh giá &amp; khẩu phần</span>
+                  </Link>
+                  <Link
+                    to="/student/nearby"
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white/15 hover:bg-white/24 border border-white/15 font-bold transition whitespace-nowrap"
+                  >
+                    <MapPin aria-hidden="true" className="w-3.5 h-3.5" />
+                    <span>Bản đồ &amp; Ghim vỉa hè</span>
+                  </Link>
+                  <Link
+                    to="/student/suggest-place"
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white/15 hover:bg-white/24 border border-white/15 font-bold transition whitespace-nowrap"
+                  >
+                    <PlusCircle aria-hidden="true" className="w-3.5 h-3.5" />
+                    <span>Đề xuất quán mới (+20đ)</span>
+                  </Link>
+                </div>
+              </div>
+            </div>
+
+            {/* Slides 1..N: Database Promo Banners sliding cleanly next to Weather Card */}
+            {banners.map((b, idx) => {
+              const resolved = resolveBannerImageUrl(b.imageUrl);
+              const targetHref = resolveBannerRoute(b);
+              const isExternal = /^https?:\/\//i.test(targetHref);
+              const isActiveSlide = desktopSlideIdx === idx + 1;
+
+              const slideBody = (
+                <div className="group/banner relative w-full h-full bg-[#141517] overflow-hidden">
+                  <BannerCover
+                    src={b.imageUrl}
+                    alt={b.title}
+                    className="w-full h-full object-cover object-center group-hover/banner:scale-[1.02] transition-transform duration-500"
+                  />
+                  {resolved.isBuiltInArtwork ? (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/55 to-transparent"
+                    />
+                  ) : (
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/10 p-8 xl:p-10 pb-16 flex flex-col justify-end text-white">
+                      <span className="inline-flex items-center gap-1.5 w-fit px-3 py-1 rounded-full bg-white/18 backdrop-blur-sm border border-white/20 text-xs font-bold mb-3">
+                        <Sparkles aria-hidden="true" className="w-3.5 h-3.5" />
+                        Chiến dịch nổi bật
+                      </span>
+                      <h2 className="text-2xl xl:text-3xl font-extrabold leading-tight line-clamp-2 max-w-2xl">
+                        {b.title}
+                      </h2>
+                      {b.subtitle && (
+                        <p className="text-sm text-white/85 line-clamp-2 mt-2 max-w-xl">
+                          {b.subtitle}
+                        </p>
+                      )}
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold mt-4 text-white">
+                        Khám phá ngay
+                        <ArrowRight aria-hidden="true" className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+
+              return (
+                <div
+                  key={b.bannerId}
+                  aria-hidden={!isActiveSlide}
+                  className="w-full shrink-0 h-full"
+                >
+                  {isExternal ? (
+                    <a
+                      href={targetHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      tabIndex={isActiveSlide ? 0 : -1}
+                      aria-label={b.title}
+                      className="block w-full h-full"
+                    >
+                      {slideBody}
+                    </a>
+                  ) : (
+                    <Link
+                      to={targetHref}
+                      tabIndex={isActiveSlide ? 0 : -1}
+                      aria-label={b.title}
+                      className="block w-full h-full"
+                    >
+                      {slideBody}
+                    </Link>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Carousel Prev / Next Controls + Slide Dots */}
+          {desktopTotalSlides > 1 && (
+            <>
               <button
                 type="button"
-                disabled={randomLoading}
-                onClick={handlePickRandom}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-white text-neutral-900 font-extrabold hover:bg-white/92 shadow-sm transition whitespace-nowrap"
+                aria-label="Banner trước"
+                onClick={() =>
+                  setDesktopSlideIdx(
+                    (prev) => (prev - 1 + desktopTotalSlides) % desktopTotalSlides
+                  )
+                }
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center opacity-0 group-hover/carousel:opacity-100 focus-visible:opacity-100 transition"
               >
-                {randomLoading ? (
-                  <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Dice5 aria-hidden="true" className="w-3.5 h-3.5" />
-                )}
-                <span>Quay ngẫu nhiên quán ăn</span>
+                <ChevronLeft aria-hidden="true" className="w-5 h-5" />
               </button>
-              <Link
-                to="/student/compare"
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white/15 hover:bg-white/24 border border-white/15 font-bold transition whitespace-nowrap"
+              <button
+                type="button"
+                aria-label="Banner tiếp theo"
+                onClick={() =>
+                  setDesktopSlideIdx((prev) => (prev + 1) % desktopTotalSlides)
+                }
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center opacity-0 group-hover/carousel:opacity-100 focus-visible:opacity-100 transition"
               >
-                <Scale aria-hidden="true" className="w-3.5 h-3.5" />
-                <span>So sánh giá &amp; khẩu phần</span>
-              </Link>
-              <Link
-                to="/student/nearby"
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white/15 hover:bg-white/24 border border-white/15 font-bold transition whitespace-nowrap"
-              >
-                <MapPin aria-hidden="true" className="w-3.5 h-3.5" />
-                <span>Bản đồ &amp; Ghim vỉa hè</span>
-              </Link>
-              <Link
-                to="/student/suggest-place"
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white/15 hover:bg-white/24 border border-white/15 font-bold transition whitespace-nowrap"
-              >
-                <PlusCircle aria-hidden="true" className="w-3.5 h-3.5" />
-                <span>Đề xuất quán mới (+20đ)</span>
-              </Link>
-            </div>
-          </div>
+                <ChevronRight aria-hidden="true" className="w-5 h-5" />
+              </button>
+
+              <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/35 backdrop-blur-md border border-white/15">
+                {Array.from({ length: desktopTotalSlides }).map((_, idx) => {
+                  const active = idx === desktopSlideIdx;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      aria-label={
+                        idx === 0
+                          ? 'Về banner tìm kiếm chính'
+                          : `Xem banner ${banners[idx - 1]?.title || idx}`
+                      }
+                      aria-current={active ? 'true' : undefined}
+                      onClick={() => setDesktopSlideIdx(idx)}
+                      className="py-1 px-0.5 flex items-center justify-center"
+                    >
+                      <span
+                        className={`block h-1.5 rounded-full transition-all duration-300 ${
+                          active ? 'w-6 bg-white' : 'w-1.5 bg-white/45 hover:bg-white/80'
+                        }`}
+                      />
+                    </button>
+                  );
+                })}
+                <span className="ml-1.5 pl-2 border-l border-white/20 text-[10px] font-bold text-white/90 tabular-nums select-none">
+                  {desktopSlideIdx + 1}/{desktopTotalSlides}
+                </span>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Right 4-5 Cols: Harmonized Atmospheric Weather Bento + 2 Interactive Utility Tiles */}
@@ -1133,40 +1349,6 @@ export const StudentHomePage: React.FC = () => {
                       {cat.name}
                     </span>
                   </Link>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* Optional Desktop Admin Promo Banners Showcase */}
-          {banners.length > 0 && (
-            <section aria-label="Chiến dịch nổi bật" className="hidden lg:block space-y-4">
-              <div
-                className={`grid gap-5 ${
-                  banners.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
-                }`}
-              >
-                {banners.slice(0, 2).map((b) => (
-                  <div
-                    key={b.bannerId}
-                    className="group relative rounded-[24px] overflow-hidden h-44 bg-sf-surface-variant border border-sf-outline-variant/70 shadow-sm"
-                  >
-                    <BannerCover
-                      src={b.imageUrl}
-                      alt={b.title}
-                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-6 flex flex-col justify-end text-white">
-                      <h3 className="text-lg font-extrabold leading-snug line-clamp-1">
-                        {b.title}
-                      </h3>
-                      {b.subtitle && (
-                        <p className="text-xs text-white/85 line-clamp-2 mt-1 max-w-lg">
-                          {b.subtitle}
-                        </p>
-                      )}
-                    </div>
-                  </div>
                 ))}
               </div>
             </section>
